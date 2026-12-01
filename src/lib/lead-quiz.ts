@@ -151,6 +151,33 @@ export function readAnswers(raw: unknown): Answers | null {
   return out;
 }
 
+// Leads that came in before the growth map answered other questions. Their answers stay
+// readable in the Sales app: the question and the answer, as they were worded then.
+const EARLIER: Record<string, { title: string; options: Record<string, string> }> = {
+  business: { title: "What kind of business is it?", options: { food: "Restaurant, café or food", beauty: "Beauty, wellness or health", realestate: "Real estate", fitness: "Fitness or sport", retail: "Shop or online store", services: "Professional services", trades: "Construction, renovation or trades", other: "Something else" } },
+  content: { title: "Where does your content stand today?", options: { none: "We don't post yet", sometimes: "We post now and then", weekly: "We post every week, ourselves", paid: "We already pay someone for it" } },
+  obstacle: { title: "What gets in the way most?", options: { time: "No time to film and edit", ideas: "We don't know what to post", quality: "It doesn't look professional", results: "We get views, not customers", consistency: "We start, then we stop" } },
+  goal: { title: "What should the next 90 days bring?", options: { customers: "More customers", launch: "A launch: a product, a place, an offer", brand: "A name people recognise", hiring: "Good people to hire" } },
+  team: { title: "How many people work in the business?", options: { solo: "Just me", small: "2 to 5", medium: "6 to 20", large: "More than 20" } },
+  decides: { title: "Who decides on this?", options: { me: "I do", partner: "Me, with a partner", other: "Someone else" } },
+};
+
+export function earlierAnswers(raw: unknown): { question: string; answer: string }[] {
+  if (!raw || typeof raw !== "object") return [];
+  const stored = raw as Record<string, unknown>;
+  const rows: { question: string; answer: string }[] = [];
+  for (const [id, q] of Object.entries(EARLIER)) {
+    const value = stored[id];
+    if (typeof value === "string" && q.options[value]) rows.push({ question: q.title, answer: q.options[value] });
+  }
+  // The money questions were the same then as now.
+  for (const id of ["revenue", "invest", "start"] as const) {
+    const label = optionLabel(id, typeof stored[id] === "string" ? (stored[id] as string) : undefined);
+    if (label) rows.push({ question: question(id).title.en, answer: label });
+  }
+  return rows;
+}
+
 // ---------------------------------------------------------------- the map: level, engines, brake
 
 export const ENGINES = ["offer", "visibility", "sales", "loyalty", "organisation"] as const;

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, AtSign, Mail, Phone, PhoneCall } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { LEAD_STATUS, QUESTIONS, TIER_LABEL, buildMap, optionLabel, readAnswers, type Tier } from "@/lib/lead-quiz";
+import { LEAD_STATUS, QUESTIONS, TIER_LABEL, buildMap, earlierAnswers, optionLabel, readAnswers, type Tier } from "@/lib/lead-quiz";
 import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -103,12 +103,12 @@ export default async function LeadPage({ params }: { params: Promise<{ leadId: s
           </Card>
 
           <Card>
-            <CardHeader title="Their answers" />
+            <CardHeader title="Their answers" description={answers ? undefined : "From the earlier quiz, before the growth map."} />
             <dl className="divide-y divide-white/[0.06]">
-              {QUESTIONS.map((q) => (
-                <div key={q.id} className="grid gap-1 px-5 py-3 @min-[40rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] @min-[40rem]:gap-4">
-                  <dt className="text-[13px] text-muted">{q.title.en}</dt>
-                  <dd className="text-[14px] font-medium text-ink">{optionLabel(q.id, (lead.answers as Record<string, string> | null)?.[q.id]) ?? "Not answered"}</dd>
+              {(answers ? QUESTIONS.map((q) => ({ question: q.title.en, answer: optionLabel(q.id, answers[q.id]) ?? "Not answered" })) : earlierAnswers(lead.answers)).map((row) => (
+                <div key={row.question} className="grid gap-1 px-5 py-3 @min-[40rem]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] @min-[40rem]:gap-4">
+                  <dt className="text-[13px] text-muted">{row.question}</dt>
+                  <dd className="text-[14px] font-medium text-ink">{row.answer}</dd>
                 </div>
               ))}
             </dl>
