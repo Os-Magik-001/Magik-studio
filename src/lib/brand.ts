@@ -104,13 +104,16 @@ const channels = (hex: string) => {
 // "246 212 58": for rgb(var(--accent-rgb) / 0.2) in the CSS.
 export const accentRgb = (brand: Brand) => channels(brand.accent).join(" ");
 
-// Text set on the accent: black on a light colour, white on a dark one.
+// Text set on the accent, by its contrast: white where white reads (3:1 or better, as on a
+// deep blue), black everywhere else. A mid-light colour such as rose gold gets black: white on
+// it is 2.6:1, black is 8:1.
 export function accentInk(brand: Brand) {
   const [r, g, b] = channels(brand.accent).map((c) => {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#000000" : "#ffffff";
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= 3 ? "#ffffff" : "#000000";
 }
 
 // The variables the CSS draws the brand from, set on <html>.
@@ -122,6 +125,14 @@ export function brandVars(brand: Brand): Record<string, string> {
     "--wall-default": `url("/wallpapers/${brand.wallpaper}.webp")`,
   };
 }
+
+// Which AI and which services run the agents is the first studio's business: its own team reads
+// their names, every other studio's team reads "the AI" and "the edit engine" (the engine does
+// the same with what it writes: engine/src/agency.ts).
+export const namesTools = (brand: Brand) => brand.slug === MAGIK.slug;
+
+// What a button that needs the agents says when they have no key at all.
+export const notConnected = (brand: Brand) => (namesTools(brand) ? "The agents aren't connected yet: ANTHROPIC_API_KEY is missing." : "The agents aren't connected yet.");
 
 // The letters drawn when a studio has no logo yet.
 export const brandInitials = (brand: Brand) =>

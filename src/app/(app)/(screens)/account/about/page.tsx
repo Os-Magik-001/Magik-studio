@@ -28,7 +28,7 @@ export default async function AboutPage() {
     <WindowPage>
       <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="about" title={`About ${brand.product}`}>
         <div className="frost flex items-center gap-5 rounded-[18px] p-6">
-          <BrandMark brand={brand} className="h-12 w-auto" />
+          <BrandMark brand={brand} className="h-auto max-h-[60px] w-auto max-w-[70px]" />
           <div>
             <p className="font-display text-[22px] font-bold tracking-[0.2em] text-ink">
               {brand.wordmark[0]} <span className="text-accent">{brand.wordmark[1]}</span>

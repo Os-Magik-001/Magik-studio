@@ -8,6 +8,7 @@ export type Wallpaper = { id: string; name: string; tone: WallpaperTone; base: s
 
 export const WALLPAPERS: Wallpaper[] = [
   { id: "magik", name: "Magik Gold", tone: "gold", base: "#050403", glow: "#f6d43a", image: true, brand: "magik" },
+  { id: "rosegold", name: "Rose Gold", tone: "warm", base: "#060404", glow: "#e9957b", image: true, brand: "tf" },
   { id: "obsidian", name: "Obsidian", tone: "gold", base: "#070605", glow: "#f4c24a", image: true },
   { id: "silk", name: "Gold Silk", tone: "gold", base: "#040101", glow: "#f0b232", image: true },
   { id: "eclipse", name: "Eclipse", tone: "gold", base: "#030201", glow: "#f0a830", image: true },

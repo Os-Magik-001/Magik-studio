@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
+import { namesTools } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { createClient } from "@/lib/supabase/server";
 import { PROMPT_MOTION_TAGS } from "@/lib/motion-prompts";
 import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
@@ -14,6 +16,8 @@ const slug = (tag: string) => tag.toLowerCase().replace(/\s+/g, "-");
 
 export default async function PromptsPage() {
   await requireRole("admin", "editor");
+  // The first studio's team reads which AI made these videos; another studio's doesn't.
+  const named = namesTools(await getBrand());
   const supabase = await createClient();
   const { data: prompts } = await supabase.from("motion_prompts").select("*").order("created_at", { ascending: false });
 
@@ -21,7 +25,7 @@ export default async function PromptsPage() {
     <WindowPage>
       <PageHeader
         title="Motion prompts"
-        description="Prompts that made great motion videos with Claude. The scriptwriter adapts the ones that fit each video into its edit prompt for the engine, on the engine's motion templates."
+        description={`Prompts that made great motion videos${named ? " with Claude" : ""}. The scriptwriter adapts the ones that fit each video into its edit prompt for the engine, on the engine's motion templates.`}
       />
       <div className="grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_380px]">
         <Card>
@@ -70,13 +74,13 @@ export default async function PromptsPage() {
           <Card>
             <CardHeader title="Save a prompt" description="Open a video on Prompt Motion, press Copy under its prompt, and paste it here with the page's link." />
             <div className="p-5">
-              <AddPromptForm tags={PROMPT_MOTION_TAGS} />
+              <AddPromptForm tags={PROMPT_MOTION_TAGS} titleExample={named ? "Claude motion designer showreel" : "Motion designer showreel"} />
             </div>
           </Card>
           <Card>
             <CardHeader
               title="Prompt Motion"
-              description="Motion videos made with Claude, with the prompts behind them. The prompts belong to their creators, and the site doesn't allow AI tools to collect them, so the team picks the ones worth keeping."
+              description={`Motion videos${named ? " made with Claude" : ""}, with the prompts behind them. The prompts belong to their creators, and the site doesn't allow AI tools to collect them, so the team picks the ones worth keeping.`}
             />
             <div className="flex flex-wrap gap-2 p-5 text-[13px]">
               <a href="https://prompt-motion.com" target="_blank" rel="noreferrer" className="text-accent hover:underline">

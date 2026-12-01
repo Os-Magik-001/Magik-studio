@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
+import { notConnected } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { writeStrategy } from "@/lib/production";
 import { QUESTIONS } from "@/lib/questionnaire";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +32,7 @@ export async function saveQuestionnaire(_: ActionResult, formData: FormData): Pr
 // far, so a second run builds on them (@/lib/production writeStrategy).
 export async function runBrandStrategist(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail("The agents aren't connected yet: ANTHROPIC_API_KEY is missing.");
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const clientId = text(formData, "clientId");
   const { data: client } = await (await createClient()).from("clients").select("id").eq("id", clientId).maybeSingle();
   if (!client) return fail("Client not found.");

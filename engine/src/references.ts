@@ -23,7 +23,7 @@ import { contactSheets, download, probe, SHEET_COLS, SHEET_ROWS } from "./media.
 import { apify, cutTimes, plays, withSound, type Item } from "./research.ts";
 import { transcribe, transcriptionAvailable, type TranscriptLine } from "./transcribe.ts";
 import { friendlyError } from "./errors.ts";
-import { countTokens, fairOrder, forStudio, lastStartedIn } from "./agency.ts";
+import { countTokens, fairOrder, forStudio, forTeam, lastStartedIn } from "./agency.ts";
 
 // job.ts imports this file, so the log line is written here rather than imported from it.
 const log = (id: string | null, msg: string) => console.log(`${new Date().toISOString()} ${id ? `[${id.slice(0, 8)}] ` : ""}${msg}`);
@@ -448,7 +448,7 @@ export async function runReference(row: ReferenceRow) {
     const studied = await studyReference(
       { url: row.url, platform: row.platform, focus: row.focus, note: row.note, client: client?.name ?? "the client", niche: strategy?.niche ?? null, video },
       dir,
-      (progress) => db.from("reference_videos").update({ progress }).eq("id", row.id).eq("status", "running"),
+      (progress) => db.from("reference_videos").update({ progress: forTeam(progress) }).eq("id", row.id).eq("status", "running"),
     );
     // The contact sheets go to Storage: the app shows them, and later edits look at them.
     const sheets: string[] = [];

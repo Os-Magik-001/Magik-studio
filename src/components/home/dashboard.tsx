@@ -1,5 +1,7 @@
 import { Clapperboard } from "lucide-react";
 import { displayName, type Role, type Viewer } from "@/lib/auth";
+import { MAGIK } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { homeData } from "@/lib/home";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { Greeting } from "@/components/home/greeting";
@@ -40,8 +42,11 @@ const NAMES: Record<string, string> = {
 // Home, the desktop under the windows: the greeting and the day on top, then the panels that
 // matter for the role, each opening its app.
 export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
-  const [data] = await Promise.all([homeData(viewer), ensureWebsiteNotice(viewer)]);
+  const [data, brand] = await Promise.all([homeData(viewer), getBrand(), ensureWebsiteNotice(viewer)]);
   const role = viewer.role;
+  // The line signed under the greeting. "Magic" is Magik's own pun: another studio's clients
+  // get a plain one.
+  const signature = role !== "client" ? "Make it happen." : brand.slug === MAGIK.slug ? "Let's make magic." : "Let's make it happen.";
 
   const panels: { id: string; node: React.ReactNode }[] = [];
   if (data.client) {
@@ -69,7 +74,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
   return (
     <div className="home relative z-0 mx-auto w-full max-w-[1680px] px-4 pt-[68px] pb-[150px] sm:px-8 lg:px-10">
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_380px]">
-        <Greeting name={displayName(viewer)} line={LINE[role]} signature={role === "client" ? "Let's make magic." : "Make it happen."} />
+        <Greeting name={displayName(viewer)} line={LINE[role]} signature={signature} />
         <Widget id="today" className="animate-rise-in [animation-delay:80ms] lg:h-[300px]">
           <TodayPanel items={data.today} href="/calendar" />
         </Widget>

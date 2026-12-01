@@ -5,7 +5,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Input } from "@/components/ui";
 import { Field } from "@/components/field";
 import { NewPasswordField } from "@/components/password-tools";
-import { createAgency, saveAgencyDomains, saveAgencyEngine } from "@/app/actions/agency";
+import { copyStarterLibrary, createAgency, saveAgencyDomains, saveAgencyEngine } from "@/app/actions/agency";
 
 const toSlug = (name: string) =>
   name
@@ -109,6 +109,19 @@ export function EngineForm({ agencyId, maxRunningEdits, soundSets }: { agencyId:
       <div>
         <SubmitButton variant="secondary">Save</SubmitButton>
       </div>
+    </ActionForm>
+  );
+}
+
+// The first agency's reference videos and motion prompts, copied into this one.
+export function StarterLibraryForm({ agencyId }: { agencyId: string }) {
+  return (
+    <ActionForm action={copyStarterLibrary} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="agencyId" value={agencyId} />
+      <SubmitButton variant="secondary" pendingText="Copying…">
+        Add the starter library
+      </SubmitButton>
+      <span className="text-[12.5px] text-muted">Copies the reference videos and motion prompts it doesn&apos;t have yet. A new agency gets them when it is created.</span>
     </ActionForm>
   );
 }

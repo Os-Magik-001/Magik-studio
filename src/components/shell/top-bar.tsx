@@ -20,8 +20,8 @@ export function TopBar({ current }: { current: Win | null }) {
   return (
     <header className="topbar fixed inset-x-0 top-0 z-[9000] flex h-[46px] items-center gap-2 px-3 text-white select-none sm:gap-3 sm:px-5">
       <button type="button" onClick={d.showDesktop} className="flex shrink-0 items-center gap-2.5 rounded-lg px-1 py-1" aria-label={`${brand.product}: show the desktop`}>
-        <BrandMark brand={brand} className="h-[19px] w-auto" />
-        <span className="hidden font-display text-[13px] font-semibold tracking-[0.38em] sm:inline">
+        <BrandMark brand={brand} className="h-auto max-h-[22px] w-auto max-w-[28px]" />
+        <span className="hidden font-display text-[13px] font-semibold tracking-[0.38em] whitespace-nowrap sm:inline">
           {brand.wordmark[0]} <span className="text-accent">{brand.wordmark[1]}</span>
         </span>
       </button>

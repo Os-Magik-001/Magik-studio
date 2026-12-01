@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ArrowRight, Check, CircleAlert } from "lucide-react";
 import { displayName, type Viewer } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
+import { notConnected } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { answeredCount, readAnswers } from "@/lib/questionnaire";
 import { asFindings, asPlan, asReels } from "@/lib/agent-types";
 import { ROSTER, type RosterKey } from "@/lib/agent-roster";
@@ -130,6 +132,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
   await kickQueue();
 
   const connected = claudeConfigured();
+  const brand = await getBrand();
   const isAdmin = viewer.role === "admin";
   const answered = answeredCount(readAnswers(form?.answers));
   const runsOf = (agent: string) => (runs ?? []).filter((r) => r.agent === agent);
@@ -221,7 +224,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         </div>
         <div className="relative mt-3 flex flex-col gap-1">
           {!connected ? (
-            <p className="text-[13px] text-warning">The agents aren&apos;t connected yet: ANTHROPIC_API_KEY is missing.</p>
+            <p className="text-[13px] text-warning">{notConnected(brand)}</p>
           ) : now.length ? (
             now.map((line) => <Working key={line}>{line}…</Working>)
           ) : null}
@@ -255,7 +258,13 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
           }
         >
           {busy(strategist?.status) && <Working>{strategist!.progress ?? "The brand strategist is starting"}…</Working>}
-          {!strategy && strategist?.status === "failed" && <Problem>{friendlyError(strategist.error) ?? "The brand strategist couldn't finish."}</Problem>}
+          {strategist?.status === "failed" &&
+            (strategy ? (
+              // Run again over a strategy that exists: say it failed, or the button seems to do nothing.
+              <Problem>The strategist couldn&apos;t update the strategy: {(friendlyError(strategist.error) ?? "it couldn't finish").replace(/\.$/, "")}. The earlier strategy is kept.</Problem>
+            ) : (
+              <Problem>{friendlyError(strategist.error) ?? "The brand strategist couldn't finish."}</Problem>
+            ))}
           {busy(report?.status) && <Working>{report!.status === "queued" ? "The research waits for the edit engine (it runs on the studio's Mac)" : (report!.progress ?? "Researching")}…</Working>}
           {report?.status === "failed" && <Problem>The research failed: {(friendlyError(report.error) ?? "unknown error").replace(/\.$/, "")}. Try again below, or plan from the strategy alone.</Problem>}
           {!busy(strategist?.status) && (answered >= 4 || strategy) && (
@@ -343,7 +352,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                       {st === "writing"
                         ? `${run?.status === "queued" ? "In line" : (run?.progress ?? "Writing")}…`
                         : st === "failed"
-                          ? (run?.error ?? "Couldn't write it")
+                          ? (friendlyError(run?.error) ?? "Couldn't write it")
                           : st === "none"
                             ? v.brief?.trim()
                               ? "No script yet"

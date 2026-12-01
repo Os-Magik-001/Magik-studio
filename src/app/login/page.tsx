@@ -30,7 +30,7 @@ export default async function LoginPage({
 
       <div className="flex w-full max-w-[340px] flex-col items-center animate-rise-in">
         <div className="glass-bar flex h-[84px] w-[84px] items-center justify-center rounded-full">
-          <BrandMark brand={brand} className="h-8 w-auto" />
+          <BrandMark brand={brand} className="h-auto max-h-[42px] w-auto max-w-[47px]" />
         </div>
         <h1 className="on-wallpaper mt-3.5 font-display text-[20px] font-semibold tracking-tight">{brand.product}</h1>
         <p className="on-wallpaper mt-0.5 text-[13px] text-white/70">Sign in to the studio</p>

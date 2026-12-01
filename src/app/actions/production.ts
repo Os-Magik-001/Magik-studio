@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
+import { notConnected } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { asPlan, type PlanIdea } from "@/lib/agent-types";
 import { answeredCount, readAnswers } from "@/lib/questionnaire";
 import { queueRuns, startProduction, startWorkers } from "@/lib/production";
@@ -15,7 +17,6 @@ import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-
 // The client's Production panel: each step of making the month's videos is one click, and the
 // agents do the work in the background (@/lib/production).
 
-const NOT_CONNECTED = "The agents aren't connected yet: ANTHROPIC_API_KEY is missing.";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 // The client, if the signed-in studio member may work on it (RLS).
@@ -35,7 +36,7 @@ async function openRuns(clientId: string, agent: "strategist" | "planner" | "scr
 
 export async function startProductionNow(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail(NOT_CONNECTED);
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const client = await visibleClient(text(formData, "clientId"));
   if (!client) return fail("Client not found.");
   const { data: form } = await (await agencyDb()).from("brand_questionnaires").select("answers").eq("client_id", client.id).maybeSingle();
@@ -49,7 +50,7 @@ export async function startProductionNow(_: ActionResult, formData: FormData): P
 
 export async function planMonth(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail(NOT_CONNECTED);
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const client = await visibleClient(text(formData, "clientId"));
   if (!client) return fail("Client not found.");
   const count = Math.round(Number(text(formData, "count")));
@@ -84,7 +85,7 @@ export async function createPlannedVideos(_: ActionResult, formData: FormData): 
   const videographerId = optionalText(formData, "videographerId");
   const dueOn = optionalText(formData, "dueOn");
   const writeNow = formData.get("writeScripts") === "on";
-  if (writeNow && !claudeConfigured()) return fail(NOT_CONNECTED);
+  if (writeNow && !claudeConfigured()) return fail(notConnected(await getBrand()));
 
   const brief = (idea: PlanIdea) =>
     [idea.brief, `Hook: ${idea.hook}`, `Pillar: ${idea.pillar} · Goal: ${idea.goal}`, `About ${Math.round(idea.length_seconds)} seconds.`, idea.why && `Why it should work: ${idea.why}`].filter(Boolean).join("\n\n");
@@ -137,7 +138,7 @@ export async function createPlannedVideos(_: ActionResult, formData: FormData): 
 // yet; with `revise`, it makes the changes the client asked for instead.
 export async function writeScripts(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail(NOT_CONNECTED);
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const client = await visibleClient(text(formData, "clientId"));
   if (!client) return fail("Client not found.");
   const revise = text(formData, "mode") === "revise";

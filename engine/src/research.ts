@@ -18,7 +18,7 @@ import { clientMemory } from "./memory.ts";
 import type { TrendAudio } from "./sound.ts";
 import { transcribe, transcriptionAvailable } from "./transcribe.ts";
 import { friendlyError } from "./errors.ts";
-import { count, countTokens, fairOrder, forStudio, lastStartedIn } from "./agency.ts";
+import { count, countTokens, fairOrder, forStudio, forTeam, lastStartedIn } from "./agency.ts";
 
 type Report = { id: string; client_id: string; hashtags: string[]; accounts: string[]; attempts: number; agency_id: string };
 
@@ -383,7 +383,7 @@ export async function runResearch(report: Report) {
     const { data: client } = await db.from("clients").select("name").eq("id", report.client_id).single();
     const earlier = await clientMemory(report.client_id, null, "brief").catch(() => null);
     const { reels, findings, audio } = await study(report.hashtags, report.accounts, { client: client?.name ?? "", ...strategy, earlier }, dir, (progress) =>
-      db.from("trend_reports").update({ progress }).eq("id", report.id),
+      db.from("trend_reports").update({ progress: forTeam(progress) }).eq("id", report.id),
     );
     await db.from("trend_reports").update({ status: "done", reels, findings, audio, progress: null, finished_at: new Date().toISOString() }).eq("id", report.id);
     log(report.id, `research done: ${reels.length} reels studied`);

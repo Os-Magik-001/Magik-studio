@@ -6,6 +6,7 @@ import { BrandRecord } from "@/lib/brand";
 import { WALLPAPERS } from "@/lib/wallpapers";
 import { passwordProblem } from "@/lib/passwords";
 import { createPlatformClient } from "@/lib/supabase/admin";
+import { copyStarterLibraries, starterText } from "@/lib/agency-starter";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import type { Json } from "@/lib/database.types";
 
@@ -176,9 +177,31 @@ export async function createAgency(_: ActionResult, formData: FormData): Promise
     await db.from("agencies").delete().eq("id", agency.id);
     return fail(userError?.code === "email_exists" ? "Someone with that email already has an account." : "Couldn't create the first studio manager, so the agency wasn't created.");
   }
+  // Its Library and Motion prompts start with a copy of the first agency's. Never a reason to
+  // fail: the agency exists, and the copy can be made again from this page.
+  const starter = await copyStarterLibraries(agency.id).catch(() => ({ videos: 0, prompts: 0 }));
+  const with_ = starterText(starter);
   updateTag("brand");
   refresh();
-  return done(`${name} is ready at ${domains[0]}. ${fullName ?? email} signs in there with the password you set; share it with them privately.`);
+  return done(`${name} is ready at ${domains[0]}${with_ ? `, with ${with_} to start from` : ""}. ${fullName ?? email} signs in there with the password you set; share it with them privately.`);
+}
+
+// The first agency's reference videos and motion prompts, copied to an agency that doesn't have
+// them yet (one made before the copy existed, or to bring it what was added since).
+export async function copyStarterLibrary(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  await requirePlatform();
+  const id = text(formData, "agencyId");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail("Unknown agency.");
+  const { data: agency } = await createPlatformClient().from("agencies").select("slug, name").eq("id", id).maybeSingle();
+  if (!agency || agency.slug === "magik") return fail("Unknown agency.");
+  let copied: { videos: number; prompts: number };
+  try {
+    copied = await copyStarterLibraries(id);
+  } catch {
+    return fail("Couldn't copy the library.");
+  }
+  const what = starterText(copied);
+  return done(what ? `Added ${what} to ${agency.name}.` : `${agency.name} already has everything.`);
 }
 
 const SOUND_SETS = ["studio", "freepd", "mixkit", "incompetech"];

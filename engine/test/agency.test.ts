@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fairOrder } from "../src/agency.ts";
+import { FIRST, fairOrder, forTeam } from "../src/agency.ts";
 import { loadSkills } from "../src/skills.ts";
 import { loadCatalog } from "../src/music.ts";
 import { loadSfxCatalog } from "../src/sfx.ts";
@@ -53,4 +53,38 @@ test("the built-in sound sets an agency may use", async () => {
   assert.ok(open.every((t) => t.library === "freepd" || t.library === "incompetech"));
   const sfx = await loadSfxCatalog([], ["freepd"]);
   assert.ok(sfx.length > 0 && sfx.every((e) => e.library === "studio"), "only the engine's own synthesized effects");
+});
+
+// ---------------------------------------------------------------- what another studio's team reads
+
+const other = { id: "b", slug: "north", studio: "North Studio", soundSets: ["freepd"] };
+
+test("the first agency's team reads the engine's words as they are", () => {
+  for (const line of ["Claude is planning the cut", "Claude's v2 is ready for your check: Launch", "Apify rejected the token (APIFY_TOKEN)."]) assert.equal(forTeam(line, FIRST), line);
+});
+
+test("another studio's team never reads the name of the AI", () => {
+  assert.equal(forTeam("Claude is planning the cut", other), "The AI is planning the cut");
+  assert.equal(forTeam("Claude's v2 is ready for your check: Launch", other), "The AI's v2 is ready for your check: Launch");
+  assert.equal(forTeam("Claude couldn't finish the edit: Launch", other), "The AI couldn't finish the edit: Launch");
+  assert.equal(forTeam("The engine couldn't reach Claude. Check its network connection, then retry.", other), "The engine couldn't reach the AI. Check its network connection, then retry.");
+  assert.equal(forTeam("Claude returned an error (400): Claude is overloaded", other), "The AI returned an error (400): the AI is overloaded");
+});
+
+test("a setup problem is told without the name of a service or a key", () => {
+  assert.equal(forTeam("Claude isn't connected: the edit engine has no ANTHROPIC_API_KEY.", other), "The AI isn't connected right now.");
+  assert.equal(forTeam("Claude rejected the engine's API key. Check ANTHROPIC_API_KEY.", other), "The AI isn't connected right now.");
+  assert.equal(forTeam("The trend researcher needs APIFY_TOKEN in the engine's environment.", other), "The trend research isn't connected right now.");
+  assert.equal(forTeam("Apify rejected the token (APIFY_TOKEN).", other), "The trend research isn't connected right now.");
+  assert.equal(forTeam("The Apify account is out of credit for this month.", other), "The trend research has used up this month's allowance.");
+  assert.equal(forTeam("Apify returned 502 for apify~instagram-scraper.", other), "The search for reels failed (502). Try again later.");
+  assert.equal(forTeam("Apify found no usable reels for these hashtags and accounts. Try broader hashtags.", other), "The search found no usable reels for these hashtags and accounts. Try broader hashtags.");
+  assert.equal(forTeam("This footage is in Google Drive, but the engine has no Google service account key (GOOGLE_SERVICE_ACCOUNT_FILE).", other), "This footage is in Google Drive, but Google Drive isn't connected right now.");
+  for (const line of ["Claude isn't connected: the edit engine has no ANTHROPIC_API_KEY.", "Apify returned 500 for x.", "Couldn't watch Instagram: The trend researcher needs APIFY_TOKEN in the engine's environment."]) {
+    assert.doesNotMatch(forTeam(line, other), /Claude|Apify|ANTHROPIC|APIFY|[A-Z]{3,}_[A-Z]{3,}/);
+  }
+});
+
+test("words that name nothing pass through", () => {
+  for (const line of ["Rendering 12.4s", "Watching the footage", "Not enough credits.", "The AI is busy right now. Try again in a few minutes."]) assert.equal(forTeam(line, other), line);
 });

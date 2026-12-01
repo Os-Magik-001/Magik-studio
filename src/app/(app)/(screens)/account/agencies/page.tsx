@@ -7,7 +7,7 @@ import { WindowPage } from "@/components/desktop/window-page";
 import { LocalDate } from "@/components/local-date";
 import { SettingsGroup, SettingsShell } from "@/components/settings/settings-shell";
 import { summarize, monthStart, tokensText } from "@/lib/usage";
-import { DomainsForm, EngineForm, NewAgencyForm } from "./agency-forms";
+import { DomainsForm, EngineForm, NewAgencyForm, StarterLibraryForm } from "./agency-forms";
 
 export const metadata: Metadata = { title: "Agencies" };
 
@@ -54,6 +54,11 @@ export default async function AgenciesPage() {
               <div className="px-4 py-3.5">
                 <EngineForm agencyId={a.id} maxRunningEdits={a.max_running_edits} soundSets={a.sound_sets} />
               </div>
+              {a.slug !== "magik" && (
+                <div className="px-4 py-3.5">
+                  <StarterLibraryForm agencyId={a.id} />
+                </div>
+              )}
             </SettingsGroup>
           );
         })}

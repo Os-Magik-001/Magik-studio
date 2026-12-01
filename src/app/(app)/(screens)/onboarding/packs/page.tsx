@@ -42,7 +42,7 @@ export default async function PacksPage() {
                         {!p.active && <Badge>Archived</Badge>}
                       </div>
                       <p className="mt-0.5 truncate text-[12.5px] text-muted">
-                        {[p.videos_per_month && `${p.videos_per_month} videos a month`, `${p.revision_rounds} revision rounds`, ...p.features].filter(Boolean).join(" · ")}
+                        {[p.videos_per_month && `${p.videos_per_month} ${p.videos_per_month === 1 ? "video" : "videos"} a month`, `${p.revision_rounds} revision ${p.revision_rounds === 1 ? "round" : "rounds"}`, ...p.features].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <div className="text-right">

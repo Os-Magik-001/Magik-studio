@@ -7,6 +7,8 @@ import { notify } from "@/lib/notify";
 import { objectExists } from "@/lib/storage";
 import { DriveError, driveConfigured, parseDriveLink, resolveDriveVideos } from "@/lib/drive";
 import { claudeConfigured } from "@/lib/claude";
+import { notConnected } from "@/lib/brand";
+import { getBrand } from "@/lib/brand-server";
 import { adaptScript, describeDesigns } from "@/lib/agents";
 import { templateById } from "@/lib/design-templates";
 import { approvalAfter, designChoices, direct, isDesigned, keepCurrent, record, reviseWithScriptwriter, sameText, sameVersion, withTicks, writeScript, type CurrentScript, type Version } from "@/lib/scripts";
@@ -45,7 +47,7 @@ export async function saveDesignTemplates(_: ActionResult, formData: FormData): 
 
 export async function directMotion(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail("The agents aren't connected yet: ANTHROPIC_API_KEY is missing.");
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
   const video = await clientVideo(videoId);
   if (!video) return fail("Video not found.");
@@ -151,7 +153,7 @@ async function recordHandEdit(videoId: string, by: string, before: CurrentScript
 // script, the videographer's shoot plan and the edit prompt (@/lib/scripts writeScript).
 export async function draftScriptWithClaude(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail("The agents aren't connected yet: ANTHROPIC_API_KEY is missing.");
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
   if (!(await visibleVideo(videoId))) return fail("Video not found.");
 
@@ -175,7 +177,7 @@ export async function draftScriptWithClaude(_: ActionResult, formData: FormData)
 // writers' room. Each round is a new version in the thread, so it can be undone.
 export async function reviseScriptWithClaude(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  if (!claudeConfigured()) return fail("The agents aren't connected yet: ANTHROPIC_API_KEY is missing.");
+  if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
   if (!(await visibleVideo(videoId))) return fail("Video not found.");
 
@@ -234,7 +236,7 @@ export async function fastTrackScript(_: ActionResult, formData: FormData): Prom
   const writePrompt = formData.get("writePrompt") === "on";
   const skipApproval = formData.get("skipApproval") === "on";
   const startEdit = formData.get("startEdit") === "on";
-  if (writePrompt && !claudeConfigured()) return fail("The agents aren't connected yet: ANTHROPIC_API_KEY is missing.");
+  if (writePrompt && !claudeConfigured()) return fail(notConnected(await getBrand()));
 
   const supabase = await createClient();
   const admin = await agencyDb();

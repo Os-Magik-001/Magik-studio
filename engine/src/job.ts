@@ -18,7 +18,7 @@ import { reviewRender } from "./review.ts";
 import { loadSfxCatalog, type SfxEntry } from "./sfx.ts";
 import { scoreSound, type SoundReport, type SoundRequest, type TrendAudio } from "./sound.ts";
 import { loadSkills } from "./skills.ts";
-import { count, currentAgency, fairOrder, lastStartedIn } from "./agency.ts";
+import { count, currentAgency, fairOrder, forTeam, lastStartedIn } from "./agency.ts";
 import { clipSounds, refineEdits } from "./edits.ts";
 import { checkCut } from "./qc.ts";
 import { pictureCuts } from "./splits.ts";
@@ -92,7 +92,7 @@ export async function claim(): Promise<Job | null> {
 
 const progress = (jobId: string, text: string) => {
   log(jobId, text);
-  return db.from("edit_jobs").update({ progress: text }).eq("id", jobId).eq("status", "running");
+  return db.from("edit_jobs").update({ progress: forTeam(text) }).eq("id", jobId).eq("status", "running");
 };
 
 async function notify(videoId: string, title: string, body?: string) {
@@ -102,7 +102,7 @@ async function notify(videoId: string, title: string, body?: string) {
   const { data: admins } = await db.from("profiles").select("id").eq("role", "admin").eq("agency_id", video.agency_id);
   const ids = new Set<string>([...(admins ?? []).map((a) => a.id), ...(video?.editor_id ? [video.editor_id] : [])]);
   if (ids.size) {
-    await db.from("notifications").insert([...ids].map((user_id) => ({ user_id, video_id: videoId, kind: "version_ready", title, body: body ?? null })));
+    await db.from("notifications").insert([...ids].map((user_id) => ({ user_id, video_id: videoId, kind: "version_ready", title: forTeam(title), body: body ? forTeam(body) : null })));
   }
 }
 
@@ -642,7 +642,8 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
     await progress(job.id, "Uploading the draft");
     const { data: last } = await db.from("versions").select("number").eq("video_id", video.id).order("number", { ascending: false }).limit(1).maybeSingle();
     const number = (last?.number ?? 0) + 1;
-    const objectPath = `${video.id}/${randomUUID()}-claude-v${number}.mp4`;
+    // The file's address shows in the link a client downloads from: it names the version, nothing else.
+    const objectPath = `${video.id}/${randomUUID()}-edit-v${number}.mp4`;
     const { error: upErr } = await db.storage
       .from("versions")
       .upload(objectPath, await readFile(upload), { contentType: "video/mp4", upsert: false });

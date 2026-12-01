@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createPlatformClient } from "@/lib/supabase/admin";
 import { driveServiceEmail } from "@/lib/drive";
 import type { Database } from "@/lib/database.types";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -15,6 +16,10 @@ export const metadata: Metadata = { title: "Sound" };
 
 type Library = Database["public"]["Tables"]["sound_libraries"]["Row"];
 
+// Which of the engine's sound sets a built-in library is part of (agencies.sound_sets). Its own
+// synthesized effects are in none: every studio has them.
+const setOf = (name: string) => ["freepd", "incompetech", "mixkit"].find((s) => name.toLowerCase().includes(s)) ?? (/^studio picks/i.test(name) ? "studio" : null);
+
 const STATUS = {
   queued: { label: "Waiting for the engine", tone: "neutral" },
   running: { label: "Measuring", tone: "accent" },
@@ -25,8 +30,17 @@ const STATUS = {
 export default async function SoundsPage() {
   const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
-  const { data: libraries } = await supabase.from("sound_libraries").select("*").order("source").order("name");
-  const all = libraries ?? [];
+  const [{ data: libraries }, { data: agency }] = await Promise.all([
+    supabase.from("sound_libraries").select("*").order("source").order("name"),
+    createPlatformClient().from("agencies").select("sound_sets").eq("id", viewer.agencyId).maybeSingle(),
+  ]);
+  // The engine's built-in libraries are shared rows: a studio sees the ones it may use.
+  const sets = agency?.sound_sets ?? [];
+  const all = (libraries ?? []).filter((l) => {
+    if (l.source !== "builtin") return true;
+    const set = setOf(l.name);
+    return !set || sets.includes(set);
+  });
   const busy = all.some((l) => l.source === "drive" && (l.status === "queued" || l.status === "running"));
 
   return (
@@ -76,7 +90,7 @@ function Libraries({ title, items, canRemove }: { title: string; items: Library[
   const files = items.reduce((a, l) => a + l.file_count, 0);
   return (
     <Card>
-      <CardHeader title={title} description={items.length ? `${items.length} libraries · ${files.toLocaleString("en-US")} files` : undefined} />
+      <CardHeader title={title} description={items.length ? `${items.length} ${items.length === 1 ? "library" : "libraries"} · ${files.toLocaleString("en-US")} ${files === 1 ? "file" : "files"}` : undefined} />
       {!items.length ? (
         <div className="p-5">
           <EmptyState title="Nothing listed yet">The edit engine lists its built-in libraries when it starts.</EmptyState>

@@ -5,14 +5,14 @@ import { Field } from "@/components/field";
 import { Input, Select, Textarea } from "@/components/ui";
 import { addMotionPrompt } from "@/app/actions/prompts";
 
-export function AddPromptForm({ tags }: { tags: string[] }) {
+export function AddPromptForm({ tags, titleExample }: { tags: string[]; titleExample: string }) {
   return (
     <ActionForm action={addMotionPrompt} resetOnSuccess className="flex flex-col gap-4">
       <Field label="Link" hint="The Prompt Motion page it comes from: the creator is read from it.">
         <Input name="link" placeholder="https://prompt-motion.com/…" />
       </Field>
       <Field label="Title">
-        <Input name="title" required placeholder="Claude motion designer showreel" />
+        <Input name="title" required placeholder={titleExample} />
       </Field>
       <Field label="Prompt" hint="On the Prompt Motion page, press Copy and paste it here as it is.">
         <Textarea name="prompt" required rows={7} className="font-mono text-[13px]" />

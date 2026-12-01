@@ -9,6 +9,8 @@ import { Field, TzOffset } from "@/components/field";
 import { ScriptField } from "@/components/script-field";
 import { TypographyPicker } from "@/components/typography/typography-picker";
 import { Uploader } from "@/components/uploader";
+import { useBrand } from "@/components/brand";
+import { namesTools, notConnected } from "@/lib/brand";
 import { ASPECTS, FORMAT_LABEL, type ScriptStatus } from "@/lib/workflow";
 import type { Typography } from "@/lib/typography";
 import { markDelivered, scheduleShoot, updateVideo } from "@/app/actions/studio";
@@ -138,6 +140,7 @@ export function ScriptEditor({
   // The script reads above the form: its text fields fold away until someone edits it.
   collapsed?: boolean;
 }) {
+  const brand = useBrand();
   // Remount the textareas after Claude writes a new draft, or the script changed elsewhere.
   const [key, setKey] = useState(0);
   return (
@@ -160,7 +163,7 @@ export function ScriptEditor({
         </p>
         {!hasBrief && <p className="mt-2 text-xs text-muted">Add the client brief in Details first.</p>}
         {!claudeReady && (
-          <p className="mt-2 text-xs text-warning">The agents aren&apos;t connected yet: ANTHROPIC_API_KEY is missing.</p>
+          <p className="mt-2 text-xs text-warning">{notConnected(brand)}</p>
         )}
       </ActionForm>
 
@@ -308,6 +311,7 @@ function DriveFootageForm({ videoId, driveEmail }: { videoId: string; driveEmail
 
 export function DraftUpload({ videoId }: { videoId: string }) {
   const router = useRouter();
+  const brand = useBrand();
   const [madeBy, setMadeBy] = useState<"claude" | "editor">("claude");
   const [notes, setNotes] = useState("");
   return (
@@ -315,7 +319,7 @@ export function DraftUpload({ videoId }: { videoId: string }) {
       <div className="grid gap-3 @min-[40rem]:grid-cols-[160px_1fr]">
         <Field label="Made by">
           <Select value={madeBy} onChange={(e) => setMadeBy(e.target.value as "claude" | "editor")}>
-            <option value="claude">Claude</option>
+            <option value="claude">{namesTools(brand) ? "Claude" : "Edit engine"}</option>
             <option value="editor">Editor</option>
           </Select>
         </Field>

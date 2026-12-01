@@ -43,6 +43,35 @@ export const forStudio = (text: string) => {
   return studio === FIRST.studio ? text : text.replaceAll(FIRST.studio, studio);
 };
 
+// Which AI and which services do the work is the first agency's business. Its own team reads
+// their names ("Claude is planning the cut"); every other studio's team reads "the AI", and a
+// setup problem only the platform can fix is told without the name of a service or a key.
+// Everything the engine writes for people to read (progress, errors, notifications) goes
+// through here.
+const NEUTRAL: [RegExp, string][] = [
+  [/Claude isn't connected: the edit engine has no ANTHROPIC_API_KEY\./g, "The AI isn't connected right now."],
+  [/Claude rejected the engine's API key\. Check ANTHROPIC_API_KEY\./g, "The AI isn't connected right now."],
+  [/The trend researcher needs APIFY_TOKEN in the engine's environment\./g, "The trend research isn't connected right now."],
+  [/Apify rejected the token \(APIFY_TOKEN\)\./g, "The trend research isn't connected right now."],
+  [/The Apify account is out of credit for this month\./g, "The trend research has used up this month's allowance."],
+  [/Apify returned (\d+) for [^\s]+\./g, "The search for reels failed ($1). Try again later."],
+  [/Apify found no usable reels/g, "The search found no usable reels"],
+  [/, but the engine has no Google service account key \(GOOGLE_SERVICE_ACCOUNT_FILE\)\./g, ", but Google Drive isn't connected right now."],
+  [/Google rejected the engine's Drive service account key\./g, "Google Drive isn't connected right now."],
+  // Whatever else names them.
+  [/\s*\((?:[A-Z]+_)+[A-Z]+\)/g, ""],
+  [/\b(?:ANTHROPIC_API_KEY|APIFY_TOKEN)\b/g, "its key"],
+  [/\bApify\b/g, "the reel search"],
+  [/\bClaude\b/g, "the AI"],
+  // A sentence still starts with a capital.
+  [/(^|[.!?]\s+)the (AI|reel search)\b/g, "$1The $2"],
+];
+
+export function forTeam(text: string, agency: Agency = currentAgency()): string {
+  if (agency.slug === FIRST.slug) return text;
+  return NEUTRAL.reduce((t, [from, to]) => t.replace(from, to), text);
+}
+
 // Runs one job for its agency, then saves what it used. Counting never fails a job.
 export async function runFor<T>(agencyId: string, ids: { clientId?: string | null; videoId?: string | null }, work: () => Promise<T>): Promise<T> {
   // An agency that can't be read still gets its job done, with only what every agency may use.
