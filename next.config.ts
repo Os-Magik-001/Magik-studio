@@ -28,11 +28,13 @@ const nextConfig: NextConfig = {
   },
   // The script file readers are Node libraries; pdf.js loads parts of itself at run time.
   serverExternalPackages: ["unpdf", "mammoth", "word-extractor"],
-  // Read from disk at run time: the agents' skills (@/lib/skills, shared with the edit engine)
-  // and the fonts of the script PDFs (@/lib/script-pdf).
+  // Read from disk at run time: the agents' skills (@/lib/skills, shared with the edit engine),
+  // the fonts of the script PDFs (@/lib/script-pdf) and the covers of the starter Library
+  // (@/lib/agency-starter, used from Settings > Agencies).
   outputFileTracingIncludes: {
     "/*": ["./engine/skills/**/SKILL.md"],
     "/scripts/*/pdf": ["./src/assets/fonts/*.ttf"],
+    "/account/agencies": ["./src/assets/library-starter/*.jpg"],
   },
   turbopack: {
     rules: {

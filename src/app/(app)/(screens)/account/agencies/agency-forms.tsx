@@ -113,7 +113,8 @@ export function EngineForm({ agencyId, maxRunningEdits, soundSets }: { agencyId:
   );
 }
 
-// The first agency's reference videos and motion prompts, copied into this one.
+// The starter set (and, for another agency, the first one's reference videos and motion
+// prompts), copied into this agency.
 export function StarterLibraryForm({ agencyId }: { agencyId: string }) {
   return (
     <ActionForm action={copyStarterLibrary} className="flex flex-wrap items-center gap-3">
@@ -121,7 +122,7 @@ export function StarterLibraryForm({ agencyId }: { agencyId: string }) {
       <SubmitButton variant="secondary" pendingText="Copying…">
         Add the starter library
       </SubmitButton>
-      <span className="text-[12.5px] text-muted">Copies the reference videos and motion prompts it doesn&apos;t have yet. A new agency gets them when it is created.</span>
+      <span className="text-[12.5px] text-muted">Adds the reference videos and motion prompts it doesn&apos;t have yet to its Library and Motion apps. A new agency gets them when it is created.</span>
     </ActionForm>
   );
 }
