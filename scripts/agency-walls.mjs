@@ -14,7 +14,7 @@ if (!url || !publishable || !secret || !firstEmail || !firstPassword) throw new 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("This test writes rows: it only runs against a local database.");
 
 const TABLES = [
-  "agent_runs", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
+  "agent_runs", "analytics_accounts", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
   "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "footage", "help_requests", "invoices",
   "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
@@ -68,6 +68,20 @@ if (!(await must(service.from("leads").select("id").eq("agency_id", first).limit
   await must(service.from("leads").insert({ agency_id: first, business: "First agency lead", first_name: "First", email: "lead@first.test" }).select("id"), "insert a lead");
 }
 
+// Analytics: a sign-in, a page, a day, a post and a list in each agency (the studio's own pages).
+async function analytics(agency, label) {
+  const found = await must(service.from("analytics_connections").select("id").eq("agency_id", agency).eq("external_id", "walls").limit(1), "a sign-in");
+  const connection = found[0]?.id ?? (await must(service.from("analytics_connections").insert({ agency_id: agency, provider: "sample", external_id: "walls", label, secrets: "walls-keys" }).select("id").single(), "insert a sign-in")).id;
+  const pages = await must(service.from("analytics_accounts").select("id").eq("connection_id", connection).limit(1), "a page");
+  const account = pages[0]?.id ?? (await must(service.from("analytics_accounts").insert({ connection_id: connection, kind: "instagram", external_id: "walls", name: label, active: true }).select("id").single(), "insert a page")).id;
+  await must(service.from("analytics_days").upsert({ account_id: account, day: "2026-01-01", metrics: { views: 1 } }), "a day");
+  await must(service.from("analytics_posts").upsert({ account_id: account, external_id: "walls", kind: "reel", posted_at: new Date().toISOString() }, { onConflict: "account_id,external_id" }), "a post");
+  await must(service.from("analytics_breakdowns").upsert({ account_id: account, key: "walls", rows: [] }), "a list");
+  return { connection, account };
+}
+const aPages = await analytics(first, "First agency page");
+const bPages = await analytics(second, "Walls page");
+
 // One row of the first agency per kind of thing to aim at.
 const aClient = (await must(service.from("clients").select("id, name").eq("agency_id", first).limit(1), "a client"))[0];
 const aVideo = (await must(service.from("videos").select("id").eq("agency_id", first).limit(1), "a video"))[0];
@@ -105,9 +119,16 @@ await reads(asSecondClient, "second agency's client", second, first);
 await reads(asFirst, "first agency's admin", first, second);
 check(((await asSecond.from("clients").select("id")).data ?? []).some((c) => c.id === bClient), "second agency's admin sees their own client");
 check(((await asFirst.from("clients").select("id")).data ?? []).some((c) => c.id === aClient.id), "first agency's admin sees their own client");
-for (const [table, id] of [["clients", aClient.id], ["videos", aVideo.id], ["profiles", aProfile.id]]) {
+for (const [table, id] of [["clients", aClient.id], ["videos", aVideo.id], ["profiles", aProfile.id], ["analytics_accounts", aPages.account]]) {
   check(((await asSecond.from(table).select("id").eq("id", id)).data ?? []).length === 0, `second agency's admin opens a ${table} row of the first by its id`);
 }
+
+// The sign-ins hold Meta's and Google's keys: nobody signed in reads them, their own included.
+check(((await asSecond.from("analytics_connections").select("id")).data ?? []).length === 0, "a signed-in manager reads the sign-ins and their keys");
+check(((await asFirst.from("analytics_connections").select("id")).data ?? []).length === 0, "the first agency's manager reads the sign-ins and their keys");
+check(((await asSecond.from("analytics_accounts").select("id")).data ?? []).some((a) => a.id === bPages.account), "second agency's admin sees their own page");
+check(((await asSecondClient.from("analytics_accounts").select("id")).data ?? []).length === 0, "a client reads the studio's own pages");
+check(((await asSecondClient.from("analytics_days").select("day")).data ?? []).length === 0, "a client reads the studio's own numbers");
 
 // ---------------------------------------------------------------- writes aimed across
 
@@ -122,6 +143,9 @@ for (const [what, table, row] of [
   ["a shoot on the first agency's video", "shoots", { video_id: aVideo.id, starts_at: new Date().toISOString() }],
   ["a video stamped with the first agency", "videos", { title: "planted", client_id: bClient, agency_id: first }],
   ["an own video assigned to the first agency's editor", "videos", { title: "planted", client_id: bClient, editor_id: aProfile.id }],
+  ["a day of numbers on the first agency's page", "analytics_days", { account_id: aPages.account, day: "2026-01-02", metrics: {} }],
+  ["a day of numbers on their own page (only the server writes them)", "analytics_days", { account_id: bPages.account, day: "2026-01-02", metrics: {} }],
+  ["a page under their own sign-in (only the server does)", "analytics_accounts", { connection_id: bPages.connection, kind: "instagram", external_id: "planted", name: "planted" }],
 ]) {
   const { data, error } = await asSecond.from(table).insert(row).select("id");
   check(!!error && !data?.length, `second agency's admin inserts ${what}`);
@@ -136,6 +160,9 @@ for (const [what, table, row] of [
   ["a comment-like child (shoot) of the second agency on the first's video", "shoots", { video_id: aVideo.id, starts_at: new Date().toISOString(), agency_id: second }],
   ["a notification of the second agency for the first's person", "notifications", { user_id: aProfile.id, kind: "test", title: "planted", agency_id: second }],
   ["a second-agency video with the first's editor", "videos", { title: "planted", client_id: bClient, editor_id: aProfile.id }],
+  ["a page of the second agency under the first's sign-in", "analytics_accounts", { connection_id: aPages.connection, kind: "instagram", external_id: "planted", name: "planted", agency_id: second }],
+  ["a day of the second agency on the first's page", "analytics_days", { account_id: aPages.account, day: "2026-01-03", metrics: {}, agency_id: second }],
+  ["a sign-in of the second agency for the first's client", "analytics_connections", { provider: "sample", external_id: "planted", client_id: aClient.id, agency_id: second }],
 ]) {
   const { data, error } = await service.from(table).insert(row).select("id");
   check(!!error && !data?.length, `the server writes ${what}`);

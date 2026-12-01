@@ -1,0 +1,484 @@
+"use client";
+
+import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { BarChart3, ChevronDown, ChevronUp, ExternalLink, Table2 } from "lucide-react";
+import { cx } from "@/components/ui";
+import { compact, duration, full, pct } from "@/lib/analytics/format";
+
+// The Analytics app's charts. Drawn here rather than with a library so they sit in the windows'
+// glass like everything else: thin marks, hairline grids, one colour per page, the studio's
+// accent when there is a single series. Every chart answers the pointer and the keyboard, and
+// has its numbers as a table one click away.
+
+export type Unit = "number" | "percent" | "seconds" | "position";
+export type Series = { name: string; color: string; values: (number | null)[] };
+
+const SURFACE = "#26262a";
+const show = (v: number, unit: Unit) => (unit === "percent" ? pct(v) : unit === "seconds" ? duration(v) : unit === "position" ? v.toFixed(1) : full(v));
+// Axis labels: in full under ten thousand, short (10K) on an axis that reaches it.
+function tick(v: number, unit: Unit, top: number) {
+  if (unit === "percent") return pct(v, 0);
+  if (unit === "seconds") return duration(v);
+  if (unit === "position") return String(v);
+  if (top < 10_000) return full(v);
+  return v === 0 ? "0" : v < 1_000_000 ? `${+(v / 1000).toFixed(1)}K` : compact(v);
+}
+
+type Scale = { bottom: number; top: number; ticks: number[] };
+
+// Round ends for the axis, and its steps. From zero, unless `min` is given: a level (followers)
+// reads better on an axis that starts just under it.
+function scale(max: number, unit: Unit, min?: number): Scale {
+  if (!(max > 0)) return { bottom: 0, top: 1, ticks: [0] };
+  const low = min === undefined || min >= max ? 0 : min;
+  const raw = (max - low) / 4 || max / 4;
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  let step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= raw) ?? raw;
+  if (unit === "number" && step < 1) step = 1;
+  const bottom = low ? Math.max(0, Math.floor(low / step) * step) : 0;
+  const count = Math.max(1, Math.ceil((max - bottom) / step - 1e-9));
+  return { bottom, top: bottom + count * step, ticks: Array.from({ length: count + 1 }, (_, i) => bottom + i * step) };
+}
+const place = (v: number, s: Scale) => ((v - s.bottom) / (s.top - s.bottom)) * 100;
+
+// Which labels to print along the bottom: all of them when they fit, else evenly spread.
+function spread(n: number, room: number) {
+  if (n <= room) return Array.from({ length: n }, (_, i) => i);
+  const step = Math.ceil((n - 1) / (room - 1));
+  const picked: number[] = [];
+  for (let i = n - 1; i >= 0; i -= step) picked.unshift(i);
+  return picked;
+}
+
+function Tip({ x, children, top = 6 }: { x: number; children: ReactNode; top?: number }) {
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute z-10 min-w-[120px] rounded-[10px] border border-white/[0.12] bg-[rgba(22,22,25,0.97)] px-3 py-2 text-[12.5px] leading-snug whitespace-nowrap text-ink shadow-[0_12px_30px_-8px_rgba(0,0,0,0.8)]"
+      style={{ left: `${x}%`, top, transform: x > 58 ? "translateX(calc(-100% - 12px))" : "translateX(12px)" }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Legend({ series }: { series: { name: string; color: string }[] }) {
+  return (
+    <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+      {series.map((s) => (
+        <li key={s.name} className="flex items-center gap-1.5 text-[12.5px] text-ink-2">
+          <span aria-hidden className="h-[3px] w-3.5 rounded-full" style={{ background: s.color }} />
+          {s.name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Frame({ axis, unit, labels, height, children }: { axis: Scale; unit: Unit; labels: { at: number; text: string; edge?: "start" | "end" }[]; height: number; children: ReactNode }) {
+  return (
+    <div className="relative" style={{ height }}>
+      <div aria-hidden className="absolute top-2 bottom-[26px] left-0 w-[42px]">
+        {axis.ticks.map((t) => (
+          <span key={t} className="absolute right-2 translate-y-1/2 text-[11px] leading-none text-muted tabular-nums" style={{ bottom: `${place(t, axis)}%` }}>
+            {tick(t, unit, axis.top)}
+          </span>
+        ))}
+      </div>
+      <div className="absolute top-2 right-3 bottom-[26px] left-[42px]">
+        {axis.ticks.map((t) => (
+          <div key={t} aria-hidden className={cx("absolute inset-x-0 h-px", t === 0 ? "bg-white/[0.16]" : "bg-white/[0.06]")} style={{ bottom: `${place(t, axis)}%` }} />
+        ))}
+        {children}
+      </div>
+      <div aria-hidden className="absolute right-3 bottom-0 left-[42px] h-[18px]">
+        {labels.map((l) => (
+          <span
+            key={`${l.at}-${l.text}`}
+            className="absolute top-0 text-[11px] leading-none whitespace-nowrap text-muted"
+            style={{ left: `${l.at}%`, transform: l.edge === "start" ? "none" : l.edge === "end" ? "translateX(-100%)" : "translateX(-50%)" }}
+          >
+            {l.text}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- lines
+
+// One or several lines over time. A single line gets a soft fill; several get a legend. Days
+// without a number are left out, not drawn as zero.
+export function LineChart({ labels, series, unit = "number", height = 232, describe, level }: { labels: string[]; series: Series[]; unit?: Unit; height?: number; describe: string; level?: boolean }) {
+  const [at, setAt] = useState<number | null>(null);
+  const n = labels.length;
+  const known = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  // A level (followers) is read on an axis that starts just under it; a flow starts at zero.
+  const axis = scale(Math.max(0, ...known), unit, level && known.length ? Math.min(...known) : undefined);
+  const x = (i: number) => (n <= 1 ? 50 : (i / (n - 1)) * 100);
+  const y = (v: number) => 100 - place(v, axis);
+  const move = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    setAt(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / Math.max(1, box.width)) * (n - 1)))));
+  };
+  const key = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    setAt((i) => Math.max(0, Math.min(n - 1, (i ?? n - 1) + (e.key === "ArrowLeft" ? -1 : 1))));
+  };
+  const picked = spread(n, 6);
+  return (
+    <figure>
+      {series.length > 1 && <Legend series={series} />}
+      <Frame axis={axis} unit={unit} height={height} labels={picked.map((i, k) => ({ at: x(i), text: labels[i], edge: k === 0 && i === 0 ? "start" : k === picked.length - 1 ? "end" : undefined }))}>
+        <div className="absolute inset-0 cursor-crosshair rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent/70" tabIndex={0} role="img" aria-label={describe} onPointerMove={move} onPointerLeave={() => setAt(null)} onKeyDown={key} onBlur={() => setAt(null)}>
+          <svg aria-hidden className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {series.map((s) => {
+              // A line per run of days that have a number.
+              const runs: [number, number][][] = [];
+              let run: [number, number][] = [];
+              s.values.forEach((v, i) => {
+                if (v === null) {
+                  if (run.length) runs.push(run);
+                  run = [];
+                } else run.push([x(i), y(v)]);
+              });
+              if (run.length) runs.push(run);
+              return runs.map((r, k) => (
+                <g key={`${s.name}-${k}`}>
+                  {series.length === 1 && !axis.bottom && r.length > 1 && <path d={`M${r[0][0]} 100 ${r.map(([px, py]) => `L${px} ${py}`).join(" ")} L${r.at(-1)![0]} 100 Z`} fill={s.color} opacity={0.11} />}
+                  {r.length > 1 && <path d={r.map(([px, py], i) => `${i ? "L" : "M"}${px} ${py}`).join(" ")} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+                </g>
+              ));
+            })}
+          </svg>
+          {/* Where each line stands now, and any day that stands alone. */}
+          {series.map((s) =>
+            s.values.map((v, i) => {
+              if (v === null) return null;
+              const alone = s.values[i - 1] == null && s.values[i + 1] == null;
+              const last = s.values.slice(i + 1).every((later) => later === null);
+              if (!alone && !last) return null;
+              return <span key={`${s.name}-${i}`} aria-hidden className="absolute h-[9px] w-[9px] -translate-x-1/2 translate-y-1/2 rounded-full" style={{ left: `${x(i)}%`, bottom: `${place(v, axis)}%`, background: s.color, boxShadow: `0 0 0 2px ${SURFACE}` }} />;
+            }),
+          )}
+          {at !== null && (
+            <>
+              <span aria-hidden className="absolute inset-y-0 w-px bg-white/25" style={{ left: `${x(at)}%` }} />
+              {series.map((s) => {
+                const v = s.values[at];
+                return v === null ? null : <span key={s.name} aria-hidden className="absolute h-[10px] w-[10px] -translate-x-1/2 translate-y-1/2 rounded-full" style={{ left: `${x(at)}%`, bottom: `${place(v, axis)}%`, background: s.color, boxShadow: `0 0 0 2px ${SURFACE}` }} />;
+              })}
+              <Tip x={x(at)}>
+                <p className="mb-1 text-[11.5px] text-muted">{labels[at]}</p>
+                {series.map((s) => (
+                  <p key={s.name} className="flex items-center gap-2">
+                    <span aria-hidden className="h-[3px] w-3 rounded-full" style={{ background: s.color }} />
+                    <span className="font-semibold tabular-nums">{s.values[at] === null ? "No number yet" : show(s.values[at]!, unit)}</span>
+                    <span className="text-muted">{s.name}</span>
+                  </p>
+                ))}
+              </Tip>
+            </>
+          )}
+        </div>
+      </Frame>
+    </figure>
+  );
+}
+
+// ---------------------------------------------------------------- columns
+
+// Upright bars for a handful of values (weeks, weekdays). `strong` marks the one the chart is
+// about: it takes the colour, the others step back to grey.
+export function Columns({ labels, values, notes, color = "var(--accent)", unit = "number", height = 216, strong, faint, describe }: { labels: string[]; values: number[]; notes?: string[]; color?: string; unit?: Unit; height?: number; strong?: number; faint?: boolean[]; describe: string }) {
+  const [at, setAt] = useState<number | null>(null);
+  const axis = scale(Math.max(0, ...values), unit);
+  const n = values.length;
+  const center = (i: number) => ((i + 0.5) / n) * 100;
+  const picked = spread(n, 13);
+  return (
+    <figure>
+      <Frame axis={axis} unit={unit} height={height} labels={picked.map((i) => ({ at: center(i), text: labels[i] }))}>
+        <div className="absolute inset-0 flex" role="img" aria-label={describe}>
+          {values.map((v, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`${labels[i]}: ${show(v, unit)}${notes?.[i] ? `, ${notes[i]}` : ""}`}
+              className="group relative flex h-full min-w-0 flex-1 items-end justify-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent/70"
+              onPointerEnter={() => setAt(i)}
+              onPointerLeave={() => setAt(null)}
+              onFocus={() => setAt(i)}
+              onBlur={() => setAt(null)}
+            >
+              <span
+                aria-hidden
+                className="w-[62%] max-w-[24px] rounded-t-[4px] transition-[filter,opacity] duration-150 group-hover:brightness-125"
+                style={{ height: `${place(v, axis)}%`, minHeight: v > 0 ? 2 : 0, background: faint?.[i] ? "rgba(255,255,255,0.09)" : strong === undefined || strong === i ? color : "rgba(255,255,255,0.24)" }}
+              />
+            </button>
+          ))}
+          {at !== null && (
+            <Tip x={center(at)}>
+              <p className="mb-0.5 text-[11.5px] text-muted">{labels[at]}</p>
+              <p className="font-semibold tabular-nums">{show(values[at], unit)}</p>
+              {notes?.[at] && <p className="text-muted">{notes[at]}</p>}
+            </Tip>
+          )}
+        </div>
+      </Frame>
+    </figure>
+  );
+}
+
+// ---------------------------------------------------------------- heat grid
+
+export type HeatCell = { value: number | null; tip: string };
+
+// A grid where more is brighter, in one colour (the studio's accent). Rows are weekdays;
+// columns are hours or parts of the day.
+export function HeatGrid({ rows, columns, describe, less = "Less", more = "More" }: { rows: { label: string; cells: HeatCell[] }[]; columns: string[]; describe: string; less?: string; more?: string }) {
+  const [at, setAt] = useState<[number, number] | null>(null);
+  const max = Math.max(0, ...rows.flatMap((r) => r.cells.map((c) => c.value ?? 0)));
+  const n = columns.length;
+  const alpha = (v: number | null) => (v === null || max <= 0 ? 0 : 0.08 + 0.86 * Math.pow(v / max, 0.85));
+  return (
+    <figure>
+      <div className="relative" role="img" aria-label={describe}>
+        <div className="grid gap-[2px]" style={{ gridTemplateColumns: `34px repeat(${n}, minmax(0, 1fr))` }}>
+          {rows.map((row, r) => (
+            <div key={row.label} className="contents">
+              <span className="flex items-center text-[11.5px] text-muted">{row.label}</span>
+              {row.cells.map((cell, c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={cell.tip}
+                  className={cx("h-[24px] rounded-[4px] transition-shadow focus-visible:outline-2 focus-visible:outline-accent/70", at?.[0] === r && at?.[1] === c && "shadow-[0_0_0_1.5px_rgba(255,255,255,0.75)]")}
+                  style={{ background: cell.value === null ? "rgba(255,255,255,0.035)" : `rgb(var(--accent-rgb) / ${alpha(cell.value).toFixed(3)})` }}
+                  onPointerEnter={() => setAt([r, c])}
+                  onPointerLeave={() => setAt(null)}
+                  onFocus={() => setAt([r, c])}
+                  onBlur={() => setAt(null)}
+                />
+              ))}
+            </div>
+          ))}
+          <span />
+          {columns.map((label, c) => (
+            <span key={c} className="pt-1 text-center text-[10.5px] leading-none whitespace-nowrap text-muted">
+              {label}
+            </span>
+          ))}
+        </div>
+        {at && (
+          <Tip x={((at[1] + 0.5) / n) * 92 + 6} top={at[0] * 26 - 34}>
+            <p className="font-medium">{rows[at[0]].cells[at[1]].tip}</p>
+          </Tip>
+        )}
+      </div>
+      <figcaption className="mt-3 flex items-center gap-2 text-[11.5px] text-muted">
+        {less}
+        <span aria-hidden className="flex gap-[2px]">
+          {[0.1, 0.3, 0.5, 0.7, 0.94].map((a) => (
+            <span key={a} className="h-[10px] w-[18px] rounded-[3px]" style={{ background: `rgb(var(--accent-rgb) / ${a})` }} />
+          ))}
+        </span>
+        {more}
+      </figcaption>
+    </figure>
+  );
+}
+
+// ---------------------------------------------------------------- a chart and its table
+
+export type TableData = { head: string[]; rows: (string | number)[][] };
+
+// A card around a chart, with its numbers as a table one click away.
+export function ChartCard({ title, note, table, children, className }: { title: string; note?: ReactNode; table?: TableData; children: ReactNode; className?: string }) {
+  const [asTable, setAsTable] = useState(false);
+  return (
+    <section className={cx("frost flex flex-col rounded-[20px] p-5", className)}>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
+          {note && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{note}</p>}
+        </div>
+        {table && (
+          <button
+            type="button"
+            onClick={() => setAsTable((v) => !v)}
+            aria-pressed={asTable}
+            title={asTable ? "Show the chart" : "Show the numbers as a table"}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[12px] font-medium text-ink-2 hover:bg-white/[0.13] hover:text-ink"
+          >
+            {asTable ? <BarChart3 size={13} aria-hidden /> : <Table2 size={13} aria-hidden />}
+            {asTable ? "Chart" : "Table"}
+          </button>
+        )}
+      </div>
+      {asTable && table ? (
+        <div className="max-h-[300px] overflow-auto rounded-[12px] border border-white/[0.06]">
+          <table className="w-full text-left text-[12.5px]">
+            <thead className="sticky top-0 bg-[#2a2a2e] text-muted">
+              <tr>
+                {table.head.map((h, i) => (
+                  <th key={h} scope="col" className={cx("px-3 py-2 font-medium", i > 0 && "text-right")}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, r) => (
+                <tr key={r} className="border-t border-white/[0.05]">
+                  {row.map((cell, i) => (
+                    <td key={i} className={cx("px-3 py-1.5 text-ink-2", i > 0 && "text-right tabular-nums")}>
+                      {typeof cell === "number" ? full(cell) : cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        children
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- posts
+
+export type PostLine = {
+  id: string;
+  caption: string;
+  url: string | null;
+  thumb: string | null;
+  format: string;
+  page: string;
+  color: string;
+  when: string;
+  // Sortable numbers; null when the platform doesn't give one.
+  posted: number;
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+  rate: number | null;
+  watch: number | null;
+};
+
+type SortKey = "posted" | "views" | "reach" | "likes" | "comments" | "shares" | "saves" | "rate" | "watch";
+
+const COLUMNS: { key: SortKey; label: string; title?: string }[] = [
+  { key: "views", label: "Views" },
+  { key: "reach", label: "Reach", title: "People who saw it at least once" },
+  { key: "likes", label: "Likes" },
+  { key: "comments", label: "Comments" },
+  { key: "shares", label: "Shares" },
+  { key: "saves", label: "Saves" },
+  { key: "rate", label: "Reactions", title: "Likes, comments, shares and saves, per 100 views" },
+  { key: "watch", label: "Watched", title: "How long people watch on average" },
+];
+
+// Every post of the period, sortable by any number. Columns nobody has a number for are hidden.
+export function PostsTable({ posts, showPage }: { posts: PostLine[]; showPage: boolean }) {
+  const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "views", down: true });
+  const [all, setAll] = useState(false);
+  const columns = COLUMNS.filter((c) => posts.some((p) => p[c.key] !== null));
+  const sorted = [...posts].sort((a, b) => {
+    const d = (a[sort.key] ?? -1) - (b[sort.key] ?? -1);
+    return sort.down ? -d : d;
+  });
+  const shown = all ? sorted : sorted.slice(0, 8);
+  const head = (key: SortKey, label: string, title?: string, left?: boolean) => (
+    <th key={key} scope="col" aria-sort={sort.key === key ? (sort.down ? "descending" : "ascending") : "none"} className={cx("px-2.5 py-2.5 font-medium whitespace-nowrap", !left && "text-right")}>
+      <button type="button" title={title} onClick={() => setSort((s) => ({ key, down: s.key === key ? !s.down : true }))} className={cx("inline-flex items-center gap-0.5 rounded hover:text-ink", sort.key === key ? "text-ink" : "text-muted")}>
+        {label}
+        {sort.key === key && (sort.down ? <ChevronDown size={13} aria-hidden /> : <ChevronUp size={13} aria-hidden />)}
+      </button>
+    </th>
+  );
+  const cell = (p: PostLine, key: SortKey) => {
+    const v = p[key];
+    if (v === null) return <span className="text-muted/60">·</span>;
+    return key === "rate" ? pct(v, 1) : key === "watch" ? duration(v) : compact(v);
+  };
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-left text-[13px]">
+          <thead className="text-[12px]">
+            <tr className="border-b border-white/[0.07]">
+              {head("posted", "Post", "Sort by date", true)}
+              {columns.map((c) => head(c.key, c.label, c.title))}
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((p) => (
+              <tr key={p.id} className="border-b border-white/[0.045] last:border-0 hover:bg-white/[0.03]">
+                <td className="px-2.5 py-2.5">
+                  <div className="flex items-center gap-3">
+                    <Thumb src={p.thumb} format={p.format} />
+                    <div className="min-w-0">
+                      <p className="flex max-w-[340px] items-center gap-1.5 text-[13px] font-medium text-ink">
+                        <span className="truncate">{p.caption || p.format}</span>
+                        {p.url && (
+                          <a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the post" className="shrink-0 text-muted hover:text-ink">
+                            <ExternalLink size={12} aria-hidden />
+                          </a>
+                        )}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted">
+                        {showPage && (
+                          <>
+                            <span aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: p.color }} />
+                            {p.page}
+                            <span aria-hidden>·</span>
+                          </>
+                        )}
+                        {p.format} · {p.when}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+                {columns.map((c) => (
+                  <td key={c.key} className={cx("px-2.5 py-2.5 text-right tabular-nums", sort.key === c.key ? "font-semibold text-ink" : "text-ink-2")}>
+                    {cell(p, c.key)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sorted.length > 8 && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 inline-flex h-8 items-center rounded-full bg-white/[0.07] px-3.5 text-[13px] font-medium text-ink-2 hover:bg-white/[0.13] hover:text-ink">
+          {all ? "Show fewer" : `Show all ${sorted.length} posts`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+// A post's picture. Meta's picture links stop working after a while: when one does, or when
+// there is none, the format's first letter stands in.
+function Thumb({ src, format }: { src: string | null; format: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="flex h-[44px] w-[44px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-white/[0.07] text-[13px] font-semibold text-muted">
+      {src && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        format.slice(0, 1)
+      )}
+    </span>
+  );
+}

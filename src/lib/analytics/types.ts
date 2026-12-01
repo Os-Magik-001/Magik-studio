@@ -1,0 +1,159 @@
+// Analytics, shared by the server (what is read from Meta and Google and stored) and the pages
+// (what is drawn). A "page" here is anything with numbers of its own: an Instagram account, a
+// Facebook Page, a YouTube channel, a website, or a site as Google Search sees it.
+
+export const KINDS = ["instagram", "facebook", "youtube", "website", "search"] as const;
+export type Kind = (typeof KINDS)[number];
+export type Provider = "meta" | "google" | "sample";
+
+// The colour a page keeps in every chart. The order is the one the palette was checked in
+// (colour-blind safe side by side on the windows' dark glass): don't reorder or add without
+// checking again.
+export const KIND: Record<Kind, { name: string; color: string; social: boolean; provider: Exclude<Provider, "sample">; audience: string }> = {
+  instagram: { name: "Instagram", color: "#d55181", social: true, provider: "meta", audience: "followers" },
+  facebook: { name: "Facebook", color: "#3987e5", social: true, provider: "meta", audience: "followers" },
+  youtube: { name: "YouTube", color: "#d95926", social: true, provider: "google", audience: "subscribers" },
+  website: { name: "Website", color: "#199e70", social: false, provider: "google", audience: "visitors" },
+  search: { name: "Google Search", color: "#c98500", social: false, provider: "google", audience: "searchers" },
+};
+
+export const isKind = (v: unknown): v is Kind => typeof v === "string" && (KINDS as readonly string[]).includes(v);
+
+// A day's numbers. Social pages: followers (the total that day), follows (new that day), views,
+// reach, interactions and their parts. Websites: sessions, users, pageviews, conversions, and
+// sessions by channel. Search: clicks, impressions, and the average position.
+export type DayMetrics = {
+  followers?: number;
+  follows?: number;
+  views?: number;
+  reach?: number;
+  interactions?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  profile_visits?: number;
+  link_clicks?: number;
+  watch_minutes?: number;
+  sessions?: number;
+  users?: number;
+  new_users?: number;
+  pageviews?: number;
+  engaged_sessions?: number;
+  conversions?: number;
+  clicks?: number;
+  impressions?: number;
+  position?: number;
+  channels?: Record<string, number>;
+};
+export type MetricKey = Exclude<keyof DayMetrics, "channels">;
+
+export type PostKind = "reel" | "video" | "short" | "image" | "carousel" | "text" | "link" | "live";
+export const POST_KIND: Record<PostKind, { one: string; many: string }> = {
+  reel: { one: "Reel", many: "Reels" },
+  video: { one: "Video", many: "Videos" },
+  short: { one: "Short", many: "Shorts" },
+  image: { one: "Photo", many: "Photos" },
+  carousel: { one: "Carousel", many: "Carousels" },
+  text: { one: "Text post", many: "Text posts" },
+  link: { one: "Link post", many: "Link posts" },
+  live: { one: "Live", many: "Lives" },
+};
+
+export type PostMetrics = {
+  views?: number;
+  reach?: number;
+  likes?: number;
+  comments?: number;
+  shares?: number;
+  saves?: number;
+  interactions?: number;
+  follows?: number;
+  // Seconds watched on average, and the share of the video that is (0 to 1).
+  avg_watch_seconds?: number;
+  retention?: number;
+  watch_minutes?: number;
+};
+
+// What a provider reports, before it is stored.
+export type Found = {
+  kind: Kind;
+  externalId: string;
+  name: string;
+  handle?: string | null;
+  url?: string | null;
+  picture?: string | null;
+  followers?: number | null;
+  timezone?: string | null;
+  details?: Record<string, unknown>;
+};
+
+export type ReadPost = {
+  externalId: string;
+  kind: PostKind;
+  caption: string | null;
+  url: string | null;
+  thumbnail: string | null;
+  postedAt: string;
+  seconds?: number | null;
+  metrics: PostMetrics;
+};
+
+export type Reading = {
+  profile?: { name?: string; handle?: string | null; url?: string | null; picture?: string | null; followers?: number | null; timezone?: string | null };
+  // Each day's numbers are merged into what is already stored for that day.
+  days: { day: string; metrics: DayMetrics }[];
+  posts: ReadPost[];
+  // Lists, by key (see BREAKDOWN below): each replaces the stored one.
+  breakdowns: Record<string, unknown[]>;
+};
+
+// The lists a page can have. Those that depend on the period exist once per period: "pages:28".
+export const PERIODS = [7, 28, 90] as const;
+export type Period = (typeof PERIODS)[number];
+export const isPeriod = (n: number): n is Period => (PERIODS as readonly number[]).includes(n);
+
+export type AgeRow = { label: string; women: number; men: number; other: number };
+export type LabelRow = { label: string; value: number };
+// Followers online by weekday (0 = Sunday) and hour, in the page's time zone: 7 x 24 averages.
+export type OnlineRow = { weekday: number; hours: number[] };
+export type PageRow = { label: string; views: number; users: number; seconds: number };
+export type SourceRow = { label: string; sessions: number; users: number; conversions: number };
+export type QueryRow = { label: string; clicks: number; impressions: number; position: number };
+
+// The rows the pages read (a few columns of the tables, as stored).
+export type AccountRow = {
+  id: string;
+  connection_id: string;
+  client_id: string | null;
+  kind: Kind;
+  external_id: string;
+  name: string;
+  handle: string | null;
+  url: string | null;
+  picture_url: string | null;
+  active: boolean;
+  followers: number | null;
+  timezone: string;
+  synced_at: string | null;
+  sync_error: string | null;
+  sync_started_at: string | null;
+  sample: boolean;
+};
+
+export type DayRow = { account_id: string; day: string; metrics: DayMetrics };
+export type PostRow = {
+  id: string;
+  account_id: string;
+  kind: PostKind;
+  caption: string | null;
+  url: string | null;
+  thumbnail_url: string | null;
+  posted_at: string;
+  seconds: number | null;
+  metrics: PostMetrics;
+};
+
+// "studio" (the studio's own pages) or a client's id.
+export type Scope = { clientId: string | null };
+export const scopeParam = (scope: Scope) => scope.clientId ?? "studio";

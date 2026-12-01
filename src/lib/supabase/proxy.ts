@@ -6,7 +6,10 @@ import { NextResponse, type NextRequest } from "next/server";
 // /api/calendar/<token>.ics is a person's calendar feed, fetched by Google or Apple Calendar.
 // /r/<code> is someone's referral page, for the people they refer.
 // /plan is the studio's quiz for new leads: anyone with the link answers it.
-const PUBLIC_PATHS = ["/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan"];
+// /api/connect/<provider>/callback is where Meta and Google send a person back after they
+// connect their pages; it may arrive at another studio's address, which passes it on.
+// /api/analytics/sync reads the pages' numbers, called by the app itself or by the daily timer.
+const PUBLIC_PATHS = ["/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan", "/api/connect/", "/api/analytics/sync"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

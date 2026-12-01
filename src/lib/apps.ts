@@ -28,6 +28,7 @@ export type AppIconName =
   | "calendar"
   | "website"
   | "sales"
+  | "analytics"
   | "referral"
   | "help";
 
@@ -122,6 +123,16 @@ export const APPS: AppDef[] = [
     roles: ["admin", "seller"],
     hint: "Leads from your quiz, scored, and where each one stands",
     size: [1100, 760],
+  },
+  {
+    id: "analytics",
+    name: "Analytics",
+    href: "/analytics",
+    match: ["/analytics"],
+    icon: "analytics",
+    roles: ["admin", "editor", "client"],
+    hint: "How your pages are doing, what to do next, and your posting plan",
+    size: [1320, 900],
   },
   {
     id: "calendar",

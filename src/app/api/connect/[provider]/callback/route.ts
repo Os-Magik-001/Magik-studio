@@ -1,0 +1,68 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getViewer } from "@/lib/auth";
+import { siteOrigin } from "@/lib/invites";
+import { agencyDb } from "@/lib/supabase/agency";
+import { answerUrl, canManage, ownAddress, resolveScope, saveConnection, syncSoon, type ConnectState } from "@/lib/analytics/connect";
+import { googleDiscover, googleExchange } from "@/lib/analytics/google";
+import { metaExchange } from "@/lib/analytics/meta";
+import { ProviderError } from "@/lib/analytics/http";
+import { readState } from "@/lib/analytics/secrets";
+
+export const maxDuration = 60;
+
+// Step two of connecting pages: Meta or Google sends the person back here with a one-time code.
+// It is traded for lasting read access, the pages behind the sign-in are listed and saved, and
+// the first reading starts. The outcome is told on the Pages screen (?connect=...).
+export async function GET(request: NextRequest, { params }: { params: Promise<{ provider: string }> }) {
+  const { provider } = await params;
+  const here = await siteOrigin();
+  const query = request.nextUrl.searchParams;
+  const state = readState<ConnectState>(query.get("state"));
+  if (!state || state.p !== provider) return NextResponse.redirect(`${here}/analytics/pages?connect=failed`);
+
+  // Answers may arrive at the one address registered with the provider: pass this one on to
+  // the studio's own address, where the person is signed in.
+  if (state.o !== here) {
+    if (!(await ownAddress(state.a, state.o))) return NextResponse.redirect(`${here}/analytics/pages?connect=failed`);
+    return NextResponse.redirect(`${state.o}/api/connect/${provider}/callback?${query}`);
+  }
+
+  const viewer = await getViewer();
+  const back = (result: string, more = "") => NextResponse.redirect(`${here}/analytics/pages?for=${state.c ?? "studio"}&connect=${result}${more}`);
+  // The answer must come back to the person who asked, signed in at the same studio.
+  if (viewer.id !== state.u || viewer.agencyId !== state.a) return back("failed");
+  const scope = await resolveScope(viewer, state.c ?? "studio");
+  if (!scope || !canManage(viewer, scope)) return back("failed");
+  const code = query.get("code");
+  if (query.get("error") || !code) return back("cancelled");
+
+  try {
+    const answer = answerUrl(here, provider);
+    const db = await agencyDb();
+    let toPick = false;
+    let missed: string[] = [];
+    let count = 0;
+    if (provider === "google") {
+      const signed = await googleExchange(code, answer);
+      const { found, missed: skipped } = await googleDiscover(signed.access, signed.scopes);
+      ({ toPick } = await saveConnection(db, scope, "google", signed, found, viewer.id, state.z));
+      missed = skipped;
+      count = found.length;
+    } else {
+      const signed = await metaExchange(code, answer);
+      ({ toPick } = await saveConnection(db, scope, "meta", signed, signed.found, viewer.id, state.z));
+      missed = signed.missed;
+      count = signed.found.length;
+    }
+    // The new pages are read now; those read in the last ten minutes are left alone.
+    syncSoon(here, viewer.agencyId, scope.clientId, 10 * 60_000);
+    const more = `&from=${provider}${missed.length ? `&missed=${encodeURIComponent(missed.join(","))}` : ""}`;
+    if (!count) return back("empty", more);
+    // Nothing to choose: straight to the numbers.
+    if (!toPick && !missed.length) return NextResponse.redirect(`${here}/analytics?for=${state.c ?? "studio"}&connect=done`);
+    return back("done", more);
+  } catch (e) {
+    if (!(e instanceof ProviderError)) console.error("[analytics] connect", provider, e);
+    return back(e instanceof ProviderError && e.status === 403 ? "refused" : "failed", `&from=${provider}`);
+  }
+}

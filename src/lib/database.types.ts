@@ -126,6 +126,299 @@ export type Database = {
           },
         ]
       }
+      analytics_accounts: {
+        Row: {
+          active: boolean
+          agency_id: string
+          client_id: string | null
+          connection_id: string
+          created_at: string
+          details: Json
+          external_id: string
+          followers: number | null
+          handle: string | null
+          id: string
+          kind: string
+          name: string
+          picture_url: string | null
+          sync_error: string | null
+          sync_started_at: string | null
+          synced_at: string | null
+          timezone: string
+          url: string | null
+        }
+        Insert: {
+          active?: boolean
+          agency_id?: string
+          client_id?: string | null
+          connection_id: string
+          created_at?: string
+          details?: Json
+          external_id: string
+          followers?: number | null
+          handle?: string | null
+          id?: string
+          kind: string
+          name: string
+          picture_url?: string | null
+          sync_error?: string | null
+          sync_started_at?: string | null
+          synced_at?: string | null
+          timezone?: string
+          url?: string | null
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          client_id?: string | null
+          connection_id?: string
+          created_at?: string
+          details?: Json
+          external_id?: string
+          followers?: number | null
+          handle?: string | null
+          id?: string
+          kind?: string
+          name?: string
+          picture_url?: string | null
+          sync_error?: string | null
+          sync_started_at?: string | null
+          synced_at?: string | null
+          timezone?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_accounts_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_accounts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_accounts_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      analytics_breakdowns: {
+        Row: {
+          account_id: string
+          agency_id: string
+          key: string
+          rows: Json
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          agency_id?: string
+          key: string
+          rows?: Json
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          agency_id?: string
+          key?: string
+          rows?: Json
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_breakdowns_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_breakdowns_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      analytics_connections: {
+        Row: {
+          agency_id: string
+          client_id: string | null
+          connected_by: string | null
+          created_at: string
+          error: string | null
+          expires_at: string | null
+          external_id: string
+          id: string
+          label: string
+          provider: string
+          scopes: string[]
+          secrets: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          agency_id?: string
+          client_id?: string | null
+          connected_by?: string | null
+          created_at?: string
+          error?: string | null
+          expires_at?: string | null
+          external_id: string
+          id?: string
+          label?: string
+          provider: string
+          scopes?: string[]
+          secrets?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string | null
+          connected_by?: string | null
+          created_at?: string
+          error?: string | null
+          expires_at?: string | null
+          external_id?: string
+          id?: string
+          label?: string
+          provider?: string
+          scopes?: string[]
+          secrets?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_connections_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_connections_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_connections_connected_by_fkey"
+            columns: ["connected_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      analytics_days: {
+        Row: {
+          account_id: string
+          agency_id: string
+          day: string
+          metrics: Json
+        }
+        Insert: {
+          account_id: string
+          agency_id?: string
+          day: string
+          metrics?: Json
+        }
+        Update: {
+          account_id?: string
+          agency_id?: string
+          day?: string
+          metrics?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_days_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_days_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      analytics_posts: {
+        Row: {
+          account_id: string
+          agency_id: string
+          caption: string | null
+          external_id: string
+          id: string
+          kind: string
+          metrics: Json
+          posted_at: string
+          seconds: number | null
+          thumbnail_url: string | null
+          updated_at: string
+          url: string | null
+        }
+        Insert: {
+          account_id: string
+          agency_id?: string
+          caption?: string | null
+          external_id: string
+          id?: string
+          kind: string
+          metrics?: Json
+          posted_at: string
+          seconds?: number | null
+          thumbnail_url?: string | null
+          updated_at?: string
+          url?: string | null
+        }
+        Update: {
+          account_id?: string
+          agency_id?: string
+          caption?: string | null
+          external_id?: string
+          id?: string
+          kind?: string
+          metrics?: Json
+          posted_at?: string
+          seconds?: number | null
+          thumbnail_url?: string | null
+          updated_at?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_posts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_posts_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brand_kits: {
         Row: {
           agency_id: string

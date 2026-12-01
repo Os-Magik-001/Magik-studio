@@ -171,6 +171,18 @@ const ICONS: Record<AppIconName, Icon> = {
       </>
     ),
   },
+  // A curve with the day that stands out: the numbers, read.
+  analytics: {
+    from: "#6f9bff",
+    to: "#2440d8",
+    glyph: () => (
+      <>
+        <path d="M9.5 37.5V31l7-7.2 6.2 4.4 8.3-11.7 7.5 5V37.5z" fill={W} opacity={0.42} />
+        <path d="M9.5 31l7-7.2 6.2 4.4 8.3-11.7 7.5 5" fill="none" stroke={W} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={31} cy={16.5} r={4.3} fill={W} />
+      </>
+    ),
+  },
   // White, as on the Mac; the date is drawn over it (CalendarFace).
   calendar: { from: "#ffffff", to: "#ececf0", glyph: () => null },
   agents: {
