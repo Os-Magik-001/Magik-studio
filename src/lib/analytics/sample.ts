@@ -93,9 +93,10 @@ function social(kind: "instagram" | "facebook" | "youtube", seed: string, zone: 
     const hour = evening ? 18 + Math.floor(r() * 2) : 10 + Math.floor(r() * 3);
     const audience = followersNow * growth;
     const strength: Record<PostKind, number> = { reel: 1.9, short: 1.5, video: kind === "youtube" ? 0.9 : 0.8, carousel: 0.62, image: 0.36, link: 0.2, text: 0.25, live: 0.5 };
-    const tail = r() < 0.08 ? 3 + r() * 4 : 0.55 + r() * 0.9;
+    const tail = r() < 0.06 ? 2.4 + r() * 2.2 : 0.72 + r() * 0.56;
     const dayLift = weekday === 4 || weekday === 0 ? 1.28 : weekday === 6 ? 0.82 : 1;
-    const views = Math.round(audience * strength[type] * tail * (evening ? 1.55 : 1) * dayLift);
+    // The example tells one story: the evening posts are the ones that do best.
+    const views = Math.round(audience * strength[type] * tail * (evening ? 2.1 : 1) * dayLift);
     const reach = Math.round(views * (type === "reel" || type === "short" ? 0.78 : 0.86));
     const rate = (type === "carousel" ? 0.062 : type === "image" ? 0.05 : 0.038) * (0.75 + r() * 0.5);
     const interactions = Math.max(1, Math.round(views * rate));
