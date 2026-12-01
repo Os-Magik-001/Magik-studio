@@ -161,11 +161,11 @@ export function formats(posts: Placed[]): FormatStat[] {
 
 // The parts of the day a post can go out in.
 export const DAYPARTS = [
-  { key: "morning", label: "Morning", range: "6 to 11 am", from: 6, to: 11, at: 8 },
-  { key: "midday", label: "Midday", range: "11 am to 2 pm", from: 11, to: 14, at: 12 },
-  { key: "afternoon", label: "Afternoon", range: "2 to 5 pm", from: 14, to: 17, at: 15 },
-  { key: "evening", label: "Evening", range: "5 to 9 pm", from: 17, to: 21, at: 18 },
-  { key: "night", label: "Night", range: "after 9 pm", from: 21, to: 30, at: 21 },
+  { key: "morning", label: "Morning", when: "in the morning", range: "6 to 11 am", from: 6, to: 11, at: 8 },
+  { key: "midday", label: "Midday", when: "at midday", range: "11 am to 2 pm", from: 11, to: 14, at: 12 },
+  { key: "afternoon", label: "Afternoon", when: "in the afternoon", range: "2 to 5 pm", from: 14, to: 17, at: 15 },
+  { key: "evening", label: "Evening", when: "in the evening", range: "5 to 9 pm", from: 17, to: 21, at: 18 },
+  { key: "night", label: "Night", when: "at night", range: "after 9 pm", from: 21, to: 30, at: 21 },
 ] as const;
 export type Daypart = (typeof DAYPARTS)[number];
 export const daypartOf = (hour: number): Daypart => DAYPARTS.find((d) => (hour < 6 ? d.key === "night" : hour >= d.from && hour < d.to)) ?? DAYPARTS[4];

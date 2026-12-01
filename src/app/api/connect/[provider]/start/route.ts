@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getViewer } from "@/lib/auth";
 import { siteOrigin } from "@/lib/invites";
-import { answerUrl, canManage, configured, resolveScope, type ConnectState } from "@/lib/analytics/connect";
+import { appKeys } from "@/lib/analytics/apps";
+import { answerUrl, canManage, resolveScope, type ConnectState } from "@/lib/analytics/connect";
 import { googleAuthorizeUrl } from "@/lib/analytics/google";
 import { metaAuthorizeUrl } from "@/lib/analytics/meta";
 import { signState } from "@/lib/analytics/secrets";
@@ -17,7 +18,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const scope = await resolveScope(viewer, request.nextUrl.searchParams.get("for"));
   if (!scope || !canManage(viewer, scope) || (provider !== "meta" && provider !== "google")) return NextResponse.redirect(`${origin}/analytics`);
   const back = `${origin}/analytics/pages?for=${scopeParam(scope)}`;
-  if (!configured(provider)) return NextResponse.redirect(`${back}&connect=not-ready`);
+  const keys = await appKeys(viewer.agencyId);
+  const app = provider === "meta" ? keys.meta : keys.google;
+  if (!app) return NextResponse.redirect(`${back}&connect=not-ready`);
   const state = signState({
     u: viewer.id,
     a: viewer.agencyId,
@@ -26,6 +29,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     o: origin,
     z: validZone(request.nextUrl.searchParams.get("tz")),
   } satisfies ConnectState);
-  const answer = answerUrl(origin, provider);
-  return NextResponse.redirect(provider === "meta" ? metaAuthorizeUrl(answer, state) : googleAuthorizeUrl(answer, state));
+  const answer = answerUrl(origin, provider, app.own);
+  return NextResponse.redirect(provider === "meta" ? metaAuthorizeUrl(keys.meta!, answer, state) : googleAuthorizeUrl(keys.google!, answer, state));
 }

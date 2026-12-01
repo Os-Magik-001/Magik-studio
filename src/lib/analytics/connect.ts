@@ -5,16 +5,12 @@ import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 import type { Viewer } from "@/lib/auth";
 import type { Json } from "@/lib/database.types";
 import { workerToken } from "@/lib/production";
-import { googleConfigured } from "./google";
-import { metaConfigured } from "./meta";
 import { seal } from "./secrets";
 import { validZone } from "./time";
 import type { Found, Provider, Scope } from "./types";
 
 // Connecting pages: who may do it and for whom, where the provider sends its answer, and how a
 // sign-in and the pages behind it are saved.
-
-export const configured = (provider: string) => (provider === "meta" ? metaConfigured() : provider === "google" ? googleConfigured() : false);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,10 +32,10 @@ export const canManage = (viewer: Viewer, scope: Scope) => viewer.role === "admi
 // What goes to the provider and comes back: who asked, for whom, and the address to return to.
 export type ConnectState = { u: string; a: string; c: string | null; p: "meta" | "google"; o: string; z: string };
 
-// Meta and Google only answer at addresses registered with them. With CONNECT_ORIGIN set, every
+// Meta and Google only answer at addresses registered with them. A studio that entered its own
+// keys registered its own address. With the server's keys and CONNECT_ORIGIN set, every
 // studio's sign-ins come back to that one address, which passes them on to the studio's own.
-export const answerOrigin = (current: string) => (process.env.CONNECT_ORIGIN || current).replace(/\/+$/, "");
-export const answerUrl = (current: string, provider: string) => `${answerOrigin(current)}/api/connect/${provider}/callback`;
+export const answerUrl = (current: string, provider: string, own: boolean) => `${(own ? current : process.env.CONNECT_ORIGIN || current).replace(/\/+$/, "")}/api/connect/${provider}/callback`;
 
 // Is this address one of that agency's own? (Before an answer is passed on to it.)
 export async function ownAddress(agencyId: string, origin: string) {

@@ -53,6 +53,8 @@ function media(igId) {
 function meta(path, q) {
   const parts = path.split("/").filter(Boolean);
   const [a, b] = parts;
+  // Checking an App ID and secret: a secret of 32 zeros is the wrong one.
+  if (a === "oauth" && b === "access_token" && q.get("grant_type") === "client_credentials") return q.get("client_secret") === "0".repeat(32) ? metaError("Error validating client secret.", 1) : { access_token: `${q.get("client_id")}|app-token`, token_type: "bearer" };
   if (a === "oauth" && b === "access_token") return q.get("grant_type") === "fb_exchange_token" ? { access_token: "meta-long", token_type: "bearer", expires_in: 5183944 } : q.get("code") ? { access_token: "meta-short", token_type: "bearer", expires_in: 3600 } : metaError("bad code");
   if (a === "me" && !b) return { id: "1001", name: "Patricia Tremblay" };
   if (a === "me" && b === "permissions") return { data: ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"].map((permission) => ({ permission, status: "granted" })) };
@@ -160,6 +162,9 @@ function gaReport(req) {
 }
 
 function google(host, path, q, body) {
+  // Checking a Client ID and secret: a secret that starts with "wrong" is the wrong one; a
+  // right pair is told its code is no good.
+  if (host === "oauth2.googleapis.com" && body.grant_type === "authorization_code" && body.code !== "g-code") return String(body.client_secret).startsWith("wrong") ? { error: "invalid_client", error_description: "The provided client secret is invalid." } : { error: "invalid_grant", error_description: "Malformed auth code." };
   if (host === "oauth2.googleapis.com") return body.grant_type === "refresh_token" ? (body.refresh_token === "g-refresh" ? { access_token: "g-access-2", expires_in: 3599, token_type: "Bearer" } : { error: "invalid_grant", error_description: "Token has been expired or revoked." }) : { access_token: "g-access", refresh_token: "g-refresh", expires_in: 3599, token_type: "Bearer", scope: "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly" };
   if (host === "openidconnect.googleapis.com") return { sub: "g-777", email: "patricia@example.com", name: "Patricia Tremblay" };
   if (host === "analyticsadmin.googleapis.com") {
@@ -223,7 +228,7 @@ http.createServer(async (req, res) => {
   }
   if (host === "graph.facebook.com") {
     // The first part of the path is the API version.
-    const inner = rest.slice(1).join("/");
+    const inner = (/^v\d/.test(rest[0] ?? "") ? rest.slice(1) : rest).join("/");
     if (req.method === "POST" && !inner) {
       const form = new URLSearchParams(raw);
       const items = JSON.parse(form.get("batch"));
@@ -241,5 +246,5 @@ http.createServer(async (req, res) => {
   let body = {};
   try { body = (req.headers["content-type"] ?? "").includes("json") ? JSON.parse(raw || "{}") : Object.fromEntries(new URLSearchParams(raw)); } catch {}
   const out = google(host, path, q, body);
-  return json(res, out, out.error ? (out.error === "invalid_grant" ? 400 : out.error.code ?? 400) : 200);
+  return json(res, out, out.error ? (out.error === "invalid_client" ? 401 : typeof out.error === "string" ? 400 : (out.error.code ?? 400)) : 200);
 }).listen(PORT, "127.0.0.1", () => console.log(`stand-in on :${PORT}`));

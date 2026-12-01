@@ -1,4 +1,5 @@
 import "server-only";
+import type { MetaApp } from "./apps";
 import { ProviderError, call, form, num, providerUrl } from "./http";
 import { countryName } from "./google";
 import { addDays, dayIn, daysEnding, instantAt, partsIn, today, validZone } from "./time";
@@ -10,8 +11,6 @@ import type { AgeRow, DayMetrics, Found, LabelRow, OnlineRow, PostKind, PostMetr
 // metrics of Pages were removed), so anything read here is asked for one piece at a time and a
 // piece Meta refuses is skipped rather than failing the page.
 
-export const metaConfigured = () => !!(process.env.META_APP_ID && process.env.META_APP_SECRET);
-
 const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"];
 const PACIFIC = "America/Los_Angeles";
@@ -21,10 +20,10 @@ export type MetaKeys = { user: string; pages: Record<string, string> };
 
 type Account = { external_id: string; timezone: string; details: unknown; followers: number | null };
 
-export function metaAuthorizeUrl(redirectUri: string, state: string) {
-  const query = new URLSearchParams({ client_id: process.env.META_APP_ID ?? "", redirect_uri: redirectUri, state, response_type: "code" });
-  // An app set up with "Facebook Login for Business" names its permissions in a configuration.
-  if (process.env.META_LOGIN_CONFIG_ID) query.set("config_id", process.env.META_LOGIN_CONFIG_ID);
+export function metaAuthorizeUrl(app: MetaApp, redirectUri: string, state: string) {
+  const query = new URLSearchParams({ client_id: app.id, redirect_uri: redirectUri, state, response_type: "code" });
+  // An app set up with "Facebook Login for Business" can name its permissions in a configuration.
+  if (app.config) query.set("config_id", app.config);
   else query.set("scope", SCOPES.join(","));
   return providerUrl("www.facebook.com", `/${VERSION}/dialog/oauth?${query}`);
 }
@@ -92,9 +91,9 @@ type Pages = {
   paging?: { cursors?: { after?: string }; next?: string };
 };
 
-export async function metaExchange(code: string, redirectUri: string) {
-  const app = { client_id: process.env.META_APP_ID ?? "", client_secret: process.env.META_APP_SECRET ?? "" };
-  const token = (params: Record<string, string>) => call<Token>(providerUrl("graph.facebook.com", `/${VERSION}/oauth/access_token?${new URLSearchParams({ ...app, ...params })}`));
+export async function metaExchange(app: MetaApp, code: string, redirectUri: string) {
+  const mine = { client_id: app.id, client_secret: app.secret };
+  const token = (params: Record<string, string>) => call<Token>(providerUrl("graph.facebook.com", `/${VERSION}/oauth/access_token?${new URLSearchParams({ ...mine, ...params })}`));
   const short = await token({ redirect_uri: redirectUri, code });
   if (!short.ok || !short.body?.access_token) {
     console.error("[analytics] meta code", short.body?.error?.message ?? short.status);

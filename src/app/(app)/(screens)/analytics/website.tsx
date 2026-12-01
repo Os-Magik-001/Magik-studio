@@ -31,7 +31,7 @@ export function Website({ ctx }: { ctx: Ctx }) {
   if (!sites.length && !searches.length) {
     return (
       <Panel title="Website">
-        <p className="py-8 text-center text-[13px] text-muted">Connect Google to see your website&apos;s visits and the searches that lead to it.</p>
+        <p className="py-8 text-center text-[13px] text-muted">Connect Google to see this.</p>
       </Panel>
     );
   }
@@ -47,13 +47,13 @@ export function Website({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function Heading({ a, note }: { a: AccountRow; note: string }) {
+function Heading({ a, note }: { a: AccountRow; note?: string }) {
   return (
     <div>
       <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink">
         <PageName kind={a.kind} name={`${KIND[a.kind].name} · ${a.name}`} />
       </h2>
-      <p className="mt-0.5 text-[12.5px] text-muted">{note}</p>
+      {note && <p className="mt-0.5 text-[12.5px] text-muted">{note}</p>}
     </div>
   );
 }
@@ -83,12 +83,12 @@ function Site({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <Heading a={a} note={`Visits to your website over the last ${days} days.`} />
+      <Heading a={a} />
       <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-3 @min-[76rem]:grid-cols-5">
         <StatTile label="Visits" value={compact(now.sessions)} change={was ? change(now.sessions, was.sessions) : visits.change} versus={vs} spark={visits.series} />
-        <StatTile label="Visitors" value={compact(now.users)} change={was ? change(now.users, was.users) : null} versus={vs} hint="Different people" />
-        <StatTile label="Visits that stayed" value={now.sessions ? pct(rate(now), 0) : "·"} change={was ? change(rate(now), rate(was)) : null} versus={vs} hint="Stayed, clicked or saw 2 pages" />
-        <StatTile label="Key actions" value={full(now.conversions)} change={was ? change(now.conversions, was.conversions) : null} versus={vs} hint="Bookings, forms: what you count as a result" />
+        <StatTile label="Visitors" value={compact(now.users)} change={was ? change(now.users, was.users) : null} versus={vs} />
+        <StatTile label="Visits that stayed" value={now.sessions ? pct(rate(now), 0) : "·"} change={was ? change(rate(now), rate(was)) : null} versus={vs} />
+        <StatTile label="Key actions" value={full(now.conversions)} change={was ? change(now.conversions, was.conversions) : null} versus={vs} hint="Bookings, forms" />
         <StatTile label="Time per visit" value={now.sessions && now.seconds ? duration(now.seconds / now.sessions) : "·"} change={was && was.seconds && now.seconds ? change(now.seconds / now.sessions, was.seconds / was.sessions) : null} versus={vs} />
       </div>
 
@@ -102,7 +102,7 @@ function Site({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <Panel title="Top sources" note="The exact place each visit came from, and how many of them did what you count as a result.">
+        <Panel title="Top sources">
           <NumberTable
             head={[{ label: "Source" }, { label: "Visits" }, { label: "Visitors" }, { label: "Key actions" }, { label: "Rate", title: "Key actions per 100 visits" }]}
             rows={sources.slice(0, 10).map((s) => ({ key: s.label, cells: [s.label, full(s.sessions), full(s.users), full(s.conversions), s.sessions ? pct(s.conversions / s.sessions, 1) : "·"] }))}
@@ -120,7 +120,7 @@ function Site({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
         <Panel title="Phone or computer">
           <SplitBar parts={devices.map((d) => ({ label: titled(d.label), value: d.value, color: DEVICE[d.label.toLowerCase()] ?? GREY }))} />
         </Panel>
-        <Panel title="Countries" note="By visits.">
+        <Panel title="Countries">
           <BarList rows={countries.slice(0, 6).map((c) => ({ label: c.label, value: c.value }))} color={KIND.website.color} />
         </Panel>
       </div>
@@ -173,12 +173,12 @@ function Search({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
 
   return (
     <section className="flex flex-col gap-5">
-      <Heading a={a} note="How your site shows up in Google. Google's numbers arrive two to three days late." />
+      <Heading a={a} note="Google's numbers arrive 2 to 3 days late." />
       <div className="grid grid-cols-2 gap-3 @min-[60rem]:grid-cols-4">
         <StatTile kind="search" label="Clicks from Google" value={compact(clicks.now)} change={clicks.change} versus={vs} spark={clicks.series} />
-        <StatTile label="Times shown" value={compact(shown.now)} change={shown.change} versus={vs} hint="In Google's results" spark={shown.series} />
+        <StatTile label="Times shown" value={compact(shown.now)} change={shown.change} versus={vs} spark={shown.series} />
         <StatTile label="Click rate" value={shown.now ? pct(clicks.now / shown.now, 1) : "·"} change={shown.before && clicks.before !== null ? change(clicks.now / Math.max(1, shown.now), clicks.before / shown.before) : null} versus={vs} />
-        <StatTile label="Average position" value={place ? place.toFixed(1) : "·"} change={place && placeBefore ? change(place, placeBefore) : null} lowerIsBetter versus={vs} hint="1 is the top of the page" />
+        <StatTile label="Average position" value={place ? place.toFixed(1) : "·"} change={place && placeBefore ? change(place, placeBefore) : null} lowerIsBetter versus={vs} hint="1 is the top" />
       </div>
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
         <ChartCard title="Clicks per day" table={{ head: ["Day", "Clicks"], rows: labels.map((day, i) => [day, series(index, [a.id], "clicks", p.now)[i] ?? "·"]) }}>
@@ -189,7 +189,7 @@ function Search({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
         </ChartCard>
       </div>
       <div className="grid gap-5 @min-[64rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Panel title="What people search" note="The searches your site appears for. The marked ones are searched a lot while you sit too low to be clicked: answer them with a video and a page.">
+        <Panel title="What people search" note="Marked: searched a lot, and you sit too low. Answer it with a video and a page.">
           <NumberTable head={head("Search")} rows={queries.slice(0, 15).map((q) => row(q, q.label, open(q)))} />
         </Panel>
         <Panel title="Pages found on Google">

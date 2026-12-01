@@ -113,7 +113,7 @@ export function advise(input: AdviceInput): { tips: Tip[]; plan: Plan } {
           // The hour inside that part of the day when the most followers are online, if known.
           const all = online(a);
           const inside = all.length === 7 ? Array.from({ length: 24 }, (_, h) => ({ h, v: all.reduce((sum, r) => sum + (r.hours[h] ?? 0), 0) })).filter(({ h }) => daypartOf(h).key === parts[0].part.key).sort((x, y) => y.v - x.v)[0] : undefined;
-          add({ id: `hour:${a.id}`, group: "fix", page: a.kind, weight: 78, title: `Your ${name} posts do better in the ${parts[0].part.label.toLowerCase()}`, proof: `Posts published ${parts[0].part.range} get ${times(parts[0].lift)} your usual views, but ${pct(used.count / p90.length, 0)} of yours go out ${used.part.range}.`, action: `Move your posting time to around ${clock(inside?.h ?? parts[0].part.at)}.` });
+          add({ id: `hour:${a.id}`, group: "fix", page: a.kind, weight: 78, title: `Your ${name} posts do better ${parts[0].part.when}`, proof: `Posts published ${parts[0].part.range} get ${times(parts[0].lift)} your usual views, but ${pct(used.count / p90.length, 0)} of yours go out ${used.part.range}.`, action: `Move your posting time to around ${clock(inside?.h ?? parts[0].part.at)}.` });
         } else {
           add({ id: `hour:${a.id}`, group: "keep", page: a.kind, weight: 36, title: `Your posting time on ${name} works`, proof: `Posts published ${parts[0].part.range} get ${times(parts[0].lift)} your usual views, and that's when most of yours go out.`, action: "Keep it." });
         }
@@ -328,13 +328,13 @@ function buildPlan(
     const hours = grid.length === 7 ? grid.find((r) => r.weekday === w)?.hours : undefined;
     if (part) {
       const inside = hours?.map((v, h) => ({ v, h })).filter(({ h }) => daypartOf(h).key === part.part.key).sort((x, y) => y.v - x.v)[0];
-      return { hour: inside?.h ?? part.part.at, why: `posts published ${part.part.range} get ${times(part.lift)} your usual views` };
+      return { hour: inside?.h ?? part.part.at, why: `${part.part.label} posts: ${times(part.lift)} the views` };
     }
     if (hours && Math.max(...hours) > 0) {
       const peak = hours.indexOf(Math.max(...hours));
-      return { hour: Math.max(6, peak - 1), why: `your followers are most online around ${clock(peak)} that day` };
+      return { hour: Math.max(6, peak - 1), why: `Followers online at ${clock(peak)}` };
     }
-    return { hour: DAYPARTS[3].at, why: "a starting point (early evening) until your own posts say more" };
+    return { hour: DAYPARTS[3].at, why: "A good time to start with" };
   };
 
   // Which formats: the best one for most of the week, the second for the rest.
@@ -365,8 +365,8 @@ function buildPlan(
   for (const w of picked) {
     const { hour, why } = hourFor(w);
     const format = formatOf.get(w)!;
-    const dayWhy = t && t.weekdays[w].count >= 2 && t.weekdays[w].lift >= 1.15 ? `${WEEKDAYS[w]} posts get ${times(t.weekdays[w].lift)} your usual views; ` : "";
-    slots.push({ weekday: w, hour, minute: 0, accountId: primary.id, page: primary.kind, format, idea: ideaFor(format), why: `${dayWhy}${why}`.replace(/^./, (c) => c.toUpperCase()), also: [] });
+    const dayWhy = t && t.weekdays[w].count >= 2 && t.weekdays[w].lift >= 1.15 ? `${WEEKDAYS[w]}s: ${times(t.weekdays[w].lift)} the views · ` : "";
+    slots.push({ weekday: w, hour, minute: 0, accountId: primary.id, page: primary.kind, format, idea: ideaFor(format), why: `${dayWhy}${why}`, also: [] });
   }
 
   // The other pages take the week's videos: the same video, posted there too, no extra work.
@@ -379,13 +379,14 @@ function buildPlan(
     // A channel that publishes long videos keeps one a week.
     if (other.kind === "youtube" && of(other, last90).filter((p) => p.kind === "video").length >= 3) {
       const free = [6, 0, 3].find((w) => !videoSlots.some((s) => s.weekday === w)) ?? 6;
-      slots.push({ weekday: free, hour: 10, minute: 0, accountId: other.id, page: "youtube", format: "video", idea: rest.shift() ?? GENERIC.video[0], why: "Your long videos, once a week: they keep bringing views for months", also: [] });
+      slots.push({ weekday: free, hour: 10, minute: 0, accountId: other.id, page: "youtube", format: "video", idea: rest.shift() ?? GENERIC.video[0], why: "Long videos keep bringing views", also: [] });
       total++;
     }
     if (total) perWeekCount.push({ page: other.kind, count: total });
   }
 
   slots.sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7) || a.hour - b.hour || (a.accountId === primary.id ? -1 : 1));
-  const basis = known || part || onlineDay ? "Built from your last 90 days: what each format brings, the days and hours your posts do best, and when your followers are online." : "A starting plan: there aren't enough posts yet to see your best days and hours. It gets sharper as you post.";
+  // Said before the time zone, only when the plan is a first guess.
+  const basis = known || part || onlineDay ? "" : "A starting plan: it sharpens as you post. ";
   return { slots, perWeek: perWeekCount, basis };
 }

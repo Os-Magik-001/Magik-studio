@@ -102,7 +102,7 @@ export function SampleButton({ scope }: { scope: string }) {
       <input type="hidden" name="for" value={scope} />
       <input type="hidden" name="zone" value={zone} />
       <SubmitButton variant="secondary" pendingText="Preparing the example…">
-        See it with example numbers
+        See an example
       </SubmitButton>
     </ActionForm>
   );
@@ -132,7 +132,7 @@ export function Disconnect({ scope, connection, name }: { scope: string; connect
     <ActionForm action={disconnect} className="flex flex-wrap items-center gap-2 [&>p]:mt-0">
       <input type="hidden" name="for" value={scope} />
       <input type="hidden" name="connection" value={connection} />
-      <span className="text-[12.5px] text-muted">Remove {name} and every number read through it?</span>
+      <span className="text-[12.5px] text-muted">Remove {name} and its numbers?</span>
       <SubmitButton variant="danger" size="sm" pendingText="Removing…">
         Yes, remove
       </SubmitButton>
@@ -200,7 +200,7 @@ export function PagesForm({ scope, pages, zone }: { scope: string; pages: FoundP
         </fieldset>
       ))}
       <label className="flex max-w-[340px] flex-col gap-1.5">
-        <span className="text-[13px] font-medium text-ink-2">Time zone of the audience</span>
+        <span className="text-[13px] font-medium text-ink-2">Time zone</span>
         <Select name="zone" defaultValue={zone} key={zones.length}>
           {zones.map((z) => (
             <option key={z} value={z}>
@@ -208,7 +208,6 @@ export function PagesForm({ scope, pages, zone }: { scope: string; pages: FoundP
             </option>
           ))}
         </Select>
-        <span className="text-xs text-muted">Best hours and the posting plan are given in this time.</span>
       </label>
       <div>
         <SubmitButton pendingText="Saving…">Save</SubmitButton>

@@ -3,11 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Info, Settings2, TriangleAlert } from "lucide-react";
 import { requireRole } from "@/lib/auth";
-import { getBrand } from "@/lib/brand-server";
-import { namesTools } from "@/lib/brand";
 import { siteOrigin } from "@/lib/invites";
+import { appKeys } from "@/lib/analytics/apps";
 import { loadBoard } from "@/lib/analytics/board";
-import { canManage, configured, resolveScope, syncSoon } from "@/lib/analytics/connect";
+import { canManage, resolveScope, syncSoon } from "@/lib/analytics/connect";
 import { freshness, loadScopes } from "@/lib/analytics/data";
 import { STALE_MS } from "@/lib/analytics/sync";
 import { KIND, PERIODS, isPeriod, scopeParam, type Period } from "@/lib/analytics/types";
@@ -17,7 +16,7 @@ import { LocalDate } from "@/components/local-date";
 import { SegmentedNav } from "@/components/segmented";
 import { WindowPage } from "@/components/desktop/window-page";
 import { Audience } from "./audience";
-import { ConnectCards } from "./connect-cards";
+import { ConnectRows } from "./connect-cards";
 import { Content } from "./content";
 import { Overview } from "./overview";
 import { Plan } from "./plan";
@@ -38,7 +37,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const wanted = q.for ?? (scopes && !scopes.studio ? scopes.clients.find((c) => c.pages)?.id : undefined);
   const scope = await resolveScope(viewer, wanted);
   if (!scope) notFound();
-  const [board, brand] = await Promise.all([loadBoard(scope), getBrand()]);
+  const [board, keys] = await Promise.all([loadBoard(scope), appKeys(viewer.agencyId)]);
+  const ready = { meta: { on: !!keys.meta, own: !!keys.meta?.own }, google: { on: !!keys.google, own: !!keys.google?.own } };
   const manage = canManage(viewer, scope);
   const at = scopeParam(scope);
   const days: Period = isPeriod(Number(q.days)) ? (Number(q.days) as Period) : 28;
@@ -61,13 +61,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const sample = board.active.some((a) => a.sample);
   const expired = board.connections.filter((c) => c.status === "expired");
   const failing = board.active.filter((a) => a.sync_error);
-  const whose = staff ? (scope.clientId ? `${scope.name}'s pages` : `${brand.studio}'s own pages`) : "Your pages";
 
   return (
     <WindowPage>
       <PageHeader
         title="Analytics"
-        description={board.active.length ? `${whose}: what happened, what it means, and what to post next.` : "See how your pages are doing on Instagram, Facebook, YouTube, your website and Google, with what to do next and a posting plan."}
+        description={board.active.length ? undefined : "Your numbers, what to do next, and a posting plan."}
         actions={
           board.accounts.length ? (
             <>
@@ -81,16 +80,16 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       />
 
       {q.connect === "done" && (
-        <Notice tone="good">Connected. The first numbers arrive within a minute; this page updates on its own.</Notice>
+        <Notice tone="good">Connected. Your numbers arrive in about a minute.</Notice>
       )}
       {sample && (
         <Notice tone="info" action={viewer.role === "admin" ? <RemoveSample scope={at} /> : undefined}>
-          These are example numbers, made up to show how the app looks. Connect real pages to replace them.
+          Example numbers, not real.
         </Notice>
       )}
       {expired.length > 0 && (
         <Notice tone="warn" action={manage ? <LinkButton href={`/analytics/pages?for=${at}`} size="sm" variant="secondary">Connect again</LinkButton> : undefined}>
-          {expired[0].error ?? "A connection ended."} The numbers stop updating until it is connected again.
+          {expired[0].provider === "google" ? "Google" : "Instagram and Facebook"} must be connected again. The numbers have stopped updating.
         </Notice>
       )}
       {!expired.length && failing.length > 0 && (
@@ -106,35 +105,20 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       )}
 
       {board.accounts.length === 0 ? (
-        <div className="flex flex-col gap-5">
-          <section className="frost rounded-[24px] p-6 @min-[48rem]:p-8">
-            <h2 className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">{staff ? (scope.clientId ? `Connect ${scope.name}'s pages` : "Connect the studio's pages") : "Connect your pages"}</h2>
-            <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">Two sign-ins, about a minute each. After that the numbers update every day on their own, and you get:</p>
-            <ul className="mt-4 grid gap-3 @min-[56rem]:grid-cols-3">
-              {[
-                ["Every page in one place", "Followers, views, interactions, website visits and Google searches, with charts and tables."],
-                ["What to do next", "Plain tips taken from your own numbers: what to fix, what to try, what to keep."],
-                ["A posting plan", "Which days, what time and which format, sent to your calendar in one click."],
-              ].map(([title, text]) => (
-                <li key={title} className="rounded-[16px] bg-white/[0.045] p-4">
-                  <p className="text-[14px] font-semibold text-ink">{title}</p>
-                  <p className="mt-1 text-[13px] leading-relaxed text-muted">{text}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <ConnectCards scope={at} canManage={manage} connections={board.connections} ready={{ meta: configured("meta"), google: configured("google") }} namesKeys={staff && namesTools(brand)} />
+        <div className="flex max-w-[860px] flex-col gap-4">
+          <h2 className="text-[17px] font-semibold text-ink">{staff ? (scope.clientId ? `Connect ${scope.name}'s pages` : "Connect the studio's pages") : "Connect your pages"}</h2>
+          <ConnectRows scope={at} canManage={manage} isManager={viewer.role === "admin"} connections={board.connections} ready={ready} />
           {viewer.role === "admin" && (
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-dashed border-white/[0.12] px-5 py-4">
-              <p className="max-w-xl text-[13px] leading-relaxed text-muted">Want to see the app filled in first? Add example numbers: they are made up, clearly marked, and removed in one click.</p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <span className="text-[13px] text-muted">Just looking?</span>
               <SampleButton scope={at} />
-            </section>
+            </div>
           )}
         </div>
       ) : board.active.length === 0 ? (
         <section className="frost rounded-[24px] p-8 text-center">
-          <h2 className="text-[18px] font-semibold text-ink">Choose the pages to follow</h2>
-          <p className="mx-auto mt-2 max-w-md text-[13.5px] leading-relaxed text-muted">The sign-in found {board.accounts.length} page{board.accounts.length === 1 ? "" : "s"}, and none is turned on yet.</p>
+          <h2 className="text-[18px] font-semibold text-ink">Choose your pages</h2>
+          <p className="mx-auto mt-2 max-w-md text-[13.5px] text-muted">{board.accounts.length} found. Tick the ones to follow.</p>
           <div className="mt-5">
             <LinkButton href={`/analytics/pages?for=${at}`} variant="primary">
               Choose pages
@@ -157,7 +141,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               ))}
             </nav>
             <p className="ml-auto text-[12.5px] text-muted">
-              {fresh.busy ? "Reading the latest numbers…" : fresh.latest ? <LocalDate value={fresh.latest} preset="short" prefix="Updated " /> : null}
+              {fresh.busy ? "Updating…" : fresh.latest ? <LocalDate value={fresh.latest} preset="short" prefix="Updated " /> : null}
             </p>
           </div>
           {fresh.busy && <AutoRefresh seconds={5} />}

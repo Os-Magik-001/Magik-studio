@@ -211,6 +211,54 @@ export type Database = {
           },
         ]
       }
+      analytics_apps: {
+        Row: {
+          agency_id: string
+          google_client_id: string | null
+          google_secret: string | null
+          meta_app_id: string | null
+          meta_config_id: string | null
+          meta_secret: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          agency_id?: string
+          google_client_id?: string | null
+          google_secret?: string | null
+          meta_app_id?: string | null
+          meta_config_id?: string | null
+          meta_secret?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          agency_id?: string
+          google_client_id?: string | null
+          google_secret?: string | null
+          meta_app_id?: string | null
+          meta_config_id?: string | null
+          meta_secret?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analytics_apps_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analytics_apps_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       analytics_breakdowns: {
         Row: {
           account_id: string

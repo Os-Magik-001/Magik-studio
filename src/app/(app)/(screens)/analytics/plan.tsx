@@ -6,10 +6,10 @@ import { KIND, POST_KIND } from "@/lib/analytics/types";
 import { PlanToCalendar } from "./tools";
 import type { Ctx } from "./view";
 
-const GROUPS: { key: TipGroup; title: string; note: string; tone: "danger" | "accent" | "success" }[] = [
-  { key: "fix", title: "Fix first", note: "What is costing you views or followers right now.", tone: "danger" },
-  { key: "try", title: "Try next", note: "What your numbers say would bring more.", tone: "accent" },
-  { key: "keep", title: "Keep doing", note: "What is working.", tone: "success" },
+const GROUPS: { key: TipGroup; title: string; tone: "danger" | "accent" | "success" }[] = [
+  { key: "fix", title: "Fix first", tone: "danger" },
+  { key: "try", title: "Try next", tone: "accent" },
+  { key: "keep", title: "Keep doing", tone: "success" },
 ];
 
 // The week of posts and every tip, each with the figure behind it.
@@ -18,7 +18,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
   const { plan, tips } = advice;
   return (
     <div className="flex flex-col gap-5">
-      <Panel title="This week's posts" note={plan.slots.length ? `${plan.basis} Times are in ${zoneName(zone)}.` : undefined}>
+      <Panel title="This week's posts" note={plan.slots.length ? `${plan.basis}${zoneName(zone)}.` : undefined}>
         {plan.slots.length ? (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
                     ))}
                   </p>
                   <p className="mt-2.5 text-[13.5px] leading-relaxed text-ink">{s.idea}</p>
-                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{s.why}.</p>
+                  <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{s.why}</p>
                 </li>
               ))}
             </ul>
@@ -52,7 +52,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
               <table className="w-full min-w-[720px] text-left text-[13px]">
                 <thead className="text-[12px] text-muted">
                   <tr className="border-b border-white/[0.07]">
-                    {["Day", "Time", "Where", "Format", "What to post", "Why then"].map((h) => (
+                    {["Day", "Time", "Where", "Format", "What to post", "Why"].map((h) => (
                       <th key={h} scope="col" className="px-2.5 py-2.5 font-medium whitespace-nowrap">
                         {h}
                       </th>
@@ -77,9 +77,9 @@ export function Plan({ ctx }: { ctx: Ctx }) {
                         <td className="px-2.5 py-3 align-top whitespace-nowrap text-ink-2">{POST_KIND[s.format].one}</td>
                         <td className="max-w-[340px] px-2.5 py-3 align-top text-ink">
                           {s.idea}
-                          {s.also.length > 0 && <span className="mt-1 block text-[12.5px] text-muted">The same video on every page: no extra work.</span>}
+                          {s.also.length > 0 && <span className="mt-1 block text-[12.5px] text-muted">Same video on every page.</span>}
                         </td>
-                        <td className="max-w-[300px] px-2.5 py-3 align-top text-[12.5px] leading-relaxed text-muted">{s.why}.</td>
+                        <td className="max-w-[260px] px-2.5 py-3 align-top text-[12.5px] leading-relaxed text-muted">{s.why}</td>
                       </tr>
                     );
                   })}
@@ -91,7 +91,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
             </div>
           </>
         ) : (
-          <p className="py-8 text-center text-[13px] text-muted">The plan is built from a social page&apos;s posts. Connect Instagram, Facebook or YouTube to get one.</p>
+          <p className="py-8 text-center text-[13px] text-muted">Connect Instagram, Facebook or YouTube to get a plan.</p>
         )}
       </Panel>
 
@@ -99,7 +99,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
         {GROUPS.map((g) => {
           const mine = tips.filter((t) => t.group === g.key);
           return (
-            <Panel key={g.key} title={g.title} note={g.note}>
+            <Panel key={g.key} title={g.title}>
               {mine.length ? (
                 <ul className="flex flex-col gap-3">
                   {mine.map((tip) => (
@@ -107,7 +107,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
                   ))}
                 </ul>
               ) : (
-                <p className="py-4 text-[13px] text-muted">{g.key === "fix" ? "Nothing to fix right now." : "Nothing here yet: it fills in as your pages gather a few weeks of posts."}</p>
+                <p className="py-4 text-[13px] text-muted">{g.key === "fix" ? "Nothing to fix." : "Nothing yet."}</p>
               )}
             </Panel>
           );
@@ -126,13 +126,16 @@ function TipCard({ tip, tone }: { tip: Tip; tone: "danger" | "accent" | "success
         </p>
       )}
       <p className="text-[14px] leading-snug font-semibold text-ink">{tip.title}</p>
-      <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">{tip.proof}</p>
-      <p className="mt-2.5 flex items-start gap-2 text-[13px] leading-relaxed text-ink">
+      <p className="mt-2 flex items-start gap-2 text-[13px] leading-relaxed text-ink">
         <span className="mt-px shrink-0">
           <Badge tone={tone}>Do</Badge>
         </span>
         <span>{tip.action}</span>
       </p>
+      <details className="mt-2 text-[12.5px] text-muted">
+        <summary className="cursor-pointer select-none hover:text-ink-2">Why</summary>
+        <p className="mt-1.5 leading-relaxed">{tip.proof}</p>
+      </details>
     </li>
   );
 }

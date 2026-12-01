@@ -2,6 +2,7 @@ import "server-only";
 import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 import { scopedClient } from "@/lib/supabase/agency";
 import type { Database, Json } from "@/lib/database.types";
+import { appKeys, type AppKeys } from "./apps";
 import { ProviderError, inBatches } from "./http";
 import { googleAccess, readSearch, readWebsite, readYouTube, type GoogleKeys } from "./google";
 import { readFacebook, readInstagram, type MetaKeys } from "./meta";
@@ -100,8 +101,8 @@ async function store(db: Db, account: Account, reading: Reading) {
     .eq("id", account.id);
 }
 
-// One Google access token per connection and round.
-type Round = { access: Map<string, Promise<string>> };
+// One Google access token per connection and round, and each studio's keys read once.
+type Round = { access: Map<string, Promise<string>>; apps: Map<string, Promise<AppKeys>> };
 
 async function read(account: Account, connection: Connection, round: Round): Promise<Reading> {
   const firstTime = !account.synced_at;
@@ -110,8 +111,12 @@ async function read(account: Account, connection: Connection, round: Round): Pro
   if (connection.provider === "google") {
     const keys = unseal<GoogleKeys>(connection.secrets);
     if (!keys?.refresh) throw new ProviderError("Google's access is missing. Connect Google again.", { expired: true });
+    let apps = round.apps.get(account.agency_id);
+    if (!apps) round.apps.set(account.agency_id, (apps = appKeys(account.agency_id)));
+    const app = (await apps).google;
+    if (!app) throw new ProviderError("The studio's Google keys are missing. Add them again in Analytics, Pages.");
     let access = round.access.get(connection.id);
-    if (!access) round.access.set(connection.id, (access = googleAccess(keys)));
+    if (!access) round.access.set(connection.id, (access = googleAccess(app, keys)));
     const token = await access;
     if (kind === "website") return readWebsite(token, account.external_id, firstTime);
     if (kind === "search") return readSearch(token, account.external_id, firstTime);
@@ -161,7 +166,7 @@ async function syncAccounts(db: Db, accounts: Account[]) {
   if (!accounts.length) return 0;
   const { data: connections } = await db.from("analytics_connections").select("*").in("id", [...new Set(accounts.map((a) => a.connection_id))]);
   const byId = new Map((connections ?? []).map((c) => [c.id, c]));
-  const round: Round = { access: new Map() };
+  const round: Round = { access: new Map(), apps: new Map() };
   const done = await inBatches(accounts, 3, async (account) => {
     const connection = byId.get(account.connection_id);
     // A sign-in that has ended is left alone until the person connects again.

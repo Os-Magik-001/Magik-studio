@@ -14,7 +14,7 @@ if (!url || !publishable || !secret || !firstEmail || !firstPassword) throw new 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("This test writes rows: it only runs against a local database.");
 
 const TABLES = [
-  "agent_runs", "analytics_accounts", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
+  "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
   "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "footage", "help_requests", "invoices",
   "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
@@ -77,6 +77,8 @@ async function analytics(agency, label) {
   await must(service.from("analytics_days").upsert({ account_id: account, day: "2026-01-01", metrics: { views: 1 } }), "a day");
   await must(service.from("analytics_posts").upsert({ account_id: account, external_id: "walls", kind: "reel", posted_at: new Date().toISOString() }, { onConflict: "account_id,external_id" }), "a post");
   await must(service.from("analytics_breakdowns").upsert({ account_id: account, key: "walls", rows: [] }), "a list");
+  // The studio's own keys (a Meta app, a Google client), as the Set up guide stores them.
+  await must(service.from("analytics_apps").upsert({ agency_id: agency, meta_app_id: "walls", meta_secret: "walls-keys" }, { onConflict: "agency_id", ignoreDuplicates: true }), "the studio's keys");
   return { connection, account };
 }
 const aPages = await analytics(first, "First agency page");
@@ -126,6 +128,8 @@ for (const [table, id] of [["clients", aClient.id], ["videos", aVideo.id], ["pro
 // The sign-ins hold Meta's and Google's keys: nobody signed in reads them, their own included.
 check(((await asSecond.from("analytics_connections").select("id")).data ?? []).length === 0, "a signed-in manager reads the sign-ins and their keys");
 check(((await asFirst.from("analytics_connections").select("id")).data ?? []).length === 0, "the first agency's manager reads the sign-ins and their keys");
+check(((await asSecond.from("analytics_apps").select("agency_id")).data ?? []).length === 0, "a signed-in manager reads the studio's Meta and Google keys");
+check(((await asSecond.from("analytics_apps").upsert({ agency_id: second, meta_app_id: "planted" }).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes the studio's keys directly");
 check(((await asSecond.from("analytics_accounts").select("id")).data ?? []).some((a) => a.id === bPages.account), "second agency's admin sees their own page");
 check(((await asSecondClient.from("analytics_accounts").select("id")).data ?? []).length === 0, "a client reads the studio's own pages");
 check(((await asSecondClient.from("analytics_days").select("day")).data ?? []).length === 0, "a client reads the studio's own numbers");

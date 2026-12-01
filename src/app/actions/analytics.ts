@@ -7,6 +7,7 @@ import { siteOrigin } from "@/lib/invites";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, text, type ActionResult } from "@/lib/action-result";
+import { checkGoogleApp, checkMetaApp, removeApp, saveGoogleApp, saveMetaApp } from "@/lib/analytics/apps";
 import { loadBoard } from "@/lib/analytics/board";
 import { canManage, resolveScope, saveConnection, syncSoon } from "@/lib/analytics/connect";
 import { sampleAccounts } from "@/lib/analytics/sample";
@@ -43,7 +44,7 @@ export async function savePages(_: ActionResult, formData: FormData): Promise<Ac
   if (zone && validZone(zone) === zone) await inScope(db.from("analytics_accounts").update({ timezone: zone }).neq("kind", "website"), ctx.scope.clientId);
   if (turnOn.length) syncSoon(await siteOrigin(), ctx.viewer.agencyId, ctx.scope.clientId);
   refresh();
-  return done(turnOn.length ? "Saved. The numbers of the pages you turned on are being read: about a minute." : "Saved.");
+  return done(turnOn.length ? "Saved. Numbers arrive in about a minute." : "Saved.");
 }
 
 // Read the numbers again now. Pages read in the last ten minutes are left alone.
@@ -52,7 +53,7 @@ export async function refreshNumbers(_: ActionResult, formData: FormData): Promi
   if (!ctx) return fail("You can't refresh these pages.");
   syncSoon(await siteOrigin(), ctx.viewer.agencyId, ctx.scope.clientId, 10 * 60_000);
   refresh();
-  return done("Reading the latest numbers: about a minute.");
+  return done("Updating: about a minute.");
 }
 
 // Remove a sign-in, its pages and every number read through it.
@@ -65,6 +66,37 @@ export async function disconnect(_: ActionResult, formData: FormData): Promise<A
   if (error || !count) return fail("Couldn't remove it. Try again.");
   refresh();
   return done("Removed.");
+}
+
+// The studio's own keys (a Meta app, a Google client), pasted in the Set up guide. They are
+// checked with Meta or Google before they are kept. Studio managers only.
+export async function saveKeys(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await getViewer();
+  if (viewer.role !== "admin") return fail("Only a studio manager can add the keys.");
+  const provider = text(formData, "provider");
+  const id = text(formData, "id").replace(/\s+/g, "");
+  const secret = text(formData, "secret").replace(/\s+/g, "");
+  if (!id || !secret) return fail("Paste both values first.");
+  if (provider === "meta") {
+    const wrong = await checkMetaApp(id, secret);
+    if (wrong) return fail(wrong);
+    await saveMetaApp(viewer.agencyId, { id, secret, config: text(formData, "config").replace(/\D/g, "") || null }, viewer.id);
+  } else if (provider === "google") {
+    const wrong = await checkGoogleApp(id, secret);
+    if (wrong) return fail(wrong);
+    await saveGoogleApp(viewer.agencyId, { id, secret }, viewer.id);
+  } else return fail("Unknown keys.");
+  refresh();
+  return done("Saved. The keys work.");
+}
+
+export async function removeKeys(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await getViewer();
+  const provider = text(formData, "provider");
+  if (viewer.role !== "admin" || (provider !== "meta" && provider !== "google")) return fail("Only a studio manager can remove the keys.");
+  await removeApp(viewer.agencyId, provider, viewer.id);
+  refresh();
+  return done("Keys removed.");
 }
 
 // Example numbers, to see the app filled in before any real page is connected. Studio managers.
@@ -106,7 +138,7 @@ export async function planToCalendar(_: ActionResult, formData: FormData): Promi
     const starts = instantAt(day, slot.hour, slot.minute, board.zone);
     return {
       title: `Post a ${POST_KIND[slot.format].one.toLowerCase()} on ${[slot.page, ...slot.also.map((o) => o.page)].map((k) => KIND[k].name).join(", ")}`.slice(0, 200),
-      description: `${slot.idea}\n\nWhy then: ${slot.why}.\n(${WEEKDAYS[slot.weekday]} ${clock(slot.hour, slot.minute)}, from your posting plan in Analytics.)`.slice(0, 4000),
+      description: `${slot.idea}\n\nWhy then: ${slot.why}.\n(${WEEKDAYS[slot.weekday]} ${clock(slot.hour, slot.minute)}, from your plan in Analytics.)`.slice(0, 4000),
       starts_at: starts,
       ends_at: new Date(Date.parse(starts) + 30 * 60_000).toISOString(),
       all_day: false,

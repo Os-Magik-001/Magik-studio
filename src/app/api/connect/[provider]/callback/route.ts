@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getViewer } from "@/lib/auth";
 import { siteOrigin } from "@/lib/invites";
 import { agencyDb } from "@/lib/supabase/agency";
+import { appKeys } from "@/lib/analytics/apps";
 import { answerUrl, canManage, ownAddress, resolveScope, saveConnection, syncSoon, type ConnectState } from "@/lib/analytics/connect";
 import { googleDiscover, googleExchange } from "@/lib/analytics/google";
 import { metaExchange } from "@/lib/analytics/meta";
@@ -37,19 +38,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (query.get("error") || !code) return back("cancelled");
 
   try {
-    const answer = answerUrl(here, provider);
+    const keys = await appKeys(viewer.agencyId);
+    const app = provider === "google" ? keys.google : keys.meta;
+    if (!app) return back("not-ready");
+    const answer = answerUrl(here, provider, app.own);
     const db = await agencyDb();
     let toPick = false;
     let missed: string[] = [];
     let count = 0;
     if (provider === "google") {
-      const signed = await googleExchange(code, answer);
+      const signed = await googleExchange(keys.google!, code, answer);
       const { found, missed: skipped } = await googleDiscover(signed.access, signed.scopes);
       ({ toPick } = await saveConnection(db, scope, "google", signed, found, viewer.id, state.z));
       missed = skipped;
       count = found.length;
     } else {
-      const signed = await metaExchange(code, answer);
+      const signed = await metaExchange(keys.meta!, code, answer);
       ({ toPick } = await saveConnection(db, scope, "meta", signed, signed.found, viewer.id, state.z));
       missed = signed.missed;
       count = signed.found.length;

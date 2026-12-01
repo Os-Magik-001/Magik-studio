@@ -1,77 +1,77 @@
-import { TriangleAlert } from "lucide-react";
-import { LocalDate } from "@/components/local-date";
+import { CircleCheck, TriangleAlert } from "lucide-react";
+import { LinkButton } from "@/components/ui";
 import { PageName } from "@/components/analytics/figures";
 import type { Connection } from "@/lib/analytics/data";
 import type { Kind } from "@/lib/analytics/types";
 import { ConnectButton, Disconnect } from "./tools";
 
-const CARDS: { provider: "meta" | "google"; title: string; kinds: Kind[]; text: string; keys: string }[] = [
-  {
-    provider: "meta",
-    title: "Instagram and Facebook",
-    kinds: ["instagram", "facebook"],
-    text: "Sign in with Facebook, then tick your Page and the Instagram account linked to it. Instagram must be a business or creator account.",
-    keys: "META_APP_ID and META_APP_SECRET",
-  },
-  {
-    provider: "google",
-    title: "Website, Google Search and YouTube",
-    kinds: ["website", "search", "youtube"],
-    text: "Sign in with the Google account that has your Google Analytics, your Search Console and your YouTube channel. Any one of the three is enough.",
-    keys: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET",
-  },
+const SOURCES: { provider: "meta" | "google"; title: string; kinds: Kind[]; with: string }[] = [
+  { provider: "meta", title: "Instagram and Facebook", kinds: ["instagram", "facebook"], with: "Facebook" },
+  { provider: "google", title: "Website, Google Search and YouTube", kinds: ["website", "search", "youtube"], with: "Google" },
 ];
 
-// The two sign-ins a page can come from, with what is already connected.
-export function ConnectCards({ scope, canManage, connections, ready, namesKeys }: { scope: string; canManage: boolean; connections: Connection[]; ready: { meta: boolean; google: boolean }; namesKeys: boolean }) {
+export type Ready = { meta: { on: boolean; own: boolean }; google: { on: boolean; own: boolean } };
+
+// The two sign-ins, one row each, with the one thing to do next: add the keys (once, a studio
+// manager), connect, or connect again.
+export function ConnectRows({ scope, canManage, isManager, connections, ready }: { scope: string; canManage: boolean; isManager: boolean; connections: Connection[]; ready: Ready }) {
   return (
-    <div className="grid gap-4 @min-[56rem]:grid-cols-2">
-      {CARDS.map((card) => {
-        const mine = connections.filter((c) => c.provider === card.provider);
+    <ol className="flex flex-col gap-3">
+      {SOURCES.map((source, i) => {
+        const mine = connections.filter((c) => c.provider === source.provider);
+        const state = ready[source.provider];
+        const ended = mine.some((c) => c.status === "expired");
         return (
-          <section key={card.provider} className="frost flex flex-col gap-3 rounded-[20px] p-5">
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-ink-2">
-              {card.kinds.map((k) => (
-                <PageName key={k} kind={k} />
+          <li key={source.provider} className="frost flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[20px] p-4 @min-[40rem]:p-5">
+            <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold ${mine.length && !ended ? "bg-success-soft text-success" : "bg-white/[0.08] text-ink-2"}`}>
+              {mine.length && !ended ? <CircleCheck size={18} /> : i + 1}
+            </span>
+            <div className="min-w-0 flex-1 basis-[220px]">
+              <h3 className="text-[15px] font-semibold tracking-[-0.01em] text-ink">{source.title}</h3>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-muted">
+                {source.kinds.map((k) => (
+                  <PageName key={k} kind={k} />
+                ))}
+              </p>
+              {mine.map((c) => (
+                <div key={c.id} className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
+                  <span>
+                    Connected as <span className="font-medium text-ink">{c.label}</span>
+                  </span>
+                  {c.status === "expired" && (
+                    <span className="inline-flex items-center gap-1 text-[12.5px] text-warning">
+                      <TriangleAlert size={13} aria-hidden /> Access ended
+                    </span>
+                  )}
+                  {canManage && <Disconnect scope={scope} connection={c.id} name={c.label} />}
+                </div>
               ))}
             </div>
-            <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-ink">{card.title}</h3>
-            <p className="text-[13px] leading-relaxed text-muted">{card.text} Read only: nothing is ever posted or changed.</p>
-            {mine.map((c) => (
-              <div key={c.id} className="rounded-[14px] bg-white/[0.045] px-3.5 py-3">
-                <p className="text-[13px] text-ink">
-                  Connected as <span className="font-semibold">{c.label}</span>
-                  <span className="text-muted">
-                    {" "}
-                    · <LocalDate value={c.createdAt} preset="date" />
-                  </span>
-                </p>
-                {c.status === "expired" && (
-                  <p className="mt-1.5 flex items-start gap-1.5 text-[12.5px] text-warning">
-                    <TriangleAlert size={14} aria-hidden className="mt-px shrink-0" /> {c.error ?? "This access ended. Connect again."}
-                  </p>
-                )}
-                {canManage && (
-                  <div className="mt-2">
-                    <Disconnect scope={scope} connection={c.id} name={c.label} />
-                  </div>
-                )}
-              </div>
-            ))}
-            <div className="mt-auto pt-1">
-              {!canManage ? (
-                <p className="text-[12.5px] text-muted">A studio manager, or the client from their own account, connects the pages.</p>
-              ) : ready[card.provider] ? (
-                <ConnectButton provider={card.provider} scope={scope} variant={mine.length ? "secondary" : "primary"}>
-                  {mine.some((c) => c.status === "expired") ? "Connect again" : mine.length ? "Add another account" : `Connect ${card.provider === "meta" ? "with Facebook" : "with Google"}`}
-                </ConnectButton>
-              ) : (
-                <p className="rounded-[12px] bg-white/[0.045] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted">{namesKeys ? `Not open yet: the server needs ${card.keys}.` : "Not open yet: this connection is being set up."}</p>
-              )}
+            <div className="flex flex-wrap items-center gap-2">
+              {!state.on ? (
+                isManager ? (
+                  <LinkButton href={`/analytics/setup?p=${source.provider}&for=${scope}`} variant="primary">
+                    Set up
+                  </LinkButton>
+                ) : (
+                  <span className="text-[13px] text-muted">Not open yet</span>
+                )
+              ) : canManage ? (
+                <>
+                  {isManager && state.own && (
+                    <LinkButton href={`/analytics/setup?p=${source.provider}&for=${scope}`} variant="ghost" size="sm">
+                      Keys
+                    </LinkButton>
+                  )}
+                  <ConnectButton provider={source.provider} scope={scope} variant={mine.length && !ended ? "secondary" : "primary"}>
+                    {ended ? "Connect again" : mine.length ? "Add an account" : `Connect with ${source.with}`}
+                  </ConnectButton>
+                </>
+              ) : null}
             </div>
-          </section>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }

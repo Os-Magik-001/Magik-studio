@@ -24,9 +24,8 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
   const now = within(all, p.now);
   const before = within(all, p.before);
   const p90 = within(all, daysEnding(board.end, 90));
-  const where = chosen ? KIND[chosen.kind].name : "your pages";
 
-  if (!social.length) return <Panel title="Content">{<p className="py-8 text-center text-[13px] text-muted">Connect Instagram, Facebook or YouTube to see how each post does.</p>}</Panel>;
+  if (!social.length) return <Panel title="Content">{<p className="py-8 text-center text-[13px] text-muted">Connect Instagram, Facebook or YouTube to see this.</p>}</Panel>;
 
   const byFormat = formats(now);
   const rates = now.map(engagement).filter((r): r is number => r !== null);
@@ -81,17 +80,17 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
       )}
 
       <div className="grid grid-cols-2 gap-3 @min-[60rem]:grid-cols-4">
-        <StatTile label="Posts published" value={full(now.length)} change={before.length ? (now.length - before.length) / before.length : null} versus={versus(days)} hint={`In the last ${days} days`} />
-        <StatTile label="Views of a typical post" value={now.length ? compact(median(now.map(score))) : "·"} change={before.length && now.length ? (median(now.map(score)) - median(before.map(score))) / Math.max(1, median(before.map(score))) : null} versus={versus(days)} hint="Half your posts do better, half do less" />
-        <StatTile label="Reactions per 100 views" value={rates.length ? pct(median(rates), 1) : "·"} hint="Likes, comments, shares and saves" />
-        {watched.length ? <StatTile label="Watched on average" value={duration(median(watched))} hint="Per view of a short video" /> : <StatTile label="Best format" value={byFormat[0] ? POST_KIND[byFormat[0].kind].many : "·"} hint={byFormat[0] ? `${compact(byFormat[0].views)} views for a typical one` : undefined} />}
+        <StatTile label="Posts published" value={full(now.length)} change={before.length ? (now.length - before.length) / before.length : null} versus={versus(days)} />
+        <StatTile label="Typical views per post" value={now.length ? compact(median(now.map(score))) : "·"} change={before.length && now.length ? (median(now.map(score)) - median(before.map(score))) / Math.max(1, median(before.map(score))) : null} versus={versus(days)} />
+        <StatTile label="Reactions per 100 views" value={rates.length ? pct(median(rates), 1) : "·"} hint="Likes, comments, shares, saves" />
+        {watched.length ? <StatTile label="Watched on average" value={duration(median(watched))} hint="Short videos" /> : <StatTile label="Best format" value={byFormat[0] ? POST_KIND[byFormat[0].kind].many : "·"} hint={byFormat[0] ? `${compact(byFormat[0].views)} views each` : undefined} />}
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <Panel title="What each format brings" note={`Views of a typical post, by format, on ${where} (last ${days} days).`}>
+        <Panel title="What each format brings" note="Typical views per post.">
           <BarList rows={byFormat.map((f) => ({ label: POST_KIND[f.kind].many, value: f.views, note: `${f.count} post${f.count === 1 ? "" : "s"}` }))} empty="No post in this period." />
         </Panel>
-        <ChartCard title="Posts per week" note="The last 12 weeks. A steady rhythm matters more than a big week." table={{ head: ["Week of", "Posts", "Views"], rows: weeks.map((w) => [shortDay(w.from), w.count, w.views]) }}>
+        <ChartCard title="Posts per week" note="Last 12 weeks." table={{ head: ["Week of", "Posts", "Views"], rows: weeks.map((w) => [shortDay(w.from), w.count, w.views]) }}>
           <Columns labels={weeks.map((w) => shortDay(w.from))} values={weeks.map((w) => w.count)} notes={weeks.map((w) => `${compact(w.views)} views on these posts`)} height={200} describe="Posts published each week over the last 12 weeks." />
         </ChartCard>
       </div>
@@ -99,18 +98,18 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
         <ChartCard
           title="Your best days"
-          note={`Views of a typical post by the day it went out (last 90 days, ${p90.length} posts). A day with a single post is shown faint: one post isn't a pattern.`}
+          note="Typical views, last 90 days. Faint: only one post."
           table={{ head: ["Day", "Typical views", "Posts"], rows: WEEK.map((w, i) => [WEEKDAYS[w], Math.round(best[i].lift * t.usual), best[i].count]) }}
         >
           {p90.length >= 4 ? (
             <Columns labels={WEEK.map((w) => WEEKDAYS_SHORT[w])} values={best.map((s) => Math.round(s.lift * t.usual))} notes={best.map((s) => `${s.count} post${s.count === 1 ? "" : "s"}`)} strong={best[bestDay].count >= 2 ? bestDay : undefined} faint={best.map((s) => s.count < 2)} height={200} describe="Views of a typical post for each day of the week." />
           ) : (
-            <p className="py-10 text-center text-[13px] text-muted">A few more posts are needed to tell the days apart.</p>
+            <p className="py-10 text-center text-[13px] text-muted">Needs a few more posts.</p>
           )}
         </ChartCard>
         <ChartCard
           title="Your best times"
-          note={`Brighter: posts that went out then did better. In ${zoneName(board.zone)}, last 90 days.`}
+          note={`Brighter is better. ${zoneName(board.zone)}.`}
           table={{ head: ["Day", ...DAYPARTS.map((d) => d.label)], rows: WEEK.map((w) => [WEEKDAYS[w], ...t.grid[w].map((c) => (c.count ? `${compact(Math.round(c.lift * t.usual))} (${c.count})` : "·"))]) }}
         >
           <HeatGrid
@@ -132,7 +131,7 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
       {online.length === 7 && (
         <ChartCard
           title="When your followers are online"
-          note={`On Instagram, hour by hour, in ${zoneName(board.zone)}. Post a little before the brightest hours.`}
+          note={`Instagram. ${zoneName(board.zone)}.`}
           table={{ head: ["Hour", ...WEEK.map((w) => WEEKDAYS_SHORT[w])], rows: Array.from({ length: 24 }, (_, h) => [clock(h), ...WEEK.map((w) => online.find((r) => r.weekday === w)?.hours[h] ?? 0)]) }}
         >
           <HeatGrid
@@ -148,7 +147,7 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
         </ChartCard>
       )}
 
-      <Panel title="Every post" note={`Published in the last ${days} days. Click a column to sort by it.`}>
+      <Panel title="Every post">
         {lines.length ? <PostsTable posts={lines} showPage={shown.length > 1} /> : <p className="py-8 text-center text-[13px] text-muted">No post in this period.</p>}
       </Panel>
     </div>

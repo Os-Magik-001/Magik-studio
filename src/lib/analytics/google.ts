@@ -1,4 +1,5 @@
 import "server-only";
+import type { GoogleApp } from "./apps";
 import { ProviderError, call, form, num, providerUrl } from "./http";
 import { addDays, dayIn } from "./time";
 import type { AgeRow, DayMetrics, Found, LabelRow, PageRow, PostKind, QueryRow, ReadPost, Reading, SourceRow } from "./types";
@@ -6,8 +7,6 @@ import { PERIODS } from "./types";
 
 // Google: one sign-in covers a website (Google Analytics), how a site shows in Google Search
 // (Search Console) and a YouTube channel. Read-only access, kept with a refresh token.
-
-export const googleConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
 const SCOPE = {
   website: "https://www.googleapis.com/auth/analytics.readonly",
@@ -22,9 +21,9 @@ export type GoogleKeys = { refresh: string };
 const FIRST = 180;
 const DAILY = 8;
 
-export function googleAuthorizeUrl(redirectUri: string, state: string) {
+export function googleAuthorizeUrl(app: GoogleApp, redirectUri: string, state: string) {
   const query = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+    client_id: app.id,
     redirect_uri: redirectUri,
     response_type: "code",
     scope: ["openid", "email", ...Object.values(SCOPE)].join(" "),
@@ -39,11 +38,8 @@ export function googleAuthorizeUrl(redirectUri: string, state: string) {
 
 type Token = { access_token?: string; refresh_token?: string; scope?: string; error?: string; error_description?: string };
 
-export async function googleExchange(code: string, redirectUri: string) {
-  const { ok, body } = await call<Token>(
-    providerUrl("oauth2.googleapis.com", "/token"),
-    form({ code, client_id: process.env.GOOGLE_CLIENT_ID ?? "", client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "", redirect_uri: redirectUri, grant_type: "authorization_code" }),
-  );
+export async function googleExchange(app: GoogleApp, code: string, redirectUri: string) {
+  const { ok, body } = await call<Token>(providerUrl("oauth2.googleapis.com", "/token"), form({ code, client_id: app.id, client_secret: app.secret, redirect_uri: redirectUri, grant_type: "authorization_code" }));
   if (!ok || !body?.access_token) throw new ProviderError("Google didn't accept the sign-in. Try connecting again.");
   if (!body.refresh_token) throw new ProviderError("Google didn't give lasting access. Connect again and accept every permission it lists.");
   const me = await call<{ sub?: string; email?: string; name?: string }>(providerUrl("openidconnect.googleapis.com", "/v1/userinfo"), { headers: { authorization: `Bearer ${body.access_token}` } });
@@ -58,11 +54,8 @@ export async function googleExchange(code: string, redirectUri: string) {
 }
 
 // A fresh access token (they last an hour).
-export async function googleAccess(keys: GoogleKeys): Promise<string> {
-  const { ok, body } = await call<Token>(
-    providerUrl("oauth2.googleapis.com", "/token"),
-    form({ refresh_token: keys.refresh, client_id: process.env.GOOGLE_CLIENT_ID ?? "", client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "", grant_type: "refresh_token" }),
-  );
+export async function googleAccess(app: GoogleApp, keys: GoogleKeys): Promise<string> {
+  const { ok, body } = await call<Token>(providerUrl("oauth2.googleapis.com", "/token"), form({ refresh_token: keys.refresh, client_id: app.id, client_secret: app.secret, grant_type: "refresh_token" }));
   if (ok && body?.access_token) return body.access_token;
   if (body?.error === "invalid_grant") throw new ProviderError("Google's access ended (it was removed, or it expired). Connect Google again.", { expired: true });
   throw new ProviderError("Google didn't answer. Try again in a few minutes.", { busy: true });

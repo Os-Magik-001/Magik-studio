@@ -17,7 +17,7 @@ export function Audience({ ctx }: { ctx: Ctx }) {
     return (
       <Panel title="Audience">
         <p className="py-8 text-center text-[13px] leading-relaxed text-muted">
-          {social.length ? "No audience details yet. Instagram gives them once a page has 100 followers; Facebook no longer shares them." : "Connect Instagram or YouTube to see who follows you."}
+          {social.length ? "Nothing yet. Instagram shares this from 100 followers." : "Connect Instagram or YouTube to see this."}
         </p>
       </Panel>
     );
@@ -78,10 +78,10 @@ export function Audience({ ctx }: { ctx: Ctx }) {
                   <p className="py-6 text-center text-[13px] text-muted">Not shared for this page.</p>
                 )}
               </Panel>
-              <Panel title="Top cities" note={a.kind === "youtube" ? undefined : "Where your followers live."}>
+              <Panel title="Top cities">
                 <BarList rows={share(cities)} color={KIND[a.kind].color} empty={a.kind === "youtube" ? "YouTube doesn't share cities." : "Not shared for this page."} />
               </Panel>
-              <Panel title="Top countries" note={a.kind === "youtube" ? "By views, last 90 days." : undefined}>
+              <Panel title="Top countries">
                 <BarList rows={share(countries)} color={KIND[a.kind].color} empty="Not shared for this page." />
               </Panel>
             </div>

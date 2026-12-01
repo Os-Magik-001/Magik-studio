@@ -44,9 +44,9 @@ export function Overview({ ctx }: { ctx: Ctx }) {
         {social.length > 0 && followers.known > 0 && (
           <StatTile label="Followers" value={compact(followers.now)} change={followers.change} versus={followers.gained !== null ? `${followers.gained >= 0 ? "+" : "−"}${full(Math.abs(followers.gained))} in ${days} days` : undefined} hint={`Across ${social.length === 1 ? KIND[social[0].kind].name : `${social.length} pages`}`} spark={followers.series ?? undefined} />
         )}
-        {social.length > 0 && <StatTile label="Views" value={compact(views.now)} change={views.change} versus={vs} hint="Times your posts were seen" spark={views.series} />}
+        {social.length > 0 && <StatTile label="Views" value={compact(views.now)} change={views.change} versus={vs} spark={views.series} />}
         {social.length > 0 && <StatTile label="Interactions" value={compact(inter.now)} change={inter.change} versus={vs} hint="Likes, comments, shares, saves" spark={inter.series} />}
-        {social.length > 0 && <StatTile label="Posts published" value={full(posted)} change={postedBefore ? (posted - postedBefore) / postedBefore : null} versus={vs} hint={`In the last ${days} days`} />}
+        {social.length > 0 && <StatTile label="Posts published" value={full(posted)} change={postedBefore ? (posted - postedBefore) / postedBefore : null} versus={vs} />}
         {web.length > 0 && <StatTile kind="website" label="Website visits" value={compact(visits.now)} change={visits.change} versus={vs} spark={visits.series} />}
         {found.length > 0 && <StatTile kind="search" label="Clicks from Google" value={compact(clicks.now)} change={clicks.change} versus={vs} spark={clicks.series} />}
       </div>
@@ -55,18 +55,17 @@ export function Overview({ ctx }: { ctx: Ctx }) {
         {lines.length > 0 ? (
           <ChartCard
             title="Views per day"
-            note={lines.length > 1 ? "How many times your posts were seen, page by page." : `How many times your posts were seen on ${lines[0].name}.`}
             table={{ head: ["Day", ...lines.map((l) => l.name)], rows: labels.map((day, i) => [day, ...lines.map((l) => (l.values[i] === null ? "·" : l.values[i]!))]) }}
           >
             <LineChart labels={labels} series={lines} height={288} describe={`Views per day over the last ${days} days. Use the arrow keys to read each day.`} />
           </ChartCard>
         ) : (
           <Panel title="Views per day">
-            <p className="py-10 text-center text-[13px] text-muted">{social.length ? "The first numbers arrive within a minute of connecting a page." : "Connect Instagram, Facebook or YouTube to see how your posts are seen."}</p>
+            <p className="py-10 text-center text-[13px] text-muted">{social.length ? "Your numbers arrive in about a minute." : "Connect Instagram, Facebook or YouTube to see this."}</p>
           </Panel>
         )}
 
-        <Panel title="What to do first" note="Worked out from your own numbers.">
+        <Panel title="What to do first">
           {tips.length ? (
             <ol className="flex flex-col gap-4">
               {tips.map((tip) => (
@@ -81,7 +80,7 @@ export function Overview({ ctx }: { ctx: Ctx }) {
               ))}
             </ol>
           ) : (
-            <p className="py-6 text-[13px] leading-relaxed text-muted">Nothing stands out yet. Tips appear once a page has a few weeks of posts to compare.</p>
+            <p className="py-6 text-[13px] text-muted">Tips appear after a few weeks of posts.</p>
           )}
           <Link href={ctx.link({ tab: "plan" })} className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
             The full plan <ArrowRight size={14} aria-hidden />
@@ -92,14 +91,14 @@ export function Overview({ ctx }: { ctx: Ctx }) {
       {social.length > 0 && (followers.series || has(news)) && (
         <ChartCard
           title={followers.series ? "Followers" : "New followers per day"}
-          note={followers.series ? "Everyone who follows your pages, added together." : "The curve of your total starts the day a page is connected: one point is added each day."}
+          note={followers.series ? undefined : "Your total's curve starts the day a page is connected."}
           table={{ head: ["Day", followers.series ? "Followers" : "New followers"], rows: labels.map((day, i) => [day, (followers.series ? followers.series[i] : news[i]) ?? "·"]) }}
         >
           <LineChart labels={labels} series={[{ name: followers.series ? "Followers" : "New followers", color: "var(--accent)", values: followers.series ?? news }]} height={200} level={!!followers.series} describe={`${followers.series ? "Followers" : "New followers"} per day over the last ${days} days.`} />
         </ChartCard>
       )}
 
-      <Panel title="Your pages" note={`Each page over the last ${days} days.`}>
+      <Panel title="Your pages">
         <NumberTable
           head={[{ label: "Page" }, { label: "Followers" }, { label: "Gained" }, { label: "Views or visits" }, { label: "Change", title: vs }, { label: "Interactions" }, { label: "Posts" }]}
           rows={active.map((a) => {
