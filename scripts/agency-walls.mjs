@@ -16,7 +16,7 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("
 const TABLES = [
   "agent_runs", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
   "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "footage", "help_requests", "invoices",
-  "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
+  "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
@@ -62,6 +62,11 @@ const bClient = await one("clients", { name: "Walls Test Client" }, {});
 const bVideo = await one("videos", { title: "Walls test video", client_id: bClient }, {});
 await person("client@walls.test", "client", { client_id: bClient });
 await one("packs", { name: "Walls pack" }, { price_cents: 100000 }).catch(() => null);
+// A lead in each agency, so reading leads has something to leak.
+await one("leads", { business: "Walls Test Lead" }, { first_name: "Wall", email: "lead@walls.test" });
+if (!(await must(service.from("leads").select("id").eq("agency_id", first).limit(1), "a lead")).length) {
+  await must(service.from("leads").insert({ agency_id: first, business: "First agency lead", first_name: "First", email: "lead@first.test" }).select("id"), "insert a lead");
+}
 
 // One row of the first agency per kind of thing to aim at.
 const aClient = (await must(service.from("clients").select("id, name").eq("agency_id", first).limit(1), "a client"))[0];

@@ -1063,6 +1063,93 @@ export type Database = {
           },
         ]
       }
+      leads: {
+        Row: {
+          agency_id: string
+          answers: Json
+          business: string
+          call_time: string | null
+          client_id: string | null
+          created_at: string
+          email: string | null
+          first_name: string
+          id: string
+          instagram: string | null
+          locale: string
+          notes: string | null
+          pack_id: string | null
+          phone: string | null
+          reasons: string[]
+          score: number
+          source: string | null
+          status: string
+          tier: string
+          updated_at: string
+          wants_call: boolean
+        }
+        Insert: {
+          agency_id?: string
+          answers?: Json
+          business: string
+          call_time?: string | null
+          client_id?: string | null
+          created_at?: string
+          email?: string | null
+          first_name: string
+          id?: string
+          instagram?: string | null
+          locale?: string
+          notes?: string | null
+          pack_id?: string | null
+          phone?: string | null
+          reasons?: string[]
+          score?: number
+          source?: string | null
+          status?: string
+          tier?: string
+          updated_at?: string
+          wants_call?: boolean
+        }
+        Update: {
+          agency_id?: string
+          answers?: Json
+          business?: string
+          call_time?: string | null
+          client_id?: string | null
+          created_at?: string
+          email?: string | null
+          first_name?: string
+          id?: string
+          instagram?: string | null
+          locale?: string
+          notes?: string | null
+          pack_id?: string | null
+          phone?: string | null
+          reasons?: string[]
+          score?: number
+          source?: string | null
+          status?: string
+          tier?: string
+          updated_at?: string
+          wants_call?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leads_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_pack_id_fkey"
+            columns: ["pack_id"]
+            isOneToOne: false
+            referencedRelation: "packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       motion_prompts: {
         Row: {
           agency_id: string | null

@@ -32,27 +32,31 @@ type ClientInfos = {
   notes: string | null;
 };
 
+// A lead from the quiz (the Sales app) whose details start a new client.
+export type FromLead = { id: string; business: string; firstName: string; email: string | null; phone: string | null; instagram: string | null; language: string; notes: string };
+
 // ---------------------------------------------------------------- 1. client infos
 
-export function ClientInfosForm({ client }: { client?: ClientInfos }) {
-  const [language, setLanguage] = useState(client?.language ?? "fr");
+export function ClientInfosForm({ client, lead }: { client?: ClientInfos; lead?: FromLead }) {
+  const [language, setLanguage] = useState(client?.language ?? lead?.language ?? "fr");
   return (
     <ActionForm action={client ? saveClientInfos : createOnboardingClient} className="grid gap-4 @min-[40rem]:grid-cols-2">
       {client && <input type="hidden" name="clientId" value={client.id} />}
+      {!client && lead && <input type="hidden" name="leadId" value={lead.id} />}
       <Field label="Business name" className="@min-[40rem]:col-span-2">
-        <Input name="name" required defaultValue={client?.name} placeholder="Corner Bakery" autoFocus={!client} />
+        <Input name="name" required defaultValue={client?.name ?? lead?.business} placeholder="Corner Bakery" autoFocus={!client} />
       </Field>
       <Field label="Contact person">
-        <Input name="contactName" required defaultValue={client?.contact_name ?? ""} placeholder="Alex Martin" autoComplete="off" />
+        <Input name="contactName" required defaultValue={client?.contact_name ?? lead?.firstName ?? ""} placeholder="Alex Martin" autoComplete="off" />
       </Field>
       <Field label="Email" hint="The link to open their account goes here.">
-        <Input name="email" type="email" required defaultValue={client?.email ?? ""} placeholder="alex@cornerbakery.com" autoComplete="off" />
+        <Input name="email" type="email" required defaultValue={client?.email ?? lead?.email ?? ""} placeholder="alex@cornerbakery.com" autoComplete="off" />
       </Field>
       <Field label="Phone">
-        <Input name="phone" type="tel" defaultValue={client?.phone ?? ""} placeholder="514 555 0123" autoComplete="off" />
+        <Input name="phone" type="tel" defaultValue={client?.phone ?? lead?.phone ?? ""} placeholder="514 555 0123" autoComplete="off" />
       </Field>
       <Field label="Instagram">
-        <Input name="instagram" defaultValue={client?.instagram ? `@${client.instagram}` : ""} placeholder="@cornerbakery" autoComplete="off" />
+        <Input name="instagram" defaultValue={client?.instagram ? `@${client.instagram}` : lead?.instagram ? `@${lead.instagram}` : ""} placeholder="@cornerbakery" autoComplete="off" />
       </Field>
       <Field label="Website">
         <Input name="website" defaultValue={client?.website ?? ""} placeholder="cornerbakery.com" autoComplete="off" />
@@ -83,7 +87,7 @@ export function ClientInfosForm({ client }: { client?: ClientInfos }) {
         <Textarea name="address" rows={2} defaultValue={client?.address ?? ""} placeholder={"1234 rue Saint-Denis\nMontréal, QC  H2X 3K8"} />
       </Field>
       <Field label="Notes for the studio" className="@min-[40rem]:col-span-2">
-        <Textarea name="notes" rows={2} defaultValue={client?.notes ?? ""} placeholder="What they want, how they found us, anything to know." />
+        <Textarea name="notes" rows={lead ? 4 : 2} defaultValue={client?.notes ?? lead?.notes ?? ""} placeholder="What they want, how they found us, anything to know." />
       </Field>
       <div className="flex justify-end @min-[40rem]:col-span-2">
         <SubmitButton pendingText={client ? "Saving…" : "Creating…"}>{client ? "Save details" : "Create client and continue"}</SubmitButton>

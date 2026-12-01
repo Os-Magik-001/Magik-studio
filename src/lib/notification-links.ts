@@ -4,6 +4,7 @@ import type { Role } from "@/lib/auth";
 // notification center in the menu bar.
 export function notificationHref(role: Role, n: { video_id: string | null; client_id: string | null; kind: string }): string | null {
   if (n.kind === "website_missing" || n.kind === "website") return role === "client" ? "/website" : n.client_id ? `/clients/${n.client_id}` : null;
+  if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   if (n.kind.startsWith("referral")) return "/referrals";
   if (n.kind.startsWith("calendar")) return "/calendar";
   if (n.kind.startsWith("help")) return role === "admin" ? "/help?inbox=1" : "/help";

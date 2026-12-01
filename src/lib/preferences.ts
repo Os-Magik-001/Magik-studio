@@ -32,6 +32,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "production", label: "Production news", hint: "Research, content plans, designs and music" },
   { key: "onboarding", label: "Onboarding", hint: "A client opens their account, signs, finishes their setup" },
   { key: "calendar", label: "Calendar", hint: "You're invited to an event" },
+  { key: "leads", label: "Leads", hint: "Someone finishes the studio's quiz" },
   { key: "referrals", label: "Referrals and credits", hint: "Someone you referred signs up, credits arrive" },
   { key: "studio", label: "Messages from the studio", hint: "Help answers, your website, account news" },
 ] as const;
@@ -45,6 +46,7 @@ export function categoryOf(kind: string): NotificationCategory {
   if (kind === "shoot_scheduled" || kind === "footage_in") return "shoots";
   if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
+  if (kind.startsWith("lead")) return "leads";
   if (kind.startsWith("referral") || kind.startsWith("credit")) return "referrals";
   if (kind.startsWith("help") || kind.startsWith("website") || kind.startsWith("account")) return "studio";
   if (["production", "strategy", "plan", "design", "music", "sfx", "logos", "adapt"].includes(kind)) return "production";

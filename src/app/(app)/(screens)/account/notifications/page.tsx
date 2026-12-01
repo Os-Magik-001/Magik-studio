@@ -11,10 +11,10 @@ export const metadata: Metadata = { title: "Notifications" };
 
 // The kinds of news each role can get.
 const CATEGORIES: Record<Role, string[]> = {
-  admin: ["videos", "comments", "scripts", "shoots", "production", "onboarding", "calendar", "referrals", "studio"],
+  admin: ["videos", "comments", "scripts", "shoots", "production", "onboarding", "leads", "calendar", "referrals", "studio"],
   editor: ["videos", "comments", "scripts", "shoots", "production", "calendar", "referrals", "studio"],
   videographer: ["videos", "shoots", "calendar", "referrals", "studio"],
-  seller: ["onboarding", "calendar", "referrals", "studio"],
+  seller: ["onboarding", "leads", "calendar", "referrals", "studio"],
   client: ["videos", "comments", "scripts", "shoots", "calendar", "referrals", "studio"],
 };
 

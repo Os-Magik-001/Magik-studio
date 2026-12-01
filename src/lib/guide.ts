@@ -19,6 +19,7 @@ const FAQ: Record<Role, QA[]> = {
   ],
   admin: [
     ["How do I start a new client?", "Onboarding, then New client: their details, the pack, the invoice, the contract, then send them their link. They finish their setup on their own."],
+    ["Where do new leads come from?", "Sales: copy your quiz link and share it. Each business that finishes the quiz shows up there with a score worked out against your packs; open one to follow it up, then press Start onboarding."],
     ["A client can't get in. Why?", "Clients use {product} once their onboarding is finished. In their client folder you can open their setup, or mark them onboarded if they started before onboarding existed."],
     ["How do I pause or remove someone?", "Team, then Manage on their row: pause stops them signing in until you resume them; delete removes their account for good (their work stays)."],
     ["How do posting dates reach clients?", "Set the posting date on a video's page, or drag it in Calendar. The client sees it in their calendar."],
@@ -39,6 +40,8 @@ const FAQ: Record<Role, QA[]> = {
   ],
   seller: [
     ["How do I start a new client?", "Onboarding, then New client: details, pack, invoice, contract, then send the link."],
+    ["Where do new leads come from?", "Sales: copy your quiz link and share it. Each business that finishes the quiz shows up there with a score; open one to follow it up, then press Start onboarding."],
+    ["What makes a lead qualified?", "Their monthly budget covers the smallest monthly pack, and that pack stays under a quarter of what their business brings in. The lead's page lists the reasons behind its score."],
     ["Where do referrals come in?", "Referrals: every business referred to {short}, with who referred it. Follow them up and mark them signed."],
   ],
 };
@@ -57,7 +60,7 @@ const DETAILS: Record<string, string> = {
   make: "Make a video without the client steps: name it (for a client or for the studio), add the footage (upload small files or paste a Google Drive link), say what it should be, pick the fonts and colors, and press Make the video. The edit engine cuts it, picks the music and sets the titles and captions; watch it and download it on the same page, then ask for changes as often as needed. Clients never see these videos.",
   clients: "One folder per client: their videos, scripts, footage, every version and their brand kit. A client's folder also holds their access, their website and the production panel: plan the month, create the videos and their scripts, send the scripts to the client, make the client's changes, plan a shoot day.",
   onboarding: "New client: their details, the pack, the invoice and the contract, then send them their link; they finish their setup on their own. The packs the studio sells are listed here; a pack sets the price on the invoice and the client's revision rounds.",
-  sales: "The sales workspace. Its tools are coming soon.",
+  sales: "Your quiz and the leads it brings. Copy the quiz link and put it in your bio, your ads and your messages: a business answers nine questions and gets a 90-day content plan. Each lead arrives here with a score out of 100, worked out against your packs: Qualified when their monthly budget covers your smallest monthly pack and that pack stays under a quarter of what the business brings in. Open a lead to see why it scored what it did, their answers and how to reach them, note where it stands, and press Start onboarding to make them a client with their details filled in.",
   calendar: "Month, week and day views. Create an event with a title and a time, choose its colour or make it all-day, invite people, drag it to move it. Posting dates are gold and shoots orange. Settings, Calendar gives you a private link to see it in Google Calendar or on your iPhone.",
   agents: "What each of the studio's agents is working on and what it produced.",
   library: "The reference videos clients can pick from.",

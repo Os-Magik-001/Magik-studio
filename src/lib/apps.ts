@@ -120,7 +120,7 @@ export const APPS: AppDef[] = [
     match: ["/sales"],
     icon: "sales",
     roles: ["admin", "seller"],
-    hint: "The sales workspace",
+    hint: "Leads from your quiz, scored, and where each one stands",
     size: [1100, 760],
   },
   {
@@ -310,7 +310,7 @@ const DOCS: { re: RegExp; kind: string; app: (role: Role) => string; size: [numb
 
 // Pages that aren't apps: they open in a browser tab of their own, or are reached before the
 // desktop (sign-in, the client's setup, a paused account).
-const OUTSIDE = ["/invoices", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/paused"];
+const OUTSIDE = ["/invoices", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/plan", "/paused"];
 
 export const isDesktopPath = (pathname: string) => !OUTSIDE.some((p) => owns(p, pathname));
 

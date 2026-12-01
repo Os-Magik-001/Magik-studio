@@ -5,7 +5,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // /api/agents/work is the agents' worker, called by the app itself with its own signed token.
 // /api/calendar/<token>.ics is a person's calendar feed, fetched by Google or Apple Calendar.
 // /r/<code> is someone's referral page, for the people they refer.
-const PUBLIC_PATHS = ["/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/"];
+// /plan is the studio's quiz for new leads: anyone with the link answers it.
+const PUBLIC_PATHS = ["/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

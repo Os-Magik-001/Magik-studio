@@ -55,6 +55,9 @@ export async function createOnboardingClient(_: ActionResult, formData: FormData
   const { data, error } = await admin.from("clients").insert({ ...f, seller_id: viewer.id }).select("id").single();
   if (error) return fail("Couldn't create the client.");
   await Promise.all([admin.from("brand_kits").insert({ client_id: data.id }), admin.from("onboardings").insert({ client_id: data.id })]);
+  // Started from a lead in the Sales app: the lead becomes this client.
+  const leadId = text(formData, "leadId");
+  if (UUID.test(leadId)) await admin.from("leads").update({ client_id: data.id, status: "won" }).eq("id", leadId).is("client_id", null);
   redirect(`/onboarding/${data.id}?step=pack`);
 }
 

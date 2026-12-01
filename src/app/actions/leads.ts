@@ -1,0 +1,110 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/auth";
+import { deliver } from "@/lib/notify";
+import { agencyDb } from "@/lib/supabase/agency";
+import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
+import { COPY, TIER_LABEL, readAnswers, scoreLead, type Locale } from "@/lib/lead-quiz";
+
+// Leads: the businesses that finish the studio's public quiz (/plan), and what sales do with
+// them in the Sales app. The quiz is answered without an account; everything else needs the
+// studio manager or a seller.
+
+const EMAIL = /^\S+@\S+\.\S+$/;
+const UUID = /^[0-9a-f-]{36}$/i;
+const STATUSES = ["new", "contacted", "call_booked", "won", "lost"];
+const TIMES = ["morning", "afternoon", "evening"];
+
+// The last step of the quiz: who the plan is for. Saves the lead with its score and tells sales.
+// The answer carries what the plan's last section needs: how the lead stands, and the pack.
+export async function submitLead(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const locale: Locale = text(formData, "locale") === "fr" ? "fr" : "en";
+  const say = (key: keyof typeof COPY.errors) => fail(COPY.errors[key][locale]);
+  // A field people never see: bots fill it. They get a plan like anyone, and nothing is kept.
+  if (text(formData, "website")) return done(undefined, { tier: "not_yet", pack: "", features: "" });
+
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(text(formData, "answers"));
+  } catch {}
+  const answers = readAnswers(raw);
+  if (!answers) return say("answers");
+  const firstName = text(formData, "firstName").slice(0, 80);
+  const business = text(formData, "business").slice(0, 160);
+  const email = optionalText(formData, "email")?.toLowerCase().slice(0, 200) ?? null;
+  const phone = optionalText(formData, "phone")?.slice(0, 40) ?? null;
+  if (!firstName) return say("name");
+  if (!business) return say("business");
+  if (!email && !phone) return say("contact");
+  if (email && !EMAIL.test(email)) return say("email");
+  const wantsCall = text(formData, "wantsCall") === "1";
+  const callTime = text(formData, "callTime");
+
+  const db = await agencyDb();
+  // Far more than a studio's quiz gets in an hour; beyond it, something is filling it in.
+  const since = new Date(Date.now() - 3600_000).toISOString();
+  const { count } = await db.from("leads").select("id", { count: "exact", head: true }).gte("created_at", since);
+  if ((count ?? 0) >= 150) return say("busy");
+
+  const { data: packs } = await db.from("packs").select("id, name, price_cents, billing, features").eq("active", true);
+  const result = scoreLead(
+    answers,
+    (packs ?? []).map((p) => ({ id: p.id, name: p.name, priceCents: p.price_cents, monthly: p.billing === "monthly" })),
+  );
+  const pack = (packs ?? []).find((p) => p.id === result.packId) ?? null;
+  const { error } = await db.from("leads").insert({
+    first_name: firstName,
+    business,
+    email,
+    phone,
+    instagram: optionalText(formData, "instagram")?.replace(/^@+/, "").slice(0, 60) ?? null,
+    locale,
+    answers,
+    score: result.score,
+    tier: result.tier,
+    reasons: result.reasons,
+    pack_id: result.packId,
+    wants_call: wantsCall,
+    call_time: wantsCall && TIMES.includes(callTime) ? callTime : null,
+    source: optionalText(formData, "source")?.replace(/[^\w .-]/g, "").slice(0, 40) || null,
+  });
+  if (error) return say("busy");
+
+  const { data: sales } = await db.from("profiles").select("id").in("role", ["admin", "seller"]).is("paused_at", null);
+  await deliver(
+    (sales ?? []).map((p) => ({
+      user_id: p.id,
+      kind: "lead_new",
+      title: `${TIER_LABEL[result.tier]} lead: ${firstName} (${business})`,
+      body: [`Score ${result.score}`, wantsCall ? `wants a call${TIMES.includes(callTime) ? ` in the ${callTime}` : ""}` : null, result.reasons[0]].filter(Boolean).join(" · "),
+    })),
+  ).catch(() => null);
+
+  // Only the pack's name and what it includes go back to the page: never its price.
+  return done(undefined, { tier: result.tier, pack: pack?.name ?? "", features: (pack?.features ?? []).slice(0, 6).join("\n") });
+}
+
+// Where a lead stands with sales, and their notes on it.
+export async function updateLead(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  await requireRole("admin", "seller");
+  const id = text(formData, "leadId");
+  const status = text(formData, "status");
+  if (!UUID.test(id) || !STATUSES.includes(status)) return fail("Pick where this lead stands.");
+  const { error } = await (await agencyDb())
+    .from("leads")
+    .update({ status, notes: optionalText(formData, "notes")?.slice(0, 4000) ?? null })
+    .eq("id", id);
+  if (error) return fail("Couldn't save.");
+  refresh();
+  return done("Saved.");
+}
+
+export async function deleteLead(formData: FormData) {
+  await requireRole("admin");
+  const id = text(formData, "leadId");
+  if (!UUID.test(id)) return;
+  await (await agencyDb()).from("leads").delete().eq("id", id);
+  redirect("/sales");
+}

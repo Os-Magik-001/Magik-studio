@@ -31,6 +31,16 @@ Everyone also has Settings, Help (menu bar) and the notification center (the bel
 
 **Referrals** (`/referrals`): each person's link (`/r/<code>`, public) lets the businesses they refer leave their details; sales mark a referral signed, which gives the referrer the credits set in Settings › Studio (`credit_ledger`).
 
+## Leads: the quiz and the Sales app
+
+Each studio has a public quiz at `/plan` on its own address (no account needed; `?lang=fr` or `?lang=en` picks the language, otherwise the browser's; `?from=instagram` records where the link was opened). Nine questions about the business, its content and its money, then who the plan is for; the person gets a 90-day content plan on the page, made from their answers.
+
+- **What it says and decides** is one file, `src/lib/lead-quiz.ts`: the questions and their answers in English and French, the plan (`buildPlan`), and the score (`scoreLead`). The page is `src/app/plan/` and wears the studio's brand.
+- **The score** is out of 100 and worked out against the studio's own active monthly packs: does the monthly budget cover the smallest pack (40), is that pack a sensible share of what the business brings in (25), how soon they want to start (15), who decides (10), how much the studio's work answers their problem (10). **Qualified** needs the budget to cover a pack and the pack to stay under a quarter of the revenue; **Possible** is 40 and up; someone with no budget is **Not yet**. With no monthly pack yet, the bar is $1,000 a month. The reasons are saved with the lead as they stood that day.
+- **The person never sees the score or a price**: only their plan, the pack that fits (its name and what it includes) and a closing that depends on where they stand.
+- **Sales** (`/sales`, studio managers and sellers) shows the quiz link, the leads with their score, and a page per lead: why it scored what it did, the answers, the plan they were shown, how to reach them, where it stands and notes. **Start onboarding** opens the new-client form with their details filled in, and the lead becomes that client. Sales are told of each new lead (the Leads notifications).
+- Leads are rows of `leads` (migration `20261201120000_leads.sql`): written by the server when the quiz is finished, read by sales only, inside their own agency.
+
 ## Client onboarding
 
 Onboarding starts with the seller, then one link hands over to the client (`src/lib/onboarding.ts` has the 10 steps):
