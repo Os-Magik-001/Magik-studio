@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { optionLabel } from "@/lib/lead-quiz";
+import { buildMap, optionLabel, readAnswers } from "@/lib/lead-quiz";
 import { Card, PageHeader } from "@/components/ui";
 import { ClientInfosForm, type FromLead } from "../forms";
 import { StepRail } from "../progress";
@@ -19,14 +19,15 @@ async function fromLead(id: string | undefined): Promise<FromLead | undefined> {
   if (!id || !UUID.test(id)) return undefined;
   const { data: lead } = await (await createClient()).from("leads").select("id, first_name, business, email, phone, instagram, locale, answers, client_id").eq("id", id).maybeSingle();
   if (!lead || lead.client_id) return undefined;
-  const answers = (lead.answers ?? {}) as Record<string, string>;
-  const pick = (q: "goal" | "obstacle" | "invest" | "start") => optionLabel(q, answers[q]);
+  // What the quiz found, for the seller's notes: where the business stands and what it can spend.
+  const answers = readAnswers(lead.answers);
+  const map = answers ? buildMap(answers, "en") : null;
   const notes = [
     "From the quiz.",
-    pick("goal") && `Wants: ${pick("goal")!.toLowerCase()}.`,
-    pick("obstacle") && `In the way: ${pick("obstacle")!.toLowerCase()}.`,
-    pick("invest") && `Budget: ${pick("invest")} a month.`,
-    pick("start") && `Start: ${pick("start")!.toLowerCase()}.`,
+    map && `Level ${map.level} of 7 (${map.name}): ${map.mission}`,
+    map && `Brake: ${map.brake.name.toLowerCase()}.`,
+    answers && `Budget: ${optionLabel("invest", answers.invest)} a month.`,
+    answers && `Start: ${optionLabel("start", answers.start)?.toLowerCase()}.`,
   ]
     .filter(Boolean)
     .join(" ");

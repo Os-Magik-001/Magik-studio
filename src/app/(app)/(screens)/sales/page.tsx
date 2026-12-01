@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { siteOrigin } from "@/lib/invites";
 import { formatMoney } from "@/lib/onboarding";
-import { LEAD_STATUS, TIER_LABEL, optionLabel, type Tier } from "@/lib/lead-quiz";
+import { ENGINE, LEAD_STATUS, LEVELS, TIER_LABEL, brakeOf, levelOf, optionLabel, readAnswers, type Tier } from "@/lib/lead-quiz";
 import { Avatar, Badge, Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -25,8 +25,9 @@ const FILTERS = [
   { key: "call", label: "Want a call" },
 ] as const;
 
-// The Sales app: the studio's quiz (/plan) and the leads it brings in, each scored against the
-// studio's packs. Sales open a lead to follow it up and to start its onboarding.
+// The Sales app: the studio's quiz (/plan) and the leads it brings in, each with its level, its
+// brake and a score worked out against the studio's packs. Sales open a lead to follow it up
+// and to start its onboarding.
 export default async function SalesPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   await requireRole("admin", "seller");
   const { show = "all" } = await searchParams;
@@ -43,16 +44,23 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const count = (key: string) => (key === "all" ? all.length : key === "call" ? all.filter((l) => l.wants_call && open(l)).length : all.filter((l) => l.tier === key).length);
   const entry = packs?.[0] ?? null;
   const answer = (l: { answers: unknown }, id: "revenue" | "invest" | "start") => optionLabel(id, (l.answers as Record<string, string> | null)?.[id]);
+  // "Level 3 · Overflow · brake: sales", for a lead answered with the current quiz.
+  const where = (l: { answers: unknown }) => {
+    const a = readAnswers(l.answers);
+    if (!a) return null;
+    const level = levelOf(a);
+    return `Level ${level} · ${LEVELS[level - 1].name.en} · brake: ${ENGINE[brakeOf(a, level)].name.en.toLowerCase()}`;
+  };
   // "$1,500 to $3,000 a month"; someone with nothing to put in has no "a month".
   const budget = (l: { answers: unknown }) => ((l.answers as Record<string, string> | null)?.invest === "none" ? "No budget for now" : answer(l, "invest") && `${answer(l, "invest")} a month`);
 
   return (
     <WindowPage>
-      <PageHeader title="Sales" description="Your quiz brings businesses in and tells you which ones can afford you. Open a lead to follow it up, then start its onboarding." />
+      <PageHeader title="Sales" description="Your quiz brings businesses in, shows where each one stands, and tells you which can afford you." />
 
       <div className="grid gap-5 @min-[60rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Your quiz" description="Nine questions, then a 90-day content plan made from the answers. Put the link in your bio, your ads and your messages." />
+          <CardHeader title="Your quiz" description="Ten taps, then their growth map: their level, their brake, their next three moves. Put the link in your bio, your ads and your messages." />
           <div className="flex flex-col gap-3 p-5">
             <QuizLink url={`${origin}/plan`} />
             <p className="text-[12.5px] leading-relaxed text-muted">
@@ -104,6 +112,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <p className="truncate text-[14.5px] font-semibold text-ink">
                     {l.business} <span className="font-normal text-muted">· {l.first_name}</span>
                   </p>
+                  <p className="truncate text-[12.5px] text-ink-2">{where(l) ?? "Answered an earlier quiz"}</p>
                   <p className="truncate text-[12.5px] text-muted">{[budget(l), answer(l, "revenue"), answer(l, "start")].filter(Boolean).join(" · ")}</p>
                 </div>
                 {l.wants_call && open(l) && (

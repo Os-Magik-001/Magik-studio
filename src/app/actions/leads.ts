@@ -17,8 +17,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const STATUSES = ["new", "contacted", "call_booked", "won", "lost"];
 const TIMES = ["morning", "afternoon", "evening"];
 
-// The last step of the quiz: who the plan is for. Saves the lead with its score and tells sales.
-// The answer carries what the plan's last section needs: how the lead stands, and the pack.
+// The last step of the quiz: who the map is for. Saves the lead with its score and tells sales.
+// The answer carries what the map's last section needs: how the lead stands, and the pack.
 export async function submitLead(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const locale: Locale = text(formData, "locale") === "fr" ? "fr" : "en";
   const say = (key: keyof typeof COPY.errors) => fail(COPY.errors[key][locale]);
@@ -78,7 +78,7 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
       user_id: p.id,
       kind: "lead_new",
       title: `${TIER_LABEL[result.tier]} lead: ${firstName} (${business})`,
-      body: [`Score ${result.score}`, wantsCall ? `wants a call${TIMES.includes(callTime) ? ` in the ${callTime}` : ""}` : null, result.reasons[0]].filter(Boolean).join(" · "),
+      body: [`Score ${result.score}`, wantsCall ? `wants a call${TIMES.includes(callTime) ? ` in the ${callTime}` : ""}` : null, result.reasons.at(-2), result.reasons[0]].filter(Boolean).join(" · "),
     })),
   ).catch(() => null);
 

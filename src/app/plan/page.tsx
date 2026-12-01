@@ -26,15 +26,15 @@ export async function generateMetadata({ searchParams }: { searchParams: Query }
   };
 }
 
-// The studio's quiz, open to anyone with the link: nine questions about a business, then a
-// 90-day content plan made from the answers. The studio gets the lead, scored against its packs
-// (@/lib/lead-quiz, @/app/actions/leads); sales follow it up in the Sales app.
+// The studio's quiz, open to anyone with the link: ten taps about a business, then its growth
+// map (its level, what brakes it, its next three moves). The studio gets the lead, scored
+// against its packs (@/lib/lead-quiz, @/app/actions/leads); sales follow it up in the Sales app.
 export default async function PlanPage({ searchParams }: { searchParams: Query }) {
   const [brand, locale, query] = await Promise.all([getBrand(), localeOf(searchParams), searchParams]);
   // Where the link was opened from, when its address says so (?from=instagram).
   const source = (query.from ?? query.utm_source ?? "").slice(0, 40);
   return (
-    <SetupFrame>
+    <SetupFrame wide>
       <PlanQuiz studio={brand.studio} initialLocale={locale} source={source} />
     </SetupFrame>
   );

@@ -1,75 +1,105 @@
-// The studio's public quiz (/plan): nine questions about a business, its content and its money.
-// The person gets a plan for their next 90 days of content; the studio gets a lead, scored
-// against its own packs. Everything the quiz says and decides is here, so the page, the Sales
-// app and the server read the same thing. No account, no database: plain data and functions.
+// The studio's public quiz (/plan), "the growth map": ten taps about a business, then where it
+// stands. The person gets a map: their level (one of seven), their five engines scored, the one
+// that brakes them, three moves for the next 90 days and what to leave for later. The studio
+// gets a lead, scored against its own packs. Everything the quiz says and decides is here, so
+// the page, the Sales app and the server read the same thing. Plain data and functions.
+//
+// Finding a business's stage and what holds it back is an old idea; the levels, the engines,
+// the brake, the "not now" list and every word here are this app's own.
 
 export type Locale = "en" | "fr";
 type L = Record<Locale, string>;
+const l = (en: string, fr: string): L => ({ en, fr });
 
-export const QUESTION_IDS = ["business", "content", "obstacle", "goal", "team", "revenue", "invest", "start", "decides"] as const;
+export const QUESTION_IDS = ["sector", "flow", "found", "offer", "close", "loyal", "away", "revenue", "invest", "start"] as const;
 export type QuestionId = (typeof QUESTION_IDS)[number];
 export type Answers = Record<QuestionId, string>;
 
-export type Option = { id: string; label: L; hint?: L };
-export type Question = { id: QuestionId; title: L; help?: L; options: Option[] };
+export type Option = { id: string; label: L };
+// `chapter`: the part of the quiz a question belongs to (0 the business, 1 its clients, 2 what's next).
+export type Question = { id: QuestionId; chapter: 0 | 1 | 2; title: L; help?: L; options: Option[] };
 
-const o = (id: string, en: string, fr: string, hint?: L): Option => ({ id, label: { en, fr }, hint });
+const o = (id: string, en: string, fr: string): Option => ({ id, label: { en, fr } });
+
+export const CHAPTERS: L[] = [l("Your business", "Votre entreprise"), l("Your clients", "Vos clients"), l("What's next", "La suite")];
 
 export const QUESTIONS: Question[] = [
   {
-    id: "business",
-    title: { en: "What kind of business is it?", fr: "De quel type d'entreprise s'agit-il ?" },
+    id: "sector",
+    chapter: 0,
+    title: l("What kind of business is it?", "De quel type d'entreprise s'agit-il ?"),
     options: [
+      o("clinic", "Clinic, aesthetics or wellness", "Clinique, esthétique ou bien-être"),
       o("food", "Restaurant, café or food", "Restaurant, café ou alimentation"),
-      o("beauty", "Beauty, wellness or health", "Beauté, bien-être ou santé"),
-      o("realestate", "Real estate", "Immobilier"),
+      o("shop", "Shop or online store", "Boutique ou vente en ligne"),
       o("fitness", "Fitness or sport", "Entraînement ou sport"),
-      o("retail", "Shop or online store", "Boutique ou vente en ligne"),
       o("services", "Professional services", "Services professionnels"),
       o("trades", "Construction, renovation or trades", "Construction, rénovation ou métiers"),
       o("other", "Something else", "Autre chose"),
     ],
   },
   {
-    id: "content",
-    title: { en: "Where does your content stand today?", fr: "Où en est votre contenu aujourd'hui ?" },
+    id: "flow",
+    chapter: 0,
+    title: l("How do new clients arrive?", "Comment arrivent les nouveaux clients ?"),
     options: [
-      o("none", "We don't post yet", "Nous ne publions pas encore"),
-      o("sometimes", "We post now and then", "Nous publions de temps en temps"),
-      o("weekly", "We post every week, ourselves", "Nous publions chaque semaine, nous-mêmes"),
-      o("paid", "We already pay someone for it", "Nous payons déjà quelqu'un pour ça"),
+      o("none", "None yet", "Aucun pour l'instant"),
+      o("now", "One now and then", "Un de temps en temps"),
+      o("waves", "In waves: full one week, empty the next", "Par vagues : plein une semaine, vide la suivante"),
+      o("steady", "Every week, steadily", "Chaque semaine, régulièrement"),
+      o("toomany", "More than we can take", "Plus que nous pouvons en prendre"),
     ],
   },
   {
-    id: "obstacle",
-    title: { en: "What gets in the way most?", fr: "Qu'est-ce qui vous bloque le plus ?" },
+    id: "found",
+    chapter: 0,
+    title: l("How do people find you?", "Comment vous trouve-t-on ?"),
     options: [
-      o("time", "No time to film and edit", "Pas le temps de filmer et de monter"),
-      o("ideas", "We don't know what to post", "Nous ne savons pas quoi publier"),
-      o("quality", "It doesn't look professional", "Ça ne fait pas professionnel"),
-      o("results", "We get views, not customers", "Des vues, mais pas de clients"),
-      o("consistency", "We start, then we stop", "On commence, puis on arrête"),
+      o("word", "Word of mouth only", "Le bouche-à-oreille seulement"),
+      o("sometimes", "We post when we can", "Nous publions quand nous pouvons"),
+      o("regular", "We post every week", "Nous publions chaque semaine"),
+      o("ads", "Content and ads, every week", "Du contenu et de la publicité, chaque semaine"),
     ],
   },
   {
-    id: "goal",
-    title: { en: "What should the next 90 days bring?", fr: "Que doivent apporter les 90 prochains jours ?" },
+    id: "offer",
+    chapter: 1,
+    title: l("What do you sell?", "Que vendez-vous ?"),
     options: [
-      o("customers", "More customers", "Plus de clients"),
-      o("launch", "A launch: a product, a place, an offer", "Un lancement : un produit, un lieu, une offre"),
-      o("brand", "A name people recognise", "Un nom qu'on reconnaît"),
-      o("hiring", "Good people to hire", "De bonnes personnes à embaucher"),
+      o("testing", "Still testing what to sell", "Nous testons encore quoi vendre"),
+      o("everything", "A bit of everything", "Un peu de tout"),
+      o("one", "One main offer", "Une offre principale"),
+      o("ladder", "A main offer, plus a premium or a membership", "Une offre principale, plus un premium ou un abonnement"),
     ],
   },
   {
-    id: "team",
-    title: { en: "How many people work in the business?", fr: "Combien de personnes travaillent dans l'entreprise ?" },
-    options: [o("solo", "Just me", "Seulement moi"), o("small", "2 to 5", "2 à 5"), o("medium", "6 to 20", "6 à 20"), o("large", "More than 20", "Plus de 20")],
+    id: "close",
+    chapter: 1,
+    title: l("Out of 10 people who ask, how many buy?", "Sur 10 personnes qui demandent, combien achètent ?"),
+    options: [o("unknown", "I don't know", "Je ne sais pas"), o("low", "1 or 2", "1 ou 2"), o("mid", "3 to 5", "3 à 5"), o("high", "6 or more", "6 ou plus")],
+  },
+  {
+    id: "loyal",
+    chapter: 1,
+    title: l("Do clients come back?", "Les clients reviennent-ils ?"),
+    options: [
+      o("rarely", "Rarely", "Rarement"),
+      o("some", "Some do", "Certains"),
+      o("most", "Most do", "La plupart"),
+      o("plan", "Yes: they're on a plan or a membership", "Oui : ils suivent un plan ou un abonnement"),
+    ],
+  },
+  {
+    id: "away",
+    chapter: 1,
+    title: l("You leave for two weeks. What happens?", "Vous partez deux semaines. Que se passe-t-il ?"),
+    options: [o("stops", "Everything stops", "Tout s'arrête"), o("slows", "It slows down", "Ça ralentit"), o("runs", "It runs without me", "Ça tourne sans moi")],
   },
   {
     id: "revenue",
-    title: { en: "What did the business bring in over the last 12 months?", fr: "Combien l'entreprise a-t-elle rapporté dans les 12 derniers mois ?" },
-    help: { en: "A range is enough. It stays between us.", fr: "Une fourchette suffit. Cela reste entre nous." },
+    chapter: 2,
+    title: l("What did the business bring in over the last 12 months?", "Combien l'entreprise a-t-elle rapporté dans les 12 derniers mois ?"),
+    help: l("A range is enough. It stays between us.", "Une fourchette suffit. Cela reste entre nous."),
     options: [
       o("under100", "Under $100,000", "Moins de 100 000 $"),
       o("100to250", "$100,000 to $250,000", "100 000 $ à 250 000 $"),
@@ -81,8 +111,9 @@ export const QUESTIONS: Question[] = [
   },
   {
     id: "invest",
-    title: { en: "What could you put into content each month, to have it done for you?", fr: "Combien pourriez-vous investir par mois pour que ce soit fait pour vous ?" },
-    help: { en: "Filming, editing and the plan behind it. An honest range helps us aim the plan.", fr: "Le tournage, le montage et le plan derrière. Une fourchette honnête nous aide à viser juste." },
+    chapter: 2,
+    title: l("What could you put into growth each month?", "Combien pourriez-vous investir dans votre croissance chaque mois ?"),
+    help: l("To have your content and your marketing done for you.", "Pour que votre contenu et votre marketing soient faits pour vous."),
     options: [
       o("none", "Nothing for now", "Rien pour l'instant"),
       o("under500", "Under $500", "Moins de 500 $"),
@@ -94,18 +125,14 @@ export const QUESTIONS: Question[] = [
   },
   {
     id: "start",
-    title: { en: "When would you like to start?", fr: "Quand aimeriez-vous commencer ?" },
+    chapter: 2,
+    title: l("When would you like to start?", "Quand aimeriez-vous commencer ?"),
     options: [
       o("now", "As soon as possible", "Dès que possible"),
       o("month", "Within a month", "D'ici un mois"),
       o("quarter", "In two or three months", "Dans deux ou trois mois"),
       o("looking", "I'm only looking for now", "Je regarde seulement, pour l'instant"),
     ],
-  },
-  {
-    id: "decides",
-    title: { en: "Who decides on this?", fr: "Qui décide pour ce projet ?" },
-    options: [o("me", "I do", "Moi"), o("partner", "Me, with a partner", "Moi, avec un associé"), o("other", "Someone else", "Quelqu'un d'autre")],
   },
 ];
 
@@ -122,6 +149,365 @@ export function readAnswers(raw: unknown): Answers | null {
     out[q.id] = value;
   }
   return out;
+}
+
+// ---------------------------------------------------------------- the map: level, engines, brake
+
+export const ENGINES = ["offer", "visibility", "sales", "loyalty", "organisation"] as const;
+export type Engine = (typeof ENGINES)[number];
+
+export const ENGINE: Record<Engine, { name: L; brake: L; asked: QuestionId }> = {
+  offer: { name: l("Offer", "Offre"), brake: l("People don't yet see why to choose you.", "On ne voit pas encore pourquoi vous choisir."), asked: "offer" },
+  visibility: { name: l("Visibility", "Visibilité"), brake: l("Not enough of the right people know you.", "Pas assez de bonnes personnes vous connaissent."), asked: "flow" },
+  sales: { name: l("Sales", "Vente"), brake: l("People ask, then don't buy.", "On vous demande, puis on n'achète pas."), asked: "close" },
+  loyalty: { name: l("Loyalty", "Fidélité"), brake: l("Clients come once and don't return.", "Les clients viennent une fois et ne reviennent pas."), asked: "loyal" },
+  organisation: { name: l("Organisation", "Organisation"), brake: l("Everything rests on you.", "Tout repose sur vous."), asked: "away" },
+};
+
+// What each answer says about an engine, out of 100.
+const POINTS: Record<string, Record<string, number>> = {
+  offer: { testing: 25, everything: 40, one: 72, ladder: 95 },
+  found: { word: 30, sometimes: 45, regular: 75, ads: 92 },
+  flow: { none: 10, now: 30, waves: 50, steady: 82, toomany: 95 },
+  close: { unknown: 32, low: 22, mid: 62, high: 92 },
+  loyal: { rarely: 20, some: 50, most: 80, plan: 95 },
+  away: { stops: 20, slows: 56, runs: 92 },
+};
+
+export function engineScores(a: Answers): Record<Engine, number> {
+  const p = (q: string, v: string) => POINTS[q]?.[v] ?? 50;
+  return {
+    offer: p("offer", a.offer),
+    visibility: Math.round((p("found", a.found) + p("flow", a.flow)) / 2),
+    sales: p("close", a.close),
+    loyalty: p("loyal", a.loyal),
+    organisation: p("away", a.away),
+  };
+}
+
+export type LevelDef = { name: L; line: L; mission: L; trap: L; notNow: L[]; ready: L[]; videos: L };
+
+// The seven levels. Each one: what it looks like, the mission, the habit that got the business
+// here and now holds it back, what to leave for later, and the signs it has been outgrown.
+export const LEVELS: LevelDef[] = [
+  {
+    name: l("Spark", "L'Étincelle"),
+    line: l("You have the skill. Not yet the clients.", "Vous avez le savoir-faire. Pas encore les clients."),
+    mission: l("Win your first paying clients.", "Gagner vos premiers clients payants."),
+    trap: l("Polishing in private instead of showing your work.", "Peaufiner en privé au lieu de montrer votre travail."),
+    notNow: [l("A big purchase: equipment, premises", "Un gros achat : équipement, local"), l("A logo, a website, a long menu", "Un logo, un site, un long menu"), l("Paid advertising", "La publicité payante")],
+    ready: [l("Strangers book, not only friends", "Des inconnus réservent, pas seulement vos proches"), l("People pay your price without bargaining", "On paie votre prix sans négocier"), l("You have proof to show: results, reviews", "Vous avez des preuves à montrer : résultats, avis")],
+    videos: l("Show proof: real results, real people.", "Montrer des preuves : de vrais résultats, de vraies personnes."),
+  },
+  {
+    name: l("Traction", "La Traction"),
+    line: l("Clients come, but not every week.", "Les clients viennent, mais pas chaque semaine."),
+    mission: l("Make new clients arrive every week.", "Faire arriver de nouveaux clients chaque semaine."),
+    trap: l("Waiting for word of mouth.", "Attendre le bouche-à-oreille."),
+    notNow: [l("Hiring full time", "Embaucher à temps plein"), l("A second offer", "Une deuxième offre"), l("A new location", "Un nouveau local")],
+    ready: [l("You know where next week's clients come from", "Vous savez d'où viendront les clients de la semaine prochaine"), l("Your calendar is full three weeks ahead", "Votre agenda est plein trois semaines d'avance"), l("You turn some work down", "Vous refusez du travail")],
+    videos: l("Be seen every week by people near you.", "Être vu chaque semaine par les gens près de vous."),
+  },
+  {
+    name: l("Overflow", "Le Trop-plein"),
+    line: l("More work than hands.", "Plus de travail que de bras."),
+    mission: l("Get help, and write down how you work.", "Vous faire aider, et écrire comment vous travaillez."),
+    trap: l("Doing everything yourself. It got you here; it now stops you.", "Tout faire vous-même. Cela vous a mené ici ; cela vous bloque maintenant."),
+    notNow: [l("More advertising", "Plus de publicité"), l("New services", "De nouveaux services"), l("A bigger place before the team is ready", "Un plus grand local avant que l'équipe soit prête")],
+    ready: [l("Two weeks away doesn't stop the business", "Deux semaines d'absence n'arrêtent pas l'entreprise"), l("A new person can follow your method", "Une nouvelle personne peut suivre votre méthode"), l("Quality holds without you in the room", "La qualité tient sans vous dans la pièce")],
+    videos: l("Answer once, on video, the questions you repeat all day.", "Répondre une fois, en vidéo, aux questions qu'on vous pose toute la journée."),
+  },
+  {
+    name: l("Focus", "Le Cap"),
+    line: l("You say yes to everyone.", "Vous dites oui à tout le monde."),
+    mission: l("Choose your best clients and your flagship offer.", "Choisir vos meilleurs clients et votre offre phare."),
+    trap: l("A menu that grows every month.", "Un menu qui s'allonge chaque mois."),
+    notNow: [l("Adding services", "Ajouter des services"), l("Discounts to fill the gaps", "Des rabais pour remplir les trous"), l("Chasing every request", "Courir après chaque demande")],
+    ready: [l("Most new clients look like your best ones", "La plupart des nouveaux clients ressemblent à vos meilleurs"), l("One offer brings most of the revenue", "Une offre apporte l'essentiel des revenus"), l("You look at your numbers every week", "Vous regardez vos chiffres chaque semaine")],
+    videos: l("Speak to one kind of client, not to everyone.", "Parler à un seul type de client, pas à tout le monde."),
+  },
+  {
+    name: l("Depth", "La Profondeur"),
+    line: l("Each client buys once.", "Chaque client n'achète qu'une fois."),
+    mission: l("Give clients a reason to stay.", "Donner aux clients une raison de rester."),
+    trap: l("Buying new clients instead of keeping the ones you have.", "Acheter de nouveaux clients au lieu de garder ceux que vous avez."),
+    notNow: [l("A second location", "Un deuxième emplacement"), l("A wider audience", "Un public plus large"), l("More staff before more value per client", "Plus de personnel avant plus de valeur par client")],
+    ready: [l("Clients buy again without being asked", "Les clients rachètent sans qu'on le demande"), l("A third of the revenue returns every month", "Le tiers des revenus revient chaque mois"), l("A new client pays for itself within three months", "Un nouveau client se rentabilise en trois mois")],
+    videos: l("Show what comes after the first purchase.", "Montrer ce qui vient après le premier achat."),
+  },
+  {
+    name: l("Mechanics", "La Mécanique"),
+    line: l("Growing costs more than it brings.", "Grandir coûte plus que ça ne rapporte."),
+    mission: l("Do better before doing more.", "Faire mieux avant de faire plus."),
+    trap: l("Spending to grow, without growing.", "Dépenser pour grandir, sans grandir."),
+    notNow: [l("New offers", "De nouvelles offres"), l("New markets", "De nouveaux marchés"), l("Tools nobody asked for", "Des outils que personne n'a demandés")],
+    ready: [l("Each team owns one number", "Chaque équipe porte un chiffre"), l("Managers solve problems without you", "Les gestionnaires règlent les problèmes sans vous"), l("Margins hold while you grow", "Les marges tiennent pendant que vous grandissez")],
+    videos: l("Content in volume, made by a system.", "Du contenu en volume, produit par un système."),
+  },
+  {
+    name: l("Network", "Le Réseau"),
+    line: l("The business runs. The next leap is a bet.", "L'entreprise tourne. Le prochain saut est un pari."),
+    mission: l("Choose one big bet and fund it properly.", "Choisir un grand pari et le financer correctement."),
+    trap: l("Ten small projects instead of one real bet.", "Dix petits projets au lieu d'un vrai pari."),
+    notNow: [l("Projects without an owner", "Des projets sans responsable"), l("What worked at half your size", "Ce qui marchait à la moitié de votre taille"), l("Deciding everything at the top", "Tout décider au sommet")],
+    ready: [l("A leader runs each location or line", "Un leader dirige chaque emplacement ou chaque gamme"), l("Cash funds the bet without risking the core", "La trésorerie finance le pari sans risquer le cœur"), l("People know the brand beyond your city", "On connaît la marque au-delà de votre ville")],
+    videos: l("A brand people know before they need you.", "Une marque qu'on connaît avant d'en avoir besoin."),
+  },
+];
+
+// Where a business stands, 1 to 7: what it brings in, crossed with how clients arrive...
+const BY_REVENUE: Record<string, number[]> = {
+  //            none now waves steady toomany
+  under100: [1, 2, 2, 3, 3],
+  "100to250": [2, 2, 3, 3, 3],
+  "250to500": [2, 3, 3, 4, 4],
+  "500to1m": [2, 3, 4, 4, 5],
+  "1mto5m": [3, 4, 5, 5, 6],
+  over5m: [3, 4, 6, 6, 7],
+};
+const FLOWS = ["none", "now", "waves", "steady", "toomany"];
+
+export function levelOf(a: Answers): number {
+  let level = BY_REVENUE[a.revenue]?.[FLOWS.indexOf(a.flow)] ?? 2;
+  // ...then nudged by what the answers say has, or hasn't, been solved yet.
+  if (a.offer === "testing") level = Math.min(level, a.revenue === "under100" ? 1 : 2);
+  if (a.offer === "everything" && level >= 5) level = 4;
+  if (level === 3 && a.away === "runs") level = 4;
+  if (level === 4 && (a.offer === "one" || a.offer === "ladder")) level = 5;
+  if (level === 5 && a.offer === "ladder" && (a.loyal === "most" || a.loyal === "plan")) level = 6;
+  return Math.max(1, Math.min(7, level));
+}
+
+// How much each engine matters at each level: the brake is the weak engine that matters now.
+const WEIGHT: Record<Engine, number>[] = [
+  { offer: 1.3, visibility: 1.1, sales: 0.9, loyalty: 0.6, organisation: 0.4 },
+  { offer: 0.9, visibility: 1.3, sales: 1.1, loyalty: 0.8, organisation: 0.5 },
+  { offer: 0.7, visibility: 0.6, sales: 0.8, loyalty: 0.9, organisation: 1.4 },
+  { offer: 1.3, visibility: 0.8, sales: 1.0, loyalty: 0.9, organisation: 1.0 },
+  { offer: 1.1, visibility: 0.8, sales: 0.9, loyalty: 1.3, organisation: 1.0 },
+  { offer: 0.8, visibility: 0.9, sales: 1.0, loyalty: 1.0, organisation: 1.3 },
+  { offer: 0.9, visibility: 0.9, sales: 0.9, loyalty: 1.0, organisation: 1.3 },
+];
+
+export function brakeOf(a: Answers, level = levelOf(a)): Engine {
+  const scores = engineScores(a);
+  const weight = WEIGHT[level - 1];
+  return [...ENGINES].sort((x, y) => (100 - scores[y]) * weight[y] - (100 - scores[x]) * weight[x])[0];
+}
+
+// ---------------------------------------------------------------- the moves
+
+// Words that change with the kind of business.
+const WORDS: Record<string, { service: L }> = {
+  clinic: { service: l("treatment", "soin") },
+  food: { service: l("dish", "plat") },
+  shop: { service: l("product", "produit") },
+  fitness: { service: l("programme", "programme") },
+  services: { service: l("service", "service") },
+  trades: { service: l("job", "chantier") },
+  other: { service: l("service", "service") },
+};
+
+type Move = { title: L; steps: [L, L, L] };
+type Band = "early" | "growing" | "scaling";
+const bandOf = (level: number): Band => (level <= 2 ? "early" : level <= 5 ? "growing" : "scaling");
+
+// Three moves for the brake, by how far along the business is. One a month.
+const MOVES: Record<Engine, Record<Band, Move>> = {
+  offer: {
+    early: {
+      title: l("One clear offer, one clear price", "Une offre claire, un prix clair"),
+      steps: [
+        l("Keep the one {service} people ask for most. Leave the rest for later.", "Gardez le seul {service} qu'on vous demande le plus. Laissez le reste pour plus tard."),
+        l("Price it from your real costs and your time, not from the neighbour.", "Fixez son prix selon vos coûts et votre temps réels, pas selon le voisin."),
+        l("Sell a result with a beginning and an end, not an hour.", "Vendez un résultat, avec un début et une fin, pas une heure."),
+      ],
+    },
+    growing: {
+      title: l("A flagship, not a menu", "Une offre phare, pas un menu"),
+      steps: [
+        l("List your clients. Mark those who pay well, get results and are a pleasure.", "Listez vos clients. Repérez ceux qui paient bien, obtiennent des résultats et sont agréables."),
+        l("Rebuild your main offer for them alone. Say no, kindly, to the rest.", "Refaites votre offre principale pour eux seuls. Dites non, gentiment, au reste."),
+        l("Add what comes next for them: a plan, a premium version, a membership.", "Ajoutez la suite pour eux : un plan, une version premium, un abonnement."),
+      ],
+    },
+    scaling: {
+      title: l("Fewer offers, each one better", "Moins d'offres, chacune meilleure"),
+      steps: [l("Rank your offers by margin and by repeat purchases.", "Classez vos offres selon la marge et les rachats."), l("Retire the bottom third.", "Retirez le tiers du bas."), l("Put one owner on each offer that stays.", "Nommez un responsable pour chaque offre conservée.")],
+    },
+  },
+  visibility: {
+    early: {
+      title: l("Be seen every week", "Être vu chaque semaine"),
+      steps: [
+        l("Tell everyone you know, one by one. Ask each for one introduction.", "Dites-le à tous ceux que vous connaissez, un par un. Demandez une présentation à chacun."),
+        l("Post proof three times a week: a result, a face, a question answered.", "Publiez des preuves trois fois par semaine : un résultat, un visage, une question répondue."),
+        l("Claim your Google profile. Ask every happy client for a review.", "Réclamez votre fiche Google. Demandez un avis à chaque client content."),
+      ],
+    },
+    growing: {
+      title: l("A flow you can count on", "Un flux sur lequel compter"),
+      steps: [
+        l("Find where your best clients came from. Double that source.", "Trouvez d'où viennent vos meilleurs clients. Doublez cette source."),
+        l("Three videos a week, on one subject, for one kind of client.", "Trois vidéos par semaine, sur un sujet, pour un type de client."),
+        l("Put a small daily budget behind the video that already works.", "Mettez un petit budget quotidien derrière la vidéo qui marche déjà."),
+      ],
+    },
+    scaling: {
+      title: l("Volume, without losing your voice", "Du volume, sans perdre votre voix"),
+      steps: [
+        l("Set a weekly target per channel, with one owner.", "Fixez une cible par semaine et par canal, avec un responsable."),
+        l("Turn your best video into ten: cuts, formats, languages.", "Faites dix vidéos de votre meilleure : coupes, formats, langues."),
+        l("Each month, check what a new client costs. Cut the worst channel.", "Chaque mois, regardez ce que coûte un nouveau client. Coupez le pire canal."),
+      ],
+    },
+  },
+  sales: {
+    early: {
+      title: l("A conversation that ends in yes", "Une conversation qui finit par un oui"),
+      steps: [
+        l("Answer every request within the hour.", "Répondez à chaque demande dans l'heure."),
+        l("Ask the same questions each time: why now, what they tried, what they want.", "Posez les mêmes questions à chaque fois : pourquoi maintenant, ce qu'ils ont essayé, ce qu'ils veulent."),
+        l("Take a deposit to hold the date. Follow up twice when they hesitate.", "Prenez un dépôt pour retenir la date. Relancez deux fois quand ils hésitent."),
+      ],
+    },
+    growing: {
+      title: l("Stop losing the people who asked", "Ne plus perdre ceux qui ont demandé"),
+      steps: [
+        l("Count every week: requests, bookings, shows, sales.", "Comptez chaque semaine : demandes, réservations, présences, ventes."),
+        l("Write the conversation down, so anyone on the team can lead it.", "Écrivez la conversation, pour que n'importe qui dans l'équipe puisse la mener."),
+        l("Automate reminders, and the follow-up of those who didn't book.", "Automatisez les rappels, et la relance de ceux qui n'ont pas réservé."),
+      ],
+    },
+    scaling: {
+      title: l("Sales that don't depend on stars", "Une vente qui ne dépend pas des vedettes"),
+      steps: [
+        l("Listen to five recorded conversations a week, with the team.", "Écoutez cinq conversations enregistrées par semaine, avec l'équipe."),
+        l("Train on the gap between your best seller and your weakest.", "Formez sur l'écart entre votre meilleur vendeur et le plus faible."),
+        l("Reward clients kept, not promises made.", "Récompensez les clients gardés, pas les promesses faites."),
+      ],
+    },
+  },
+  loyalty: {
+    early: {
+      title: l("A first month they remember", "Un premier mois dont on se souvient"),
+      steps: [
+        l("Write to every client the next day. Ask what would have made it better.", "Écrivez à chaque client le lendemain. Demandez ce qui aurait rendu l'expérience meilleure."),
+        l("Book the next visit before they leave.", "Réservez la prochaine visite avant qu'ils partent."),
+        l("Ask for a review and one introduction at the moment they're happiest.", "Demandez un avis et une présentation au moment où ils sont le plus contents."),
+      ],
+    },
+    growing: {
+      title: l("A reason to come back", "Une raison de revenir"),
+      steps: [
+        l("Map a client's first 30 days: each message, each moment.", "Tracez les 30 premiers jours d'un client : chaque message, chaque moment."),
+        l("Offer a plan or a membership instead of single visits.", "Proposez un plan ou un abonnement plutôt que des visites isolées."),
+        l("Call the clients you haven't seen in 90 days.", "Appelez les clients que vous n'avez pas vus depuis 90 jours."),
+      ],
+    },
+    scaling: {
+      title: l("Keeping them, by design", "Les garder, par conception"),
+      steps: [
+        l("Follow rebooking and departures, by team and by offer.", "Suivez les retours et les départs, par équipe et par offre."),
+        l("Fix the moment where most clients leave.", "Réparez le moment où la plupart des clients partent."),
+        l("Reward the team on clients who stay.", "Récompensez l'équipe sur les clients qui restent."),
+      ],
+    },
+  },
+  organisation: {
+    early: {
+      title: l("Buy back your first hours", "Racheter vos premières heures"),
+      steps: [
+        l("Write down the three tasks that eat your week.", "Notez les trois tâches qui mangent votre semaine."),
+        l("Give one to a tool, one to a freelancer.", "Confiez-en une à un outil, une à un pigiste."),
+        l("Keep business money apart from yours. Look at it every week.", "Séparez l'argent de l'entreprise du vôtre. Regardez-le chaque semaine."),
+      ],
+    },
+    growing: {
+      title: l("A business that runs without you in the room", "Une entreprise qui tourne sans vous dans la pièce"),
+      steps: [
+        l("Turn each repeated task into a one-page checklist.", "Faites de chaque tâche répétée une liste d'une page."),
+        l("Hire for the task only you do today. Train with the checklist.", "Embauchez pour la tâche que vous seul faites aujourd'hui. Formez avec la liste."),
+        l("One weekly meeting, five numbers, thirty minutes.", "Une réunion par semaine, cinq chiffres, trente minutes."),
+      ],
+    },
+    scaling: {
+      title: l("Managers who own numbers", "Des gestionnaires qui portent des chiffres"),
+      steps: [
+        l("Give each team one number and one owner.", "Donnez à chaque équipe un chiffre et un responsable."),
+        l("Write what each level may decide alone.", "Écrivez ce que chaque niveau peut décider seul."),
+        l("Review tools and subscriptions. Cancel what nobody uses.", "Passez en revue outils et abonnements. Annulez ce que personne n'utilise."),
+      ],
+    },
+  },
+};
+
+// One more line when the business is a clinic: what the move looks like there.
+const CLINIC_TIP: Record<Engine, L> = {
+  offer: l("In a clinic: sell a treatment plan rather than single sessions, and buy a device only once the demand is proven.", "En clinique : vendez un plan de traitement plutôt que des séances isolées, et n'achetez un appareil qu'une fois la demande prouvée."),
+  visibility: l("In a clinic: before-and-after photos (with consent) and Google reviews do most of the work.", "En clinique : les photos avant et après (avec consentement) et les avis Google font l'essentiel du travail."),
+  sales: l("In a clinic: a deposit at booking cuts no-shows, and the plan is presented at the consultation.", "En clinique : un dépôt à la réservation réduit les absences, et le plan se présente à la consultation."),
+  loyalty: l("In a clinic: a message the next day and progress photos at 30 days keep people on their plan.", "En clinique : un message le lendemain et des photos de progression à 30 jours gardent les gens sur leur plan."),
+  organisation: l("In a clinic: reminders, forms and consent can be automatic from the first booking.", "En clinique : rappels, formulaires et consentements peuvent être automatiques dès la première réservation."),
+};
+
+const NO_BRAKE = l("Nothing brakes hard. Your next gain is here.", "Rien ne freine fort. Votre prochain gain est ici.");
+const WHEN: L[] = [l("This month", "Ce mois-ci"), l("Next month", "Le mois prochain"), l("The month after", "Le mois suivant")];
+
+export type GrowthMap = {
+  level: number;
+  name: string;
+  line: string;
+  mission: string;
+  trap: string;
+  notNow: string[];
+  ready: string[];
+  videos: string;
+  scores: { engine: Engine; name: string; score: number }[];
+  // `strong`: every engine runs well; the "brake" is then only where the next gain is.
+  brake: { engine: Engine; name: string; text: string; said: string; strong: boolean };
+  move: { title: string; steps: { when: string; text: string }[]; tip: string | null };
+};
+
+export function buildMap(answers: Answers, locale: Locale): GrowthMap {
+  const level = levelOf(answers);
+  const def = LEVELS[level - 1];
+  const scores = engineScores(answers);
+  const brake = brakeOf(answers, level);
+  const move = MOVES[brake][bandOf(level)];
+  const service = (WORDS[answers.sector] ?? WORDS.other).service[locale];
+  const said = optionLabel(ENGINE[brake].asked, answers[ENGINE[brake].asked], locale) ?? "";
+  return {
+    level,
+    name: def.name[locale],
+    line: def.line[locale],
+    mission: def.mission[locale],
+    trap: def.trap[locale],
+    notNow: def.notNow.map((x) => x[locale]),
+    ready: def.ready.map((x) => x[locale]),
+    videos: def.videos[locale],
+    scores: ENGINES.map((engine) => ({ engine, name: ENGINE[engine].name[locale], score: scores[engine] })),
+    brake: { engine: brake, name: ENGINE[brake].name[locale], text: (scores[brake] >= 80 ? NO_BRAKE : ENGINE[brake].brake)[locale], said: scores[brake] >= 80 ? "" : said, strong: scores[brake] >= 80 },
+    move: {
+      title: move.title[locale],
+      steps: move.steps.map((s, k) => ({ when: WHEN[k][locale], text: s[locale].replaceAll("{service}", service) })),
+      tip: answers.sector === "clinic" ? CLINIC_TIP[brake][locale] : null,
+    },
+  };
+}
+
+// "What if": what lifting the brake a little would bring, with the person's own two numbers
+// (requests a month, the average first purchase). A plain multiplication, shown as such.
+const CLOSE_RATE: Record<string, number> = { unknown: 0.2, low: 0.15, mid: 0.4, high: 0.65 };
+
+export function whatIf(answers: Answers, brake: Engine, requests: number, purchase: number): number | null {
+  if (!(requests > 0) || !(purchase > 0) || brake === "organisation") return null;
+  const rate = CLOSE_RATE[answers.close] ?? 0.2;
+  const clients = requests * rate;
+  if (brake === "sales") return requests * 0.1 * purchase;
+  if (brake === "visibility") return requests * 0.2 * rate * purchase;
+  if (brake === "loyalty") return clients * 0.2 * purchase;
+  return clients * purchase * 0.15;
 }
 
 // ---------------------------------------------------------------- the score (for the studio)
@@ -144,14 +530,10 @@ const START: Record<string, [number, string]> = {
   quarter: [6, "Wants to start in two or three months"],
   looking: [0, "Only looking for now"],
 };
-const DECIDES: Record<string, [number, string]> = { me: [10, "Decides alone"], partner: [7, "Decides with a partner"], other: [2, "Someone else decides"] };
-const CONTENT: Record<string, [number, string]> = {
-  paid: [5, "Already pays someone for content"],
-  weekly: [5, "Posts every week already"],
-  sometimes: [4, "Posts now and then"],
-  none: [3, "Doesn't post yet"],
-};
-const OBSTACLE: Record<string, number> = { time: 5, quality: 5, results: 5, ideas: 4, consistency: 4 };
+// How directly the studio's work lifts each brake, out of 10.
+const FIT: Record<Engine, number> = { visibility: 10, sales: 9, loyalty: 7, offer: 6, organisation: 4 };
+// The levels where a studio's content pays back fastest, out of 10.
+const LEVEL_FIT = [4, 9, 10, 10, 9, 8, 8];
 
 const money = (dollars: number) => `$${Math.round(dollars).toLocaleString("en-US")}`;
 // An answer inside a sentence: "Budget more than $6,000 a month".
@@ -162,9 +544,9 @@ const FALLBACK_ENTRY = 1000;
 export type Score = { score: number; tier: Tier; reasons: string[]; packId: string | null };
 
 // How well a lead fits, out of 100: can they afford the studio's smallest pack (40), is it a
-// sensible share of what the business brings in (25), how soon (15), who decides (10), and how
-// much the studio's work answers their problem (10). "Qualified" needs the budget to cover a
-// pack and the pack to stay under a quarter of the revenue.
+// sensible share of what the business brings in (25), how soon (15), and how much the studio's
+// work answers where they stand: their level (10) and their brake (10). "Qualified" needs the
+// budget to cover a pack and the pack to stay under a quarter of the revenue.
 export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
   const monthly = packs.filter((p) => p.monthly).sort((a, b) => a.priceCents - b.priceCents);
   const entryPack = monthly[0] ?? null;
@@ -178,7 +560,7 @@ export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
 
   const budget = inline(optionLabel("invest", answers.invest));
   const covers = ceiling >= entry && answers.invest !== "none";
-  if (answers.invest === "none") reasons.push("No budget for content for now");
+  if (answers.invest === "none") reasons.push("No budget for now");
   else if (covers) {
     score += 40;
     reasons.push(pack ? `Budget ${budget} a month: covers ${pack.name} (${money(pack.priceCents / 100)})` : `Budget ${budget} a month`);
@@ -196,297 +578,97 @@ export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
   const percent = told >= 0.995 ? "more than all" : `about ${Math.max(1, Math.round(told * 100))}%`;
   reasons.push(`Revenue ${inline(optionLabel("revenue", answers.revenue))}: ${pack ? pack.name : "a pack"} would be ${percent} of it`);
 
-  for (const [points, why] of [START[answers.start], DECIDES[answers.decides], CONTENT[answers.content]]) {
-    score += points;
-    reasons.push(why);
-  }
-  score += OBSTACLE[answers.obstacle] ?? 0;
+  const [points, why] = START[answers.start] ?? START.looking;
+  score += points;
+  reasons.push(why);
+
+  const level = levelOf(answers);
+  const brake = brakeOf(answers, level);
+  score += LEVEL_FIT[level - 1] + FIT[brake];
+  reasons.push(`Level ${level} of 7, ${LEVELS[level - 1].name.en}: ${inline(LEVELS[level - 1].line.en)}`);
+  reasons.push(`Brake: ${ENGINE[brake].name.en.toLowerCase()} (${inline(optionLabel(ENGINE[brake].asked, answers[ENGINE[brake].asked]))})`);
 
   const tier: Tier = answers.invest === "none" ? "not_yet" : covers && share <= 0.25 && score >= 65 ? "qualified" : score >= 40 ? "possible" : "not_yet";
   return { score: Math.min(100, score), tier, reasons, packId: pack?.id ?? null };
-}
-
-// ---------------------------------------------------------------- the plan (for the person)
-
-export type Plan = {
-  // 0 to 3: how far along their content is.
-  stage: number;
-  stageName: string;
-  stageText: string;
-  focusTitle: string;
-  focusText: string;
-  months: { when: string; title: string; text: string }[];
-  rhythm: string;
-  ideas: string[];
-};
-
-export const STAGE_NAMES: L[] = [
-  { en: "The starting line", fr: "La ligne de départ" },
-  { en: "Finding the rhythm", fr: "Trouver le rythme" },
-  { en: "Ready for a system", fr: "Prêt pour un système" },
-  { en: "Raising the bar", fr: "Monter d'un cran" },
-];
-
-const STAGE: Record<string, { n: number; text: L; first: L }> = {
-  none: {
-    n: 0,
-    text: {
-      en: "You are not posting yet, so there is nothing to undo. The first 90 days are about showing up: a simple look, a few formats, and the habit.",
-      fr: "Vous ne publiez pas encore, donc rien à défaire. Les 90 premiers jours servent à apparaître : un style simple, quelques formats, et l'habitude.",
-    },
-    first: {
-      en: "Choose your look and three themes, then film your first eight videos in a single day.",
-      fr: "Choisissez votre style et trois thèmes, puis tournez vos huit premières vidéos en une seule journée.",
-    },
-  },
-  sometimes: {
-    n: 1,
-    text: {
-      en: "You post when there is time, so people see you now and then. What's missing is a rhythm they can count on.",
-      fr: "Vous publiez quand le temps le permet, donc on vous voit de temps en temps. Il manque un rythme sur lequel les gens peuvent compter.",
-    },
-    first: {
-      en: "Turn what already worked into three formats that come back every week, and film a month of them in one day.",
-      fr: "Transformez ce qui a déjà marché en trois formats qui reviennent chaque semaine, et tournez-en un mois en une journée.",
-    },
-  },
-  weekly: {
-    n: 2,
-    text: {
-      en: "You already post every week. The work now is to give each video a job: bring a customer, answer a doubt, show a result.",
-      fr: "Vous publiez déjà chaque semaine. Il s'agit maintenant de donner un rôle à chaque vidéo : amener un client, lever un doute, montrer un résultat.",
-    },
-    first: {
-      en: "Keep your two best formats and drop the rest. Add one video a week whose only job is to sell.",
-      fr: "Gardez vos deux meilleurs formats et laissez tomber le reste. Ajoutez une vidéo par semaine dont le seul rôle est de vendre.",
-    },
-  },
-  paid: {
-    n: 3,
-    text: {
-      en: "You already invest in content. The question is what it brings back, and how to get more from the same effort.",
-      fr: "Vous investissez déjà dans le contenu. La question est ce qu'il rapporte, et comment tirer plus du même effort.",
-    },
-    first: {
-      en: "Go through your last twenty videos: keep what brought enquiries, and stop making what didn't.",
-      fr: "Passez en revue vos vingt dernières vidéos : gardez ce qui a amené des demandes, et arrêtez de faire le reste.",
-    },
-  },
-};
-
-const FOCUS: Record<string, { title: L; text: L }> = {
-  time: {
-    title: { en: "Take filming and editing off your plate", fr: "Sortir le tournage et le montage de votre agenda" },
-    text: {
-      en: "Your time is what's short. One shoot day can cover a whole month, as long as the scripts are written before the camera comes out.",
-      fr: "C'est votre temps qui manque. Une journée de tournage peut couvrir tout un mois, à condition que les scripts soient écrits avant de sortir la caméra.",
-    },
-  },
-  ideas: {
-    title: { en: "Decide what to say before filming anything", fr: "Décider quoi dire avant de filmer" },
-    text: {
-      en: "Ideas run out when every video starts from zero. Three or four themes that come back each week put an end to the blank page.",
-      fr: "Les idées manquent quand chaque vidéo part de zéro. Trois ou quatre thèmes qui reviennent chaque semaine règlent la page blanche.",
-    },
-  },
-  quality: {
-    title: { en: "One look, on every video", fr: "Un même style sur chaque vidéo" },
-    text: {
-      en: "People judge the business by the video. The same colours, lettering and sound on each one do more than a better camera would.",
-      fr: "On juge l'entreprise à sa vidéo. Les mêmes couleurs, le même lettrage et le même son sur chacune font plus qu'une meilleure caméra.",
-    },
-  },
-  results: {
-    title: { en: "Make every video ask for something", fr: "Que chaque vidéo demande quelque chose" },
-    text: {
-      en: "Views without customers usually mean the video never says what to do next. Each one needs a single, clear next step.",
-      fr: "Des vues sans clients, c'est souvent une vidéo qui ne dit pas quoi faire ensuite. Chacune a besoin d'une seule suite, claire.",
-    },
-  },
-  consistency: {
-    title: { en: "A rhythm you can actually keep", fr: "Un rythme que vous pouvez tenir" },
-    text: {
-      en: "Starting is easy; week six is where it stops. A month of videos made in one go takes the weekly decision away.",
-      fr: "Commencer est facile ; c'est à la sixième semaine que ça s'arrête. Un mois de vidéos fait d'un coup enlève la décision de chaque semaine.",
-    },
-  },
-};
-
-const GOAL: Record<string, L> = {
-  customers: {
-    en: "Put one clear offer in every other video, with a single way to answer: a message, a call or a booking.",
-    fr: "Mettez une offre claire dans une vidéo sur deux, avec une seule façon de répondre : un message, un appel ou une réservation.",
-  },
-  launch: {
-    en: "Build up to the date: three videos that hint at it, one that shows it, and two with the first reactions.",
-    fr: "Préparez la date : trois vidéos qui l'annoncent, une qui le montre, et deux avec les premières réactions.",
-  },
-  brand: {
-    en: "Tell the story behind the business as a short series: the people, the craft, and why you do it.",
-    fr: "Racontez l'histoire derrière l'entreprise en une courte série : les gens, le métier, et pourquoi vous le faites.",
-  },
-  hiring: {
-    en: "Show a day of work as it really is: the team, the place, and what a good day looks like.",
-    fr: "Montrez une journée de travail telle qu'elle est : l'équipe, le lieu, et ce qu'est une bonne journée.",
-  },
-};
-
-const THIRD: L = {
-  en: "Look at the numbers together. Keep the two formats that brought replies, and make more of exactly those.",
-  fr: "Regardez les chiffres ensemble. Gardez les deux formats qui ont amené des réponses, et refaites exactement ceux-là.",
-};
-
-const RHYTHM: Record<string, L> = {
-  none: { en: "One video a week, made by you, is enough to begin.", fr: "Une vidéo par semaine, faite par vous, suffit pour commencer." },
-  under500: { en: "Two videos a week, filmed in batches.", fr: "Deux vidéos par semaine, tournées par lots." },
-  "500to1500": { en: "Two to three videos a week.", fr: "Deux à trois vidéos par semaine." },
-  "1500to3000": { en: "Three videos a week, from one shoot day a month.", fr: "Trois vidéos par semaine, à partir d'une journée de tournage par mois." },
-  "3000to6000": { en: "Four videos a week, from two shoot days a month.", fr: "Quatre vidéos par semaine, à partir de deux journées de tournage par mois." },
-  over6000: { en: "A video on most days, with a shoot schedule of its own.", fr: "Une vidéo presque chaque jour, avec son propre calendrier de tournage." },
-};
-
-const IDEAS: Record<string, L[]> = {
-  food: [
-    { en: "A dish being made, close up, with the sound on", fr: "Un plat en préparation, en gros plan, avec le son" },
-    { en: "What the regulars order, in their own words", fr: "Ce que commandent les habitués, dans leurs mots" },
-    { en: "Opening time: ten seconds behind the counter", fr: "L'ouverture : dix secondes derrière le comptoir" },
-  ],
-  beauty: [
-    { en: "A before and after, with the steps in between", fr: "Un avant-après, avec les étapes entre les deux" },
-    { en: "The question clients always ask, answered in 20 seconds", fr: "La question que les clients posent toujours, en 20 secondes" },
-    { en: "A treatment seen from the client's chair", fr: "Un soin vu depuis la chaise du client" },
-  ],
-  realestate: [
-    { en: "One home, three details nobody notices", fr: "Une propriété, trois détails que personne ne remarque" },
-    { en: "One number about your market, explained simply", fr: "Un chiffre sur votre marché, expliqué simplement" },
-    { en: "What first-time buyers get wrong", fr: "L'erreur des premiers acheteurs" },
-  ],
-  fitness: [
-    { en: "One member's progress, told by them", fr: "Le progrès d'un membre, raconté par lui" },
-    { en: "The mistake everyone makes on one exercise", fr: "L'erreur que tout le monde fait sur un exercice" },
-    { en: "A class in fifteen seconds", fr: "Un cours en quinze secondes" },
-  ],
-  retail: [
-    { en: "A product in use, not on a shelf", fr: "Un produit en usage, pas sur une tablette" },
-    { en: "An order being packed", fr: "Une commande qu'on emballe" },
-    { en: "This week's arrival, and who it's for", fr: "L'arrivage de la semaine, et pour qui il est" },
-  ],
-  services: [
-    { en: "One client's problem, and how it was solved", fr: "Le problème d'un client, et comment il a été réglé" },
-    { en: "A myth in your field, taken apart", fr: "Un mythe de votre domaine, démonté" },
-    { en: "What the first meeting looks like", fr: "À quoi ressemble la première rencontre" },
-  ],
-  trades: [
-    { en: "A job from the first day to the last, in 30 seconds", fr: "Un chantier du premier au dernier jour, en 30 secondes" },
-    { en: "The detail that separates good work from quick work", fr: "Le détail qui distingue le bon travail du travail vite fait" },
-    { en: "What it really costs, and why", fr: "Ce que ça coûte vraiment, et pourquoi" },
-  ],
-  other: [
-    { en: "The question you are asked most, answered", fr: "La question qu'on vous pose le plus, avec sa réponse" },
-    { en: "The people behind the business", fr: "Les gens derrière l'entreprise" },
-    { en: "A result, and the story of how you got there", fr: "Un résultat, et l'histoire pour y arriver" },
-  ],
-};
-
-const WHEN: L[] = [
-  { en: "Days 1 to 30", fr: "Jours 1 à 30" },
-  { en: "Days 31 to 60", fr: "Jours 31 à 60" },
-  { en: "Days 61 to 90", fr: "Jours 61 à 90" },
-];
-const MONTH_TITLE: L[] = [
-  { en: "Set it up", fr: "Mettre en place" },
-  { en: "Aim it", fr: "Viser" },
-  { en: "Do more of what worked", fr: "Refaire ce qui a marché" },
-];
-
-export function buildPlan(answers: Answers, locale: Locale): Plan {
-  const stage = STAGE[answers.content] ?? STAGE.none;
-  const focus = FOCUS[answers.obstacle] ?? FOCUS.time;
-  const texts = [stage.first[locale], (GOAL[answers.goal] ?? GOAL.customers)[locale], THIRD[locale]];
-  return {
-    stage: stage.n,
-    stageName: STAGE_NAMES[stage.n][locale],
-    stageText: stage.text[locale],
-    focusTitle: focus.title[locale],
-    focusText: focus.text[locale],
-    months: texts.map((text, k) => ({ when: WHEN[k][locale], title: MONTH_TITLE[k][locale], text })),
-    rhythm: (RHYTHM[answers.invest] ?? RHYTHM.none)[locale],
-    ideas: (IDEAS[answers.business] ?? IDEAS.other).map((i) => i[locale]),
-  };
 }
 
 // ---------------------------------------------------------------- the page's own words
 
 // {studio} is the studio's name (see brandText in @/lib/brand).
 export const COPY = {
-  kicker: { en: "Free · about a minute", fr: "Gratuit · environ une minute" },
-  title: { en: "Your next 90 days of content, planned.", fr: "Vos 90 prochains jours de contenu, planifiés." },
-  lead: {
-    en: "Nine quick questions about your business. You get a plan made for it: where you stand, what to fix first, and what to film. If we look like a good fit, a strategist from {studio} goes through it with you on a call.",
-    fr: "Neuf questions rapides sur votre entreprise. Vous recevez un plan fait pour elle : où vous en êtes, quoi régler en premier, et quoi filmer. Si le courant passe, un stratège de {studio} le parcourt avec vous lors d'un appel.",
-  },
-  begin: { en: "Build my plan", fr: "Bâtir mon plan" },
-  steps: [
-    { title: { en: "Answer", fr: "Répondez" }, text: { en: "Nine taps, no typing", fr: "Neuf touches, rien à écrire" } },
-    { title: { en: "Read your plan", fr: "Lisez votre plan" }, text: { en: "Right away, on this page", fr: "Tout de suite, sur cette page" } },
-    { title: { en: "Talk it through", fr: "Parlons-en" }, text: { en: "A free call, if we're a fit", fr: "Un appel gratuit, si ça colle" } },
-  ],
-  promise: { en: "No card, no commitment. Your answers stay with {studio}.", fr: "Aucune carte, aucun engagement. Vos réponses restent chez {studio}." },
-  back: { en: "Back", fr: "Retour" },
-  of: { en: "of", fr: "sur" },
-  contactTitle: { en: "Where should we send your plan?", fr: "À qui remettre votre plan ?" },
-  contactText: {
-    en: "Your plan is ready. Tell us who it's for; it opens on the next screen.",
-    fr: "Votre plan est prêt. Dites-nous pour qui il est ; il s'ouvre à l'écran suivant.",
-  },
-  firstName: { en: "First name", fr: "Prénom" },
-  business: { en: "Business name", fr: "Nom de l'entreprise" },
-  email: { en: "Email", fr: "Courriel" },
-  phone: { en: "Phone", fr: "Téléphone" },
-  instagram: { en: "Instagram (optional)", fr: "Instagram (facultatif)" },
-  call: { en: "I'd like a call to go through my plan", fr: "J'aimerais un appel pour parcourir mon plan" },
-  callTime: { en: "The best time to call", fr: "Le meilleur moment pour appeler" },
+  kicker: l("Free · 2 minutes", "Gratuit · 2 minutes"),
+  title: l("See where your business really stands.", "Voyez où en est vraiment votre entreprise."),
+  lead: l("Ten taps. You get your growth map: your level, what's braking you, and your next three moves.", "Dix touches. Vous recevez votre carte de croissance : votre niveau, ce qui vous freine, et vos trois prochains gestes."),
+  begin: l("Start", "Commencer"),
+  facts: [l("10 questions, nothing to type", "10 questions, rien à écrire"), l("Your map right away", "Votre carte tout de suite"), l("A free call, if it fits", "Un appel gratuit, si ça colle")],
+  promise: l("No card. Your answers stay with {studio}.", "Aucune carte. Vos réponses restent chez {studio}."),
+  back: l("Back", "Retour"),
+  of: l("of", "sur"),
+  levelOf: l("Level {n} of 7", "Niveau {n} sur 7"),
+  levels: l("The seven levels", "Les sept niveaux"),
+  teaser: l("Your map is ready.", "Votre carte est prête."),
+  contactTitle: l("Who is it for?", "Pour qui est-elle ?"),
+  firstName: l("First name", "Prénom"),
+  business: l("Business name", "Nom de l'entreprise"),
+  email: l("Email", "Courriel"),
+  phone: l("Phone", "Téléphone"),
+  instagram: l("Instagram (optional)", "Instagram (facultatif)"),
+  call: l("Call me to go through my map", "Appelez-moi pour parcourir ma carte"),
+  callTime: l("Best time", "Meilleur moment"),
   times: [
-    { id: "morning", label: { en: "Morning", fr: "Matin" } },
-    { id: "afternoon", label: { en: "Afternoon", fr: "Après-midi" } },
-    { id: "evening", label: { en: "Evening", fr: "Soir" } },
+    { id: "morning", label: l("Morning", "Matin") },
+    { id: "afternoon", label: l("Afternoon", "Après-midi") },
+    { id: "evening", label: l("Evening", "Soir") },
   ],
-  consent: {
-    en: "By continuing, you agree that {studio} may contact you about your plan. Nothing else, and never sold.",
-    fr: "En continuant, vous acceptez que {studio} vous contacte au sujet de votre plan. Rien d'autre, et jamais vendu.",
+  consent: l("{studio} may contact you about your map. Nothing else, never sold.", "{studio} peut vous contacter au sujet de votre carte. Rien d'autre, jamais vendu."),
+  see: l("Open my map", "Ouvrir ma carte"),
+  sending: l("Opening…", "Ouverture…"),
+  mapFor: l("The growth map of", "La carte de croissance de"),
+  mission: l("Your mission", "Votre mission"),
+  trap: l("The trap at this level", "Le piège à ce niveau"),
+  brake: l("Your brake", "Votre frein"),
+  edge: l("Your next gain", "Votre prochain gain"),
+  said: l("You said", "Vous avez dit"),
+  engines: l("Your five engines", "Vos cinq moteurs"),
+  moves: l("Your next 3 moves", "Vos 3 prochains gestes"),
+  notNow: l("Not now", "Pas maintenant"),
+  ready: l("You've outgrown this level when", "Vous aurez dépassé ce niveau quand"),
+  videos: l("What your videos should do now", "Ce que vos vidéos doivent faire maintenant"),
+  whatIf: l("What the brake costs", "Ce que coûte le frein"),
+  requests: l("Requests a month", "Demandes par mois"),
+  purchase: l("Average purchase ($)", "Achat moyen ($)"),
+  whatIfLine: {
+    sales: l("If 1 more in 10 said yes: about {amount} more a month.", "Si 1 personne de plus sur 10 disait oui : environ {amount} de plus par mois."),
+    visibility: l("With 20% more requests: about {amount} more a month.", "Avec 20 % de demandes en plus : environ {amount} de plus par mois."),
+    loyalty: l("If 1 client in 5 came back once: about {amount} more a month.", "Si 1 client sur 5 revenait une fois : environ {amount} de plus par mois."),
+    offer: l("With a 15% higher average purchase: about {amount} more a month.", "Avec un achat moyen 15 % plus élevé : environ {amount} de plus par mois."),
+    organisation: l("Five hours a week handed over is 20 hours a month back.", "Cinq heures par semaine confiées, c'est 20 heures par mois de retrouvées."),
   },
-  see: { en: "See my plan", fr: "Voir mon plan" },
-  sending: { en: "Building your plan…", fr: "Préparation de votre plan…" },
-  planFor: { en: "The 90-day plan for", fr: "Le plan de 90 jours de" },
-  whereYouAre: { en: "Where you stand", fr: "Où vous en êtes" },
-  first: { en: "The first thing to fix", fr: "La première chose à régler" },
-  next: { en: "Your next 90 days", fr: "Vos 90 prochains jours" },
-  rhythm: { en: "A rhythm that fits", fr: "Un rythme qui vous convient" },
-  ideas: { en: "Three videos to start with", fr: "Trois vidéos pour commencer" },
-  fit: { en: "What fits you at {studio}", fr: "Ce qui vous convient chez {studio}" },
+  whatIfNote: l("A simple what-if, with your own numbers.", "Un simple calcul, avec vos propres chiffres."),
+  fit: l("What fits you at {studio}", "Ce qui vous convient chez {studio}"),
   closing: {
     qualified: {
-      title: { en: "You're a good fit for a strategy call.", fr: "Vous êtes un bon candidat pour un appel stratégique." },
-      call: { en: "A strategist from {studio} will call you to go through this plan and answer your questions.", fr: "Un stratège de {studio} vous appellera pour parcourir ce plan et répondre à vos questions." },
-      noCall: { en: "A strategist from {studio} will write to you about this plan. Reply whenever you'd like a call.", fr: "Un stratège de {studio} vous écrira au sujet de ce plan. Répondez dès que vous souhaitez un appel." },
+      title: l("You're a good fit for a strategy call.", "Vous êtes un bon candidat pour un appel stratégique."),
+      call: l("A strategist from {studio} will call you to go through this map.", "Un stratège de {studio} vous appellera pour parcourir cette carte."),
+      noCall: l("A strategist from {studio} will write to you. Reply whenever you'd like a call.", "Un stratège de {studio} vous écrira. Répondez dès que vous souhaitez un appel."),
     },
     possible: {
-      title: { en: "Your plan is with {studio} too.", fr: "Votre plan est aussi chez {studio}." },
-      call: { en: "Someone from the studio will be in touch to see where we can help.", fr: "Quelqu'un du studio vous contactera pour voir où nous pouvons aider." },
-      noCall: { en: "Someone from the studio will write to you. Reply whenever you'd like to talk it through.", fr: "Quelqu'un du studio vous écrira. Répondez dès que vous souhaitez en parler." },
+      title: l("Your map is with {studio} too.", "Votre carte est aussi chez {studio}."),
+      call: l("Someone from the studio will be in touch to see where we can help.", "Quelqu'un du studio vous contactera pour voir où nous pouvons aider."),
+      noCall: l("Someone from the studio will write to you. Reply whenever you'd like to talk.", "Quelqu'un du studio vous écrira. Répondez dès que vous souhaitez en parler."),
     },
     not_yet: {
-      title: { en: "Start with the first step above.", fr: "Commencez par la première étape ci-dessus." },
-      call: { en: "This plan works on your own too. We've kept your answers, and we'll gladly pick it up with you when the time is right.", fr: "Ce plan fonctionne aussi par vous-même. Nous avons gardé vos réponses, et nous le reprendrons avec plaisir quand ce sera le bon moment." },
-      noCall: { en: "This plan works on your own too. We've kept your answers, and we'll gladly pick it up with you when the time is right.", fr: "Ce plan fonctionne aussi par vous-même. Nous avons gardé vos réponses, et nous le reprendrons avec plaisir quand ce sera le bon moment." },
+      title: l("Start with the first move.", "Commencez par le premier geste."),
+      call: l("This map works on your own too. We'll gladly pick it up with you when the time is right.", "Cette carte fonctionne aussi par vous-même. Nous la reprendrons avec plaisir quand ce sera le bon moment."),
+      noCall: l("This map works on your own too. We'll gladly pick it up with you when the time is right.", "Cette carte fonctionne aussi par vous-même. Nous la reprendrons avec plaisir quand ce sera le bon moment."),
     },
   },
   errors: {
-    name: { en: "Enter your first name.", fr: "Entrez votre prénom." },
-    business: { en: "Enter the name of your business.", fr: "Entrez le nom de votre entreprise." },
-    contact: { en: "Enter an email or a phone number, so we can reach you.", fr: "Entrez un courriel ou un numéro de téléphone, pour qu'on puisse vous joindre." },
-    email: { en: "That email address doesn't look right.", fr: "Cette adresse courriel ne semble pas correcte." },
-    answers: { en: "Something went missing. Go back and answer each question.", fr: "Il manque quelque chose. Revenez en arrière et répondez à chaque question." },
-    busy: { en: "We couldn't save your answers. Try again in a moment.", fr: "Nous n'avons pas pu enregistrer vos réponses. Réessayez dans un instant." },
+    name: l("Enter your first name.", "Entrez votre prénom."),
+    business: l("Enter the name of your business.", "Entrez le nom de votre entreprise."),
+    contact: l("Enter an email or a phone number, so we can reach you.", "Entrez un courriel ou un numéro de téléphone, pour qu'on puisse vous joindre."),
+    email: l("That email address doesn't look right.", "Cette adresse courriel ne semble pas correcte."),
+    answers: l("Something went missing. Go back and answer each question.", "Il manque quelque chose. Revenez en arrière et répondez à chaque question."),
+    busy: l("We couldn't save your answers. Try again in a moment.", "Nous n'avons pas pu enregistrer vos réponses. Réessayez dans un instant."),
   },
 } as const;
