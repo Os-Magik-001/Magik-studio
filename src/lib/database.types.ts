@@ -1206,6 +1206,159 @@ export type Database = {
           },
         ]
       }
+      film_sessions: {
+        Row: {
+          agency_id: string
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          finished_at: string | null
+          id: string
+          plan: Json
+          status: string
+          title: string
+          video_id: string | null
+        }
+        Insert: {
+          agency_id?: string
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          finished_at?: string | null
+          id?: string
+          plan: Json
+          status?: string
+          title: string
+          video_id?: string | null
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          finished_at?: string | null
+          id?: string
+          plan?: Json
+          status?: string
+          title?: string
+          video_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "film_sessions_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "film_sessions_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "film_sessions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "film_sessions_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      film_takes: {
+        Row: {
+          agency_id: string
+          badge: string
+          content_type: string | null
+          created_at: string
+          file_name: string | null
+          filmed_by: string | null
+          findings: Json
+          good: boolean
+          id: string
+          note: string | null
+          number: number
+          seconds: number | null
+          session_id: string
+          shot_id: string
+          size_bytes: number | null
+          storage_path: string | null
+          thumb: string | null
+          uploaded: boolean
+        }
+        Insert: {
+          agency_id?: string
+          badge?: string
+          content_type?: string | null
+          created_at?: string
+          file_name?: string | null
+          filmed_by?: string | null
+          findings?: Json
+          good: boolean
+          id?: string
+          note?: string | null
+          number: number
+          seconds?: number | null
+          session_id: string
+          shot_id: string
+          size_bytes?: number | null
+          storage_path?: string | null
+          thumb?: string | null
+          uploaded?: boolean
+        }
+        Update: {
+          agency_id?: string
+          badge?: string
+          content_type?: string | null
+          created_at?: string
+          file_name?: string | null
+          filmed_by?: string | null
+          findings?: Json
+          good?: boolean
+          id?: string
+          note?: string | null
+          number?: number
+          seconds?: number | null
+          session_id?: string
+          shot_id?: string
+          size_bytes?: number | null
+          storage_path?: string | null
+          thumb?: string | null
+          uploaded?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "film_takes_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "film_takes_filmed_by_fkey"
+            columns: ["filmed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "film_takes_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "film_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       footage: {
         Row: {
           agency_id: string

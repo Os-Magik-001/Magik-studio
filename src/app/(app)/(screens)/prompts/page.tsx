@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { namesTools } from "@/lib/brand";
@@ -15,6 +16,7 @@ export const metadata: Metadata = { title: "Motion prompts" };
 const slug = (tag: string) => tag.toLowerCase().replace(/\s+/g, "-");
 
 export default async function PromptsPage() {
+  await requireApp("prompts");
   await requireRole("admin", "editor");
   // The first studio's team reads which AI made these videos; another studio's doesn't.
   const named = namesTools(await getBrand());

@@ -1,0 +1,353 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Check, CircleAlert, Loader, RefreshCw, Shuffle, Video, Volume2, VolumeX } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { Button, cx } from "@/components/ui";
+import { lookAt, type Look } from "@/lib/director/check";
+import { judge, TEXT_ROOM } from "@/lib/director/judge";
+import { hush, speak } from "@/lib/director/voice";
+import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
+import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
+import { Framing, Orb, Trays, beatOf } from "../parts";
+
+const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+type Saving = "saving" | "saved" | "failed";
+type Checked = { shot: Shot; file: File; look: Look; verdict: Verdict; takeNumber: number };
+
+// The Director at work: it gives one shot, the person films it with their phone and hands the
+// clip back, the take is checked right here on the device, and the director says to keep it or
+// what to fix. Kept clips are saved in the background while the next shot is given.
+export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: string; plan: Plan; takes: Take[]; done: boolean }) {
+  const [takes, setTakes] = useState<Take[]>(initial);
+  const [started, setStarted] = useState(false);
+  const [sound, setSound] = useState(true);
+  const [speaking, setSpeaking] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<Checked | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [saving, setSaving] = useState<Record<string, Saving>>({});
+  const [picked, setPicked] = useState<string | null>(null);
+  const [shots, setShots] = useState(plan.shots);
+  const [dragging, setDragging] = useState(false);
+  const [finishing, startFinish] = useTransition();
+  const [swapping, startSwap] = useTransition();
+  const input = useRef<HTMLInputElement>(null);
+  const files = useRef(new Map<string, File>());
+
+  // The plan as the server last sent it (a swapped shot arrives this way).
+  const [seen, setSeen] = useState(plan.shots);
+  if (seen !== plan.shots) {
+    setSeen(plan.shots);
+    setShots(plan.shots);
+  }
+
+  const kept = useMemo(() => {
+    const map = new Map<string, Take>();
+    for (const take of takes) if (take.good) map.set(take.shotId, take);
+    return map;
+  }, [takes]);
+  const live: Plan = useMemo(() => ({ ...plan, shots }), [plan, shots]);
+  const next = shots.find((s) => !kept.has(s.id)) ?? null;
+  const upNext = shots.find((s) => s.id === picked) ?? next ?? shots[shots.length - 1];
+  // While a take is on screen, the screen stays on the shot it is a take of.
+  const shot = checked?.shot ?? upNext;
+  const index = Math.max(0, shots.findIndex((s) => s.id === shot.id));
+  const left = shots.filter((s) => !kept.has(s.id)).length;
+  const beat = beatOf(live, shot);
+  const allKept = left === 0;
+  const unsaved = takes.filter((t) => t.good && t.path && !t.uploaded && saving[t.id] !== "saved");
+
+  const say = (text: string) => {
+    if (!sound) return;
+    speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) });
+  };
+  const lineFor = (s: Shot, i: number) => `${i === 0 ? "First shot." : i === shots.length - 1 ? "Last shot." : "Next shot."} ${s.direction}`;
+
+  useEffect(() => () => hush(), []);
+
+  // Sends a kept take's clip to storage, then tells the server it has arrived.
+  const upload = async (takeId: string, file: File, pass: { path: string; token: string }) => {
+    setSaving((s) => ({ ...s, [takeId]: "saving" }));
+    const { error } = await createClient().storage.from("footage").uploadToSignedUrl(pass.path, pass.token, file, { contentType: file.type || "video/mp4" });
+    const arrived = error ? { error: error.message } : await confirmClip(takeId);
+    const ok = !arrived.error;
+    setSaving((s) => ({ ...s, [takeId]: ok ? "saved" : "failed" }));
+    if (ok) {
+      files.current.delete(takeId);
+      setTakes((list) => list.map((t) => (t.id === takeId ? { ...t, uploaded: true } : t)));
+    }
+  };
+
+  const keep = async (c: Checked, forced: boolean) => {
+    const verdict = forced ? { ...c.verdict, good: true, badge: "kept anyway", note: c.verdict.badge } : c.verdict;
+    const answer = await recordTake(sessionId, c.shot.id, { good: verdict.good, badge: verdict.badge, note: verdict.note, findings: verdict.findings, seconds: c.look.measures.seconds, thumb: c.look.thumb, fileName: c.file.name, size: c.file.size, type: c.file.type });
+    if (!answer.takeId) return void setProblem(answer.error ?? "That take couldn't be noted.");
+    const take: Take = { id: answer.takeId, shotId: c.shot.id, number: c.takeNumber, good: verdict.good, badge: verdict.badge, seconds: c.look.measures.seconds, thumb: c.look.thumb, uploaded: false, path: verdict.good ? "pending" : null, note: verdict.note, createdAt: new Date().toISOString() };
+    setTakes((list) => [...list, take]);
+    if (!verdict.good) return;
+    if (answer.upload) {
+      files.current.set(take.id, c.file);
+      void upload(take.id, c.file, answer.upload);
+    } else setSaving((s) => ({ ...s, [take.id]: "failed" }));
+  };
+
+  // A clip came back from the camera (or was dropped in): look at it, judge it, say so.
+  const take = async (file: File | undefined) => {
+    if (!file || checking) return;
+    setProblem(null);
+    setChecked(null);
+    if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) return void setProblem("That isn't a video. Film the shot, then choose the clip.");
+    setChecking(true);
+    hush();
+    try {
+      const look = await lookAt(file);
+      const number = takes.filter((t) => t.shotId === shot.id).length + 1;
+      const verdict = judge(look.measures, shot, number);
+      const result: Checked = { shot, file, look, verdict, takeNumber: number };
+      setChecked(result);
+      const remaining = left - (verdict.good && !kept.has(shot.id) ? 1 : 0);
+      say(verdict.good ? `${verdict.say} ${remaining === 0 ? "That was the last one." : `${COUNT[remaining] ?? remaining} more.`}` : verdict.say);
+      // A good take is kept at once; a retake is only noted.
+      await keep(result, false);
+    } catch {
+      setProblem("I couldn't open that clip on this device. Film it again and choose the new clip.");
+      setChecked(null);
+    } finally {
+      setChecking(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+
+  const goTo = (target: Shot | null) => {
+    setChecked(null);
+    setProblem(null);
+    setPicked(target?.id ?? null);
+    if (target) say(lineFor(target, shots.indexOf(target)));
+  };
+
+  const start = () => {
+    setStarted(true);
+    say(lineFor(shot, index));
+  };
+
+  const retry = async (takeId: string) => {
+    const file = files.current.get(takeId);
+    if (!file) return void setProblem("Film that shot again: the clip is no longer on this page.");
+    const pass = await retryClip(takeId);
+    if (pass.upload) void upload(takeId, file, pass.upload);
+    else setProblem(pass.error ?? "The clip can't be saved right now.");
+  };
+
+  const finish = () =>
+    startFinish(async () => {
+      say("Done. Everything is sorted. Your footage is ready.");
+      const answer = await finishSession(sessionId);
+      if (answer.error) setProblem(answer.error);
+    });
+
+  const verdict = checked?.verdict ?? null;
+  const face = checked?.look.face ?? null;
+  const room = checked?.look.measures.headroom ?? null;
+
+  return (
+    <div
+      className="flex flex-col gap-5"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void take(e.dataTransfer.files?.[0]);
+      }}
+    >
+      <div className="flex items-center gap-3">
+        <ol className="flex flex-1 items-center gap-1.5" aria-label="Shots">
+          {shots.map((s, i) => (
+            <li key={s.id}>
+              <button type="button" onClick={() => goTo(s)} aria-label={`Shot ${i + 1}: ${s.title}${kept.has(s.id) ? ", kept" : ""}`} aria-current={s.id === shot.id ? "step" : undefined} className={cx("block h-2.5 rounded-full transition-all", s.id === shot.id ? "w-6 bg-accent" : kept.has(s.id) ? "w-2.5 bg-accent/70" : "w-2.5 bg-white/20 hover:bg-white/40")} />
+            </li>
+          ))}
+        </ol>
+        <button
+          type="button"
+          onClick={() => {
+            if (sound) hush();
+            setSound(!sound);
+          }}
+          aria-pressed={!sound}
+          aria-label={sound ? "Turn the voice off" : "Turn the voice on"}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.07] text-ink-2 hover:bg-white/[0.12] hover:text-ink"
+        >
+          {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
+        </button>
+      </div>
+
+      <div className="grid gap-5 @min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        {/* What the director says. */}
+        <div className="flex min-w-0 flex-col items-start gap-4 @min-[60rem]:pt-6">
+          <Orb state={checking ? "checking" : speaking ? "speaking" : "idle"} />
+          <p className="kicker">{checking ? "Checking" : "Director"}</p>
+          <p className="max-w-[520px] font-display text-[23px] leading-[1.28] font-medium tracking-[-0.012em] text-ink @min-[60rem]:text-[27px]" aria-live="polite">
+            {checking ? "Checking your shot." : verdict ? verdict.say : allKept && !picked ? (done ? "Done. Everything is sorted. Your footage is ready." : "That's every shot. Let me sort your footage.") : !started ? `${shots.length} shots, about ${shots.reduce((t, s) => t + s.hold, 0)} seconds of footage. I'll give you one at a time and check each take.` : lineFor(shot, index)}
+          </p>
+          {problem && (
+            <p role="alert" className="flex max-w-[520px] gap-2 text-[13.5px] text-warning">
+              <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden /> {problem}
+            </p>
+          )}
+
+          <input ref={input} type="file" accept="video/*" capture={shot.camera === "front" ? "user" : "environment"} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => void take(e.target.files?.[0])} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            {!started && !allKept ? (
+              <Button variant="primary" onClick={start} className="h-12 px-7 text-[15px]">
+                Start
+              </Button>
+            ) : allKept && !picked && !checked ? (
+              !done && (
+                <Button variant="primary" onClick={finish} disabled={finishing || unsaved.some((t) => saving[t.id] === "saving")} className="h-12 px-7 text-[15px]">
+                  {finishing ? "Sorting…" : "Sort my footage"}
+                </Button>
+              )
+            ) : verdict?.good ? (
+              <Button variant="primary" onClick={() => goTo(null)} className="h-12 px-7 text-[15px]">
+                {left ? "Next shot" : "Finish"}
+              </Button>
+            ) : (
+              <>
+                <Button variant="primary" disabled={checking} onClick={() => input.current?.click()} className="h-12 px-7 text-[15px]">
+                  {checking ? <Loader size={17} className="animate-spin" aria-hidden /> : <Video size={17} aria-hidden />} {checking ? "Checking…" : verdict ? "Film it again" : kept.has(shot.id) ? "Film it again" : "Film this shot"}
+                </Button>
+                {verdict && !verdict.good && checked && (
+                  <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: "Kept." } }))}>
+                    Keep it anyway
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+          {started && !verdict && !checking && !allKept && <p className="hidden text-[12.5px] text-muted @min-[60rem]:block">Film on your phone, then choose the clip here, or drop it on this window.</p>}
+        </div>
+
+        {/* The shot, or the take that was just checked. */}
+        {checked || checking ? (
+          <section className={cx("frost flex min-w-0 gap-4 rounded-[22px] p-4 @min-[40rem]:p-5", dragging && "ring-2 ring-accent")}>
+            <div className="relative aspect-[9/16] w-[42%] max-w-[210px] shrink-0 overflow-hidden rounded-[14px] bg-black/40">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {checked?.look.frame && <img src={checked.look.frame} alt="A frame of your take" className="h-full w-full object-cover" />}
+              {checked && (
+                <>
+                  <span aria-hidden className="absolute inset-y-0 left-1/3 w-px bg-white/25" />
+                  <span aria-hidden className="absolute inset-y-0 left-2/3 w-px bg-white/25" />
+                  <span aria-hidden className="absolute inset-x-0 top-1/3 h-px bg-white/25" />
+                  <span aria-hidden className="absolute inset-x-0 top-2/3 h-px bg-white/25" />
+                  {face && <span aria-hidden className="absolute rounded-[8px] border border-white/80" style={{ left: `${face.x * 100}%`, top: `${face.y * 100}%`, width: `${face.w * 100}%`, height: `${face.h * 100}%` }} />}
+                  {checked.shot.textRoom && room !== null && (
+                    <span className={cx("absolute inset-x-0 top-0 flex items-start justify-center border-b border-dashed pt-1 text-[10px] font-semibold", room < TEXT_ROOM ? "border-danger bg-danger/25 text-white" : "border-success bg-success/20 text-white")} style={{ height: `${Math.max(4, Math.min(40, room * 100))}%` }}>
+                      headroom {Math.max(0, Math.round(room * 100))}%
+                    </span>
+                  )}
+                  <span className={cx("absolute inset-x-2 bottom-2 flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-[12px] font-semibold", verdict?.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
+                    {verdict?.badge} <span className="text-[10px] tracking-[0.1em] uppercase opacity-80">{verdict?.good ? "Saved" : "Retake"}</span>
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="kicker">
+                Shot {index + 1} · {shot.place}
+              </p>
+              <h2 className="mt-1 text-[17px] font-semibold text-ink">{shot.title}</h2>
+              <dl className="mt-3 flex flex-col gap-2 text-[13.5px]">
+                {(verdict?.findings ?? []).map((f) => (
+                  <div key={f.key} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <dt className="text-muted">{f.label}</dt>
+                    <dd className={cx("font-medium", f.ok ? "text-ink" : "text-danger")}>{f.value}</dd>
+                    {f.note && <dd className={cx("basis-full text-[12px]", f.ok ? "text-muted" : "text-danger")}>{f.note}</dd>}
+                  </div>
+                ))}
+                {checking && <p className="text-muted">Reading the frames…</p>}
+                {checked?.look.measures.noFaceCheck && <p className="text-[12px] text-muted">Framing couldn’t be checked on this device.</p>}
+              </dl>
+            </div>
+          </section>
+        ) : (
+          <section className={cx("frost flex min-w-0 flex-col gap-4 rounded-[22px] p-5", dragging && "ring-2 ring-accent")}>
+            <div className="flex items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11.5px] font-semibold tracking-[0.1em] text-accent uppercase">{beat?.name}</span>
+              <span className="text-[12.5px] text-muted tabular-nums">
+                Shot {index + 1} of {shots.length}
+              </span>
+            </div>
+            <div>
+              <h2 className="font-display text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">{shot.title}</h2>
+              <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{shot.direction}</p>
+            </div>
+            <div className="flex gap-4">
+              <div className="w-[86px] shrink-0">
+                <Framing shot={shot} className="w-full" />
+                <p className="mt-1.5 text-center text-[11.5px] text-muted">
+                  {shot.camera === "front" ? "Selfie camera" : "Back camera"} · {shot.zoom}
+                </p>
+              </div>
+              <dl className="grid min-w-0 flex-1 content-start gap-2.5 text-[13.5px]">
+                {[
+                  ["Feeling", shot.feeling],
+                  ["How to film it", shot.setup],
+                  ["Tip", shot.tip],
+                  ["Hold", `${shot.hold} seconds`],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{label}</dt>
+                    <dd className="text-ink">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[12.5px]">
+              {kept.has(shot.id) ? (
+                <span className="inline-flex items-center gap-1.5 text-success">
+                  <Check size={14} aria-hidden /> Kept{kept.get(shot.id)?.note ? ` · ${kept.get(shot.id)?.note}` : ""}
+                </span>
+              ) : (
+                <span className="text-muted">Not filmed yet</span>
+              )}
+              {!kept.has(shot.id) && !done && (
+                <button type="button" disabled={swapping} onClick={() => startSwap(async () => void (await swapSessionShot(sessionId, shot.id).then((r) => r.error && setProblem(r.error))))} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-ink disabled:opacity-50">
+                  <Shuffle size={13} aria-hidden /> {swapping ? "Changing…" : "Give me another shot"}
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+
+      <Trays plan={live} kept={kept} current={shot.id} onPick={(id) => goTo(shots.find((s) => s.id === id) ?? null)} />
+
+      {unsaved.length > 0 && (
+        <ul className="flex flex-col gap-1.5 text-[12.5px]">
+          {unsaved.map((t) => {
+            const state = saving[t.id];
+            const name = shots.find((s) => s.id === t.shotId)?.title ?? "A clip";
+            return (
+              <li key={t.id} className="flex flex-wrap items-center gap-2 text-ink-2">
+                {state === "saving" ? <Loader size={13} className="animate-spin text-muted" aria-hidden /> : <CircleAlert size={13} className="text-warning" aria-hidden />}
+                <span>
+                  {name}: {state === "saving" ? "saving the clip…" : "the clip isn't saved yet."}
+                </span>
+                {state !== "saving" && (
+                  <button type="button" onClick={() => void retry(t.id)} className="inline-flex items-center gap-1 font-medium text-accent">
+                    <RefreshCw size={12} aria-hidden /> Save it again
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import { ExternalLink } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -20,6 +21,7 @@ const TINT: Record<string, string> = {
 };
 
 export default async function LibraryPage() {
+  await requireApp("library");
   await requireRole("admin", "editor");
   const supabase = await createClient();
   const { data: items } = await supabase.from("reference_library").select("*").order("active", { ascending: false }).order("created_at", { ascending: false });

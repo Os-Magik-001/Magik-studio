@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
+import { Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -235,6 +236,17 @@ const ICONS: Record<AppIconName, Icon> = {
       </>
     ),
   },
+  director: {
+    from: "#ff8a5c",
+    to: "#b3321f",
+    glyph: () => (
+      <>
+        <path d="M10.5 21.6a2.2 2.2 0 0 1 2.2-2.2h4.1l12.4-6.3a1.3 1.3 0 0 1 1.9 1.2v19.4a1.3 1.3 0 0 1-1.9 1.2l-12.4-6.3h-4.1a2.2 2.2 0 0 1-2.2-2.2Z" fill={W} />
+        <path d="M15.3 30.2h5.2v5.6a2.6 2.6 0 0 1-5.2 0Z" fill={W} fillOpacity={0.78} />
+        <path d="M34.6 19.3a6.2 6.2 0 0 1 0 9.4l1.9 2.1a9 9 0 0 0 0-13.6Z" fill={W} fillOpacity={0.85} />
+      </>
+    ),
+  },
   shoots: {
     from: "#6c6c73",
     to: "#2a2a2e",
@@ -369,6 +381,57 @@ const ICONS: Record<AppIconName, Icon> = {
   },
 };
 
+// The simple look's symbols: one clean line drawing per app.
+const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
+  pipeline: Columns3,
+  make: WandSparkles,
+  clients: FolderClosed,
+  onboarding: ClipboardCheck,
+  sales: TrendingUp,
+  analytics: ChartLine,
+  calendar: CalendarDays,
+  agents: Sparkles,
+  library: SquarePlay,
+  sound: Music,
+  prompts: Spline,
+  shoots: Video,
+  director: Megaphone,
+  team: UsersRound,
+  referral: Gift,
+  settings: Settings,
+  bell: Bell,
+  documents: FileText,
+  finance: CircleDollarSign,
+  brand: Palette,
+  website: Globe,
+  videos: Clapperboard,
+  video: Play,
+  help: CircleHelp,
+};
+
+// The simple look: every app on the same quiet tile, its symbol drawn as one thin line in the
+// studio's accent colour. Nothing glossy, nothing multicoloured.
+function SimpleIcon({ icon, size, className }: { icon: AppIconName; size: number | "fill"; className?: string }) {
+  const id = useId().replace(/[^\w-]/g, "");
+  const Line = icon === "home" ? null : LINES[icon];
+  return (
+    <svg viewBox="0 0 48 48" aria-hidden className={cx("mac-icon", className)} style={size === "fill" ? { width: "100%", height: "100%" } : { width: size, height: size }}>
+      <defs>
+        <linearGradient id={`flat${id}`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={48}>
+          <stop stopColor="#26262a" />
+          <stop offset={1} stopColor="#1a1a1d" />
+        </linearGradient>
+        <clipPath id={`flatclip${id}`}>
+          <path d={TILE} />
+        </clipPath>
+      </defs>
+      <path d={TILE} fill={`url(#flat${id})`} />
+      <path d={TILE} fill="none" stroke={W} strokeOpacity={0.12} strokeWidth={1.6} clipPath={`url(#flatclip${id})`} />
+      {Line ? <Line x={12.5} y={12.5} width={23} height={23} strokeWidth={1.6} color="var(--accent)" absoluteStrokeWidth={false} /> : <HomeGlyph />}
+    </svg>
+  );
+}
+
 export function AppIcon({
   icon,
   size = 56,
@@ -379,6 +442,7 @@ export function AppIcon({
   size?: number | "fill";
   className?: string;
 }) {
+  const brand = useBrand();
   const { from: hue, to: hueDeep, glyph, accent, raw } = ICONS[icon];
   // One dark glass tile for every app; the symbol carries the app's own colour, light at the top
   // and deeper below. An app whose colour is dark or grey gets a silver symbol instead.
@@ -389,6 +453,7 @@ export function AppIcon({
   const id = useId().replace(/[^\w-]/g, "");
   const ref = (name: string) => `url(#${name}${id})`;
   const symbol = icon === "calendar" ? null : raw ? glyph("#000") : <rect width={48} height={48} fill={ref("glass")} mask={ref("cut")} />;
+  if (brand.look === "simple") return <SimpleIcon icon={icon} size={size} className={className} />;
   return (
     <svg
       viewBox="0 0 48 48"

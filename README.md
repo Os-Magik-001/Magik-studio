@@ -64,6 +64,14 @@ The Analytics app (`/analytics`; studio managers, editors and clients) shows how
 - **Example numbers**: a studio manager can add made-up numbers to see the app filled in (always marked as an example, removed in one click). `src/lib/analytics/sample.ts`.
 - Local tests: `node scripts/analytics-stand-in.mjs 3210`, then run the app with `ANALYTICS_STAND_IN=http://127.0.0.1:3210` (enter any App ID with a 32-character secret, and any Client ID ending in .apps.googleusercontent.com, in Set up): both sign-ins then answer locally, with the refusals the real services make. The setting is ignored on Vercel.
 
+## The Filming Director
+
+The Director app walks someone through a short film with nothing but their phone (`/director`, for the team and for clients). A film is nine shots in three beats, planned from a story and up to three places (`src/lib/director/scenes.ts` holds the scenes, `plan.ts` picks them; the same seed gives the same list). It gives one shot at a time, aloud (the browser's own speech) and on screen. The person films it and hands the clip back; the take is checked on their device, never uploaded to be checked (`check.ts`: a few frames are read for a face and its size, the room above the head, the light, and how much the picture jumps; `judge.ts` turns that into "keep it" or the one thing to fix). Kept takes go to the `footage` bucket under `director/<film>/` through a one-time upload pass, and the film's page sorts them by beat and place, each downloading under its edit name (`03-struggle-kitchen-heavy.mp4`). A film tied to a video adds its clips to that video's footage.
+
+- The face detector is MediaPipe's, served from `public/vendor/mediapipe` (no outside service). A device that can't run it still gets the other checks.
+- Rules and planner are tested on their own: `node --test "src/lib/director/*.test.ts"`.
+- Tables: `film_sessions`, `film_takes` (migration `20261211120000_film_sessions.sql`), read and written by the server only.
+
 ## Client onboarding
 
 Onboarding starts with the seller, then one link hands over to the client (`src/lib/onboarding.ts` has the 10 steps):
@@ -205,6 +213,8 @@ The app serves several studios ("agencies"), each under its own name, logo and c
 - **What a new agency starts with**: its own copy of the starter set (`src/lib/starter-library.ts`: eight reference reels the owner chose as styles, covers in `src/assets/library-starter`, and eight motion prompts written for the engine's templates) and of the first agency's Library and Motion prompts, made when it is created (`src/lib/agency-starter.ts`). Settings > Agencies has "Add the starter library" on every agency, the first one included, for one made earlier or to bring it what was added since; it only adds what is missing. The engine's built-in sound libraries are shared rows, and the Sound page shows a studio the ones in its `sound_sets`.
 - **Whose team reads the tools' names**: only the first agency's. Its team reads "Claude is planning the cut"; another studio's reads "The AI is planning the cut", and a setup problem without the name of a service or a key. In the app: `namesTools()` and `notConnected()` (`src/lib/brand.ts`). In the engine: `forTeam()` (`engine/src/agency.ts`), which every progress line, saved error and notification goes through.
 - **The leak test**: `node scripts/agency-walls.mjs <api url> <publishable key> <secret key> <a first-agency admin's email> <their password>` against a local database (`supabase start`). It sets up a second agency and checks, table by table and from both sides, that nothing crosses. Run it after any change to a migration, a policy or a server query. A new table needs: `agency_id`, its `set_agency` trigger, its "own agency" policy, and a line in the test's table list.
+
+A studio's manager also picks, in Settings › Branding, the **look** (Classic: glass icons and the full greeting; Simple: line icons in the accent colour, a plain Home, solid windows) and **which apps the studio uses**. An app turned off (any of `OPTIONAL_APPS` in `src/lib/apps.ts`) leaves everyone's Dock and its pages answer "not found" (`requireApp`); nothing in it is deleted. Both live in `agencies.brand` (`look`, `hiddenApps`).
 
 ## Database
 

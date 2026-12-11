@@ -1,0 +1,233 @@
+// Looks at a take, in the browser, on the person's own device: the clip is never sent anywhere
+// to be checked. A handful of frames are read from it and measured: is a face there and how
+// big, how much room is above the head, how bright and how hard the light is, where it comes
+// from, and how much the picture jumps from one frame to the next.
+
+import type { Measures } from "./types";
+
+export type Look = {
+  measures: Measures;
+  // A small picture of the take, and a larger one with where the face was found (fractions).
+  thumb: string | null;
+  frame: string | null;
+  face: { x: number; y: number; w: number; h: number } | null;
+};
+
+type Box = { x: number; y: number; w: number; h: number };
+type Detector = { detect: (image: HTMLCanvasElement) => { detections: { boundingBox?: { originX: number; originY: number; width: number; height: number } }[] } };
+
+// The face detector's files are served by the app itself (public/vendor/mediapipe). Loaded
+// once, the first time a take is checked; a device that can't run it gets the other checks.
+let loading: Promise<Detector | null> | null = null;
+export function faceDetector(): Promise<Detector | null> {
+  loading ??= (async () => {
+    try {
+      const vision = await import("@mediapipe/tasks-vision");
+      const files = await vision.FilesetResolver.forVisionTasks("/vendor/mediapipe");
+      return (await vision.FaceDetector.createFromOptions(files, { baseOptions: { modelAssetPath: "/vendor/mediapipe/face.tflite", delegate: "CPU" }, runningMode: "IMAGE", minDetectionConfidence: 0.5 })) as unknown as Detector;
+    } catch {
+      return null;
+    }
+  })();
+  return loading;
+}
+
+const once = (target: EventTarget, name: string, ms: number) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`No "${name}" in time.`)), ms);
+    target.addEventListener(name, () => (clearTimeout(timer), resolve()), { once: true });
+    target.addEventListener("error", () => (clearTimeout(timer), reject(new Error("The clip can't be read."))), { once: true });
+  });
+
+async function seek(video: HTMLVideoElement, time: number) {
+  const done = once(video, "seeked", 6000);
+  video.currentTime = Math.max(0, Math.min(time, Math.max(0, video.duration - 0.05)));
+  await done;
+  // One paint later the frame is really there to draw.
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+}
+
+// The frame as shades of grey, at a small size.
+function grey(video: HTMLVideoElement, canvas: HTMLCanvasElement, width: number): { data: Uint8Array; w: number; h: number } {
+  const w = width;
+  const h = Math.max(2, Math.round((width * video.videoHeight) / Math.max(1, video.videoWidth)));
+  canvas.width = w;
+  canvas.height = h;
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(video, 0, 0, w, h);
+  const rgba = context.getImageData(0, 0, w, h).data;
+  const data = new Uint8Array(w * h);
+  for (let i = 0, p = 0; i < data.length; i++, p += 4) data[i] = (rgba[p] * 54 + rgba[p + 1] * 183 + rgba[p + 2] * 19) >> 8;
+  return { data, w, h };
+}
+
+// How far the whole picture moved between two frames, in pixels. Only the edges of the frame
+// are compared: the person is in the middle, and moves on purpose.
+function shift(a: Uint8Array, b: Uint8Array, w: number, h: number, reach = 7): [number, number] {
+  const edge = Math.round(w * 0.24);
+  const top = Math.round(h * 0.16);
+  let best = Infinity;
+  let at: [number, number] = [0, 0];
+  for (let dy = -reach; dy <= reach; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      let sum = 0;
+      let n = 0;
+      for (let y = reach; y < h - reach; y += 4) {
+        for (let x = reach; x < w - reach; x += 4) {
+          if (x > edge && x < w - edge && y > top) continue;
+          sum += Math.abs(a[y * w + x] - b[(y + dy) * w + x + dx]);
+          n++;
+        }
+      }
+      // A tie goes to the smaller move.
+      const score = sum / Math.max(1, n) + (Math.abs(dx) + Math.abs(dy)) * 0.02;
+      if (score < best) {
+        best = score;
+        at = [dx, dy];
+      }
+    }
+  }
+  return at;
+}
+
+const median = (values: number[]) => {
+  const sorted = [...values].sort((x, y) => x - y);
+  return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+};
+
+export async function lookAt(file: File): Promise<Look> {
+  const url = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  video.src = url;
+  try {
+    await once(video, "loadedmetadata", 20_000);
+    if (!video.videoWidth || !Number.isFinite(video.duration) || video.duration <= 0) throw new Error("The clip can't be read.");
+    // Some phones draw nothing from a video until it has been asked to play once.
+    await video.play().then(
+      () => video.pause(),
+      () => {},
+    );
+    const detector = await faceDetector();
+    const seconds = video.duration;
+    const small = document.createElement("canvas");
+    const large = document.createElement("canvas");
+    const moments = Array.from({ length: 8 }, (_, i) => seconds * (0.08 + (0.84 * i) / 7));
+    const faces: Box[] = [];
+    const lights: number[] = [];
+    const contrasts: number[] = [];
+    const sides: number[] = [];
+    const blowns: number[] = [];
+    const moves: [number, number][] = [];
+    let thumb: string | null = null;
+    let frame: string | null = null;
+    let shownFace: Box | null = null;
+
+    for (let i = 0; i < moments.length; i++) {
+      await seek(video, moments[i]);
+      const first = grey(video, small, 240);
+      // The face, on a larger copy of the same frame.
+      large.width = 360;
+      large.height = Math.round((360 * video.videoHeight) / video.videoWidth);
+      large.getContext("2d")!.drawImage(video, 0, 0, large.width, large.height);
+      let face: Box | null = null;
+      if (detector) {
+        const found = detector.detect(large).detections.map((d) => d.boundingBox).filter((b): b is NonNullable<typeof b> => !!b);
+        const biggest = found.sort((p, q) => q.width * q.height - p.width * p.height)[0];
+        if (biggest) face = { x: biggest.originX / large.width, y: biggest.originY / large.height, w: biggest.width / large.width, h: biggest.height / large.height };
+      }
+      if (face) faces.push(face);
+
+      // Light: over the face when there is one, over the whole frame otherwise.
+      const region = face ? { x0: Math.floor(face.x * first.w), x1: Math.ceil((face.x + face.w) * first.w), y0: Math.floor(face.y * first.h), y1: Math.ceil((face.y + face.h) * first.h) } : { x0: 0, x1: first.w, y0: 0, y1: first.h };
+      const mid = (region.x0 + region.x1) / 2;
+      let sum = 0;
+      let squares = 0;
+      let n = 0;
+      let left = 0;
+      let leftN = 0;
+      let right = 0;
+      let rightN = 0;
+      for (let y = Math.max(0, region.y0); y < Math.min(first.h, region.y1); y++) {
+        for (let x = Math.max(0, region.x0); x < Math.min(first.w, region.x1); x++) {
+          const v = first.data[y * first.w + x];
+          sum += v;
+          squares += v * v;
+          n++;
+          if (x < mid) {
+            left += v;
+            leftN++;
+          } else {
+            right += v;
+            rightN++;
+          }
+        }
+      }
+      const mean = sum / Math.max(1, n);
+      lights.push(mean);
+      contrasts.push(Math.sqrt(Math.max(0, squares / Math.max(1, n) - mean * mean)));
+      const l = left / Math.max(1, leftN);
+      const r = right / Math.max(1, rightN);
+      sides.push((r - l) / Math.max(1, (r + l) / 2));
+      let blown = 0;
+      for (let p = 0; p < first.data.length; p++) if (first.data[p] >= 250) blown++;
+      blowns.push(blown / first.data.length);
+
+      if (i === Math.floor(moments.length / 2) || (!frame && face)) {
+        frame = large.toDataURL("image/jpeg", 0.72);
+        shownFace = face;
+        const tiny = document.createElement("canvas");
+        tiny.width = 150;
+        tiny.height = Math.round((150 * large.height) / large.width);
+        tiny.getContext("2d")!.drawImage(large, 0, 0, tiny.width, tiny.height);
+        thumb = tiny.toDataURL("image/jpeg", 0.6);
+      }
+
+      // The same frame a tenth of a second later: how far did the picture jump?
+      if (moments[i] + 0.1 < seconds - 0.05) {
+        await seek(video, moments[i] + 0.1);
+        const second = grey(video, small, 240);
+        moves.push(shift(first.data, second.data, first.w, first.h));
+      }
+    }
+
+    // A steady pan moves the same way every time: only what varies around it is shake. The
+    // single wildest jump is left out (a cut, a bump on the table).
+    const mx = moves.reduce((t, m) => t + m[0], 0) / Math.max(1, moves.length);
+    const my = moves.reduce((t, m) => t + m[1], 0) / Math.max(1, moves.length);
+    const spread = moves.map((m) => Math.hypot(m[0] - mx, m[1] - my)).sort((x, y) => x - y);
+    const kept = spread.length > 3 ? spread.slice(0, -1) : spread;
+    const shake = kept.length ? Math.sqrt(kept.reduce((t, v) => t + v * v, 0) / kept.length) / 240 : 0;
+
+    // The detector frames the features, brow to chin: the whole head is about a third taller,
+    // most of it hair above the box.
+    const heights = faces.map((f) => f.h * 1.35);
+    const rooms = faces.map((f) => f.y - f.h * 0.33).sort((x, y) => x - y);
+    return {
+      measures: {
+        seconds,
+        width: video.videoWidth,
+        height: video.videoHeight,
+        faceSeen: faces.length / moments.length,
+        faceHeight: faces.length ? median(heights) : null,
+        // The tightest moments count: text sits above the head for the whole clip.
+        headroom: rooms.length ? rooms[Math.floor(rooms.length * 0.25)] : null,
+        light: median(lights),
+        blown: median(blowns),
+        contrast: median(contrasts),
+        side: median(sides),
+        shake,
+        noFaceCheck: !detector,
+      },
+      thumb,
+      frame,
+      face: shownFace,
+    };
+  } finally {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}

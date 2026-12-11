@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -32,6 +33,7 @@ const TWO_HOURS = 2 * 3600;
 const slug = (s: string) => s.normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "_").slice(0, 60) || "video";
 
 export default async function MadeVideoPage({ params, searchParams }: { params: Promise<{ videoId: string }>; searchParams: Promise<{ v?: string }> }) {
+  await requireApp("make");
   const [{ videoId }, { v }] = await Promise.all([params, searchParams]);
   const viewer = await requireRole("admin", "editor");
   const video = await visibleVideo(videoId);

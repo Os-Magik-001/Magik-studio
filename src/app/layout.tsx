@@ -35,7 +35,7 @@ const WALLPAPER = `try{var h=document.documentElement,s=JSON.parse(localStorage.
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const brand = await getBrand();
   return (
-    <html lang="en" data-brand={brand.slug} data-wall={brand.wallpaper} style={brandVars(brand) as React.CSSProperties} suppressHydrationWarning>
+    <html lang="en" data-brand={brand.slug} data-wall={brand.wallpaper} data-look={brand.look} style={brandVars(brand) as React.CSSProperties} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: WALLPAPER }} />
       </head>

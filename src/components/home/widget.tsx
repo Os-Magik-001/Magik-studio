@@ -5,6 +5,7 @@ import { Eye, Maximize2, Minus, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useStoredValue } from "@/components/use-now";
 import { useDesktop } from "@/components/desktop/context";
+import { useBrand } from "@/components/brand";
 
 // Home's panels are widgets: red hides one, yellow folds it to its title, green opens its app.
 // What's hidden or folded is kept in this browser, per person.
@@ -51,8 +52,11 @@ export function Widget({ id, className, style, children }: { id: string; classNa
 // The panel's traffic lights.
 export function PanelLights({ id, href, title }: { id: string; href?: string; title: string }) {
   const d = useDesktop();
+  const brand = useBrand();
   const { layout, save } = useLayout();
   const folded = layout.folded.includes(id);
+  // The simple look has plain cards: a panel's title opens its app, and that is all.
+  if (brand.look === "simple") return null;
   return (
     <span className="traffic-group flex items-center gap-1.5">
       <button type="button" aria-label={`Hide ${title}`} title="Hide" onClick={() => save({ ...layout, hidden: toggle(layout.hidden, id) })} className="traffic traffic-close traffic-sm">

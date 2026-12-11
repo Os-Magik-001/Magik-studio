@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Coins, Gift, Send, Sparkles } from "lucide-react";
@@ -20,6 +21,7 @@ const STATUS: Record<string, { label: string; tone: "neutral" | "accent" | "succ
 
 // Everyone's referral link and credits; for sales, every referral to follow up.
 export default async function ReferralsPage() {
+  await requireApp("referrals");
   const viewer = await getViewer();
   const brand = await getBrand();
   const sales = viewer.role === "admin" || viewer.role === "seller";

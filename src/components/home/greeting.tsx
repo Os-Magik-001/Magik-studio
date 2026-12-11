@@ -2,6 +2,7 @@
 
 import { Mrs_Saint_Delafield } from "next/font/google";
 import { useNow } from "@/components/use-now";
+import { useBrand } from "@/components/brand";
 
 const script = Mrs_Saint_Delafield({ weight: "400", subsets: ["latin"] });
 
@@ -11,6 +12,20 @@ export function Greeting({ name, line, signature }: { name: string; line: [strin
   const hour = now?.getHours() ?? 12;
   const part = hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const first = name.split(/\s+/)[0];
+  const brand = useBrand();
+  // The simple look: one plain line, and what the place is for under it.
+  if (brand.look === "simple") {
+    return (
+      <section className="on-wallpaper relative animate-rise-in select-none pt-6">
+        <h1 className="font-display text-[34px] leading-[1.08] font-semibold tracking-[-0.025em] text-white sm:text-[46px]">
+          {now ? `${part}, ${first}.` : " "}
+        </h1>
+        <p className="mt-2.5 text-[16px] text-white/70 sm:text-[18px]">
+          {line[0]} {line[1]}
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="on-wallpaper relative animate-rise-in select-none">
       <p className="inline-flex rounded-full border border-accent/45 bg-black/35 px-3.5 py-1 text-[14px] font-medium text-accent backdrop-blur-md">

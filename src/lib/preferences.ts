@@ -43,7 +43,7 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]["key
 export function categoryOf(kind: string): NotificationCategory {
   if (kind === "comment") return "comments";
   if (kind.startsWith("script") || kind === "revise") return "scripts";
-  if (kind === "shoot_scheduled" || kind === "footage_in") return "shoots";
+  if (kind === "shoot_scheduled" || kind === "footage_in" || kind.startsWith("film")) return "shoots";
   if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
   if (kind.startsWith("lead")) return "leads";

@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -28,6 +29,7 @@ const STATUS = {
 } as const;
 
 export default async function SoundsPage() {
+  await requireApp("sounds");
   const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
   const [{ data: libraries }, { data: agency }] = await Promise.all([

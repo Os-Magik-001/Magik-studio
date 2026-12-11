@@ -28,6 +28,11 @@ export type Brand = {
   wallpaper: string;
   // Motchi, the desktop's assistant.
   mascot: boolean;
+  // How the desktop is drawn: "classic" (glass icons, the greeting in full) or "simple" (line
+  // icons in the accent colour, a plain greeting, calmer panels).
+  look: "classic" | "simple";
+  // Apps this studio doesn't use (ids of @/lib/apps): out of the Dock, and their pages closed.
+  hiddenApps: string[];
 };
 
 export const MAGIK: Brand = {
@@ -47,6 +52,8 @@ export const MAGIK: Brand = {
   accent: "#f6d43a",
   wallpaper: "magik",
   mascot: true,
+  look: "classic",
+  hiddenApps: [],
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -68,6 +75,8 @@ export const BrandRecord = z
     accent: z.string().regex(HEX),
     wallpaper: z.string().regex(/^[a-z0-9-]{1,30}$/),
     mascot: z.boolean(),
+    look: z.enum(["classic", "simple"]),
+    hiddenApps: z.array(z.string().regex(/^[a-z-]{1,30}$/)).max(30),
   })
   .partial();
 
@@ -92,6 +101,8 @@ export function brandFrom(agency: { slug: string; name: string; brand: unknown }
           accent: "#0a84ff",
           wallpaper: "graphite",
           mascot: false,
+          look: "classic",
+          hiddenApps: [],
         };
   return { ...base, ...set, slug: agency.slug, logos: { ...base.logos, ...set.logos } };
 }

@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
@@ -14,6 +15,7 @@ import { NewVideoForm } from "./forms";
 export const metadata: Metadata = { title: "Make a video" };
 
 export default async function MakePage() {
+  await requireApp("make");
   await requireRole("admin", "editor");
   const supabase = await createClient();
   const [{ data: videos }, { data: clients }] = await Promise.all([

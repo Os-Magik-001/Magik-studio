@@ -1,3 +1,4 @@
+import { getBrand, requireApp } from "@/lib/brand-server";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
@@ -28,6 +29,7 @@ const busy = (status?: string | null) => status === "queued" || status === "runn
 // Mission control: the agents, the references, the videographer and the edit engine for one
 // client (and one of their videos), read live from the database.
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ client?: string; video?: string }> }) {
+  await requireApp("agents");
   await requireRole("admin", "editor");
   const { client: clientParam, video: videoParam } = await searchParams;
   const supabase = await createClient();
@@ -314,6 +316,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   }
 
   // ------------------------------------------------------------ panels
+  // A studio that turned the Sound app off gets no link to it.
+  const soundOn = !(await getBrand()).hiddenApps.includes("sounds");
   const brandLink = `/clients/${client.id}/brand`;
   const productionLink = `/clients/${client.id}#production`;
   const empty = (title: string, body: string, href?: string, action?: string) => (
@@ -449,7 +453,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <SoundView sound={sound} />
       </div>
     ) : (
-      empty("No cut scored yet", "After the editor locks each cut, the sound designer picks the music from every library, lines it up, adds the effects and the trending sound to post with.", "/sounds", "See the libraries")
+      empty("No cut scored yet", "After the editor locks each cut, the sound designer picks the music from every library, lines it up, adds the effects and the trending sound to post with.", soundOn ? "/sounds" : undefined, "See the libraries")
     ),
     motion: designBrief ? (
       <DesignBriefView brief={designBrief} chosen={script?.design_templates ?? []} />

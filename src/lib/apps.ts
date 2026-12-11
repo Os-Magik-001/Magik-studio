@@ -30,6 +30,7 @@ export type AppIconName =
   | "sales"
   | "analytics"
   | "referral"
+  | "director"
   | "help";
 
 export type AppDef = {
@@ -195,6 +196,16 @@ export const APPS: AppDef[] = [
     size: [1120, 800],
   },
   {
+    id: "director",
+    name: "Director",
+    href: "/director",
+    match: ["/director"],
+    icon: "director",
+    roles: ["admin", "editor", "videographer", "client"],
+    hint: "Film b-roll shot by shot: what to film, a check of every take, clips sorted for the edit",
+    size: [1180, 880],
+  },
+  {
     id: "brand",
     name: "Your brand",
     href: "/brand",
@@ -280,7 +291,11 @@ export const HOME: AppDef = {
   size: [0, 0],
 };
 
-export const appsFor = (role: Role) => APPS.filter((a) => a.roles.includes(role));
+// The apps a studio can turn off in Settings > Branding. The rest are what the desktop needs.
+export const OPTIONAL_APPS = ["director", "make", "agents", "analytics", "library", "sounds", "prompts", "shoots", "website", "referrals"];
+
+// A role's apps, without the ones its studio has turned off.
+export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !hidden.includes(a.id));
 
 export const appById = (id: string) => (id === "home" ? HOME : (APPS.find((a) => a.id === id) ?? null));
 
@@ -317,6 +332,7 @@ const DOCS: { re: RegExp; kind: string; app: (role: Role) => string; size: [numb
   { re: new RegExp(`^/make/${UUID}(?:/|$)`, "i"), kind: "video", app: () => "make", size: [1240, 900] },
   { re: new RegExp(`^/clients/${UUID}(?:/|$)`, "i"), kind: "client", app: () => "clients", size: [1200, 880] },
   { re: new RegExp(`^/onboarding/${UUID}(?:/|$)`, "i"), kind: "onboarding", app: () => "onboarding", size: [1140, 880] },
+  { re: new RegExp(`^/director/${UUID}(?:/|$)`, "i"), kind: "film", app: () => "director", size: [1180, 900] },
 ];
 
 // Pages that aren't apps: they open in a browser tab of their own, or are reached before the

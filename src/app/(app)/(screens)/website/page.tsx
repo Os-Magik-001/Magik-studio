@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import { ExternalLink, Globe, Hammer, Lock, PenLine, Search, Smartphone, Sparkles } from "lucide-react";
 import { requireRole } from "@/lib/auth";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Website" };
 
 // The client's website made with the studio: a live preview when there is one, or what's coming.
 export default async function WebsitePage() {
+  await requireApp("website");
   const viewer = await requireRole("client");
   const brand = await getBrand();
   const supabase = await createClient();

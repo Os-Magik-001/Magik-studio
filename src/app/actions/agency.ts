@@ -4,6 +4,7 @@ import { refresh, updateTag } from "next/cache";
 import { getViewer, requireRole } from "@/lib/auth";
 import { BrandRecord } from "@/lib/brand";
 import { WALLPAPERS } from "@/lib/wallpapers";
+import { OPTIONAL_APPS } from "@/lib/apps";
 import { passwordProblem } from "@/lib/passwords";
 import { createPlatformClient } from "@/lib/supabase/admin";
 import { copyStarterLibraries, starterText } from "@/lib/agency-starter";
@@ -45,6 +46,10 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
   if (!first) return fail("Give the name shown in the menu bar.");
   if (!/^#[0-9a-f]{6}$/.test(accent)) return fail("Pick an accent colour.");
   if (!WALLPAPERS.some((w) => w.id === wallpaper && w.image)) return fail("Pick a wallpaper.");
+  // The look, and the apps left unticked (only the ones a studio may turn off).
+  const look = text(formData, "look") === "simple" ? "simple" : "classic";
+  const shown = formData.getAll("app").map(String);
+  const hiddenApps = OPTIONAL_APPS.filter((id) => !shown.includes(id));
 
   // New files first; what they replace is removed once the record is saved. A file that is
   // taken away leaves nothing in the record, so the studio falls back to what it started with.
@@ -78,7 +83,7 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
     }
   }
 
-  const next: Stored = { ...current, product, studio, short, wordmark: [first, second], accent, wallpaper, logos };
+  const next: Stored = { ...current, product, studio, short, wordmark: [first, second], accent, wallpaper, logos, look, hiddenApps };
   delete next.icon;
   delete next.appleIcon;
   if (icon) Object.assign(next, { icon, appleIcon: icon });

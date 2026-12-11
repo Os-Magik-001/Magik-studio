@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,6 +16,7 @@ export const metadata: Metadata = { title: "Analytics set up" };
 // The studio's keys, entered once by a studio manager: a guide that says where to click at Meta
 // or Google, what to copy, and where to paste it.
 export default async function AnalyticsSetupPage({ searchParams }: { searchParams: Promise<{ p?: string; for?: string }> }) {
+  await requireApp("analytics");
   const viewer = await requireRole("admin");
   const q = await searchParams;
   const provider = q.p === "google" ? "google" : "meta";

@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -29,6 +30,7 @@ export const metadata: Metadata = { title: "Analytics" };
 // The Analytics app: how a client's pages (or the studio's own) are doing on Instagram,
 // Facebook, YouTube, their website and Google, what to do about it, and the week's posting plan.
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ for?: string; tab?: string; days?: string; p?: string; connect?: string }> }) {
+  await requireApp("analytics");
   const viewer = await requireRole("admin", "editor", "client");
   const q = await searchParams;
   const staff = viewer.role !== "client";

@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { requireRole, displayName } from "@/lib/auth";
@@ -9,6 +10,7 @@ import { WindowPage } from "@/components/desktop/window-page";
 export const metadata: Metadata = { title: "Shoots" };
 
 export default async function ShootsPage() {
+  await requireApp("shoots");
   const viewer = await requireRole("videographer", "admin");
   const supabase = await createClient();
   const since = startOfYesterday();

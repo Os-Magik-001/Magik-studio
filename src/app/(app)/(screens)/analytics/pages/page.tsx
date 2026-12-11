@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,6 +29,7 @@ const OUTCOME: Record<string, { tone: "good" | "warn"; text: (from: string) => s
 
 // Where pages are connected, chosen and removed.
 export default async function AnalyticsPagesPage({ searchParams }: { searchParams: Promise<{ for?: string; connect?: string; from?: string; missed?: string }> }) {
+  await requireApp("analytics");
   const viewer = await requireRole("admin", "editor", "client");
   const q = await searchParams;
   const scope = await resolveScope(viewer, q.for);

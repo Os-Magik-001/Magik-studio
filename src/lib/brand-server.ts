@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
+import { notFound } from "next/navigation";
 import { cacheLife, cacheTag } from "next/cache";
 import { createPlatformClient } from "@/lib/supabase/admin";
 import { MAGIK, brandFrom, type Brand } from "@/lib/brand";
@@ -50,3 +51,8 @@ export const getBrand = cache(async (): Promise<Brand> => {
   if (process.env.NODE_ENV !== "production" && process.env.BRAND_PREVIEW === "1") return PREVIEW;
   return (await agencyForHost(await requestHost()))?.brand ?? MAGIK;
 });
+
+// A page of an app the studio has turned off answers "not found", whoever asks.
+export async function requireApp(id: string) {
+  if ((await getBrand()).hiddenApps.includes(id)) notFound();
+}

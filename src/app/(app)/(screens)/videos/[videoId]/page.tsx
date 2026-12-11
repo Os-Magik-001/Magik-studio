@@ -1,5 +1,6 @@
 import { videoTitle } from "@/lib/titles";
 import Link from "next/link";
+import { getBrand } from "@/lib/brand-server";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
@@ -63,6 +64,8 @@ const nowIso = () => new Date().toISOString();
 export default async function VideoPage({ params }: { params: Promise<{ videoId: string }> }) {
   const { videoId } = await params;
   const viewer = await requireRole("admin", "editor");
+  // A studio that turned the Sound app off gets no link to it.
+  const soundOn = !(await getBrand()).hiddenApps.includes("sounds");
   const found = await visibleVideo(videoId);
   if (!found) notFound();
   // Made in Make a video: it has its own page, without the client steps.
@@ -489,9 +492,11 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 : "After the editor locks each cut, the sound designer (agent 4) picks the music from every library, lines it up with the cut, adds sound effects and the trending sound to post with."
             }
             actions={
-              <Link href="/sounds" className="text-[13px] text-accent hover:underline">
-                Libraries
-              </Link>
+              soundOn && (
+                <Link href="/sounds" className="text-[13px] text-accent hover:underline">
+                  Libraries
+                </Link>
+              )
             }
           >
             {sound ? <SoundView sound={sound} /> : null}

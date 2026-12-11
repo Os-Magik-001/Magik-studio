@@ -1,3 +1,4 @@
+import { requireApp } from "@/lib/brand-server";
 import { videoTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -25,6 +26,7 @@ export async function generateMetadata({ params }: { params: Promise<{ videoId: 
 }
 
 export default async function ShootDetail({ params }: { params: Promise<{ videoId: string }> }) {
+  await requireApp("shoots");
   const { videoId } = await params;
   await requireRole("videographer", "admin");
   const video = await clientVideo(videoId);

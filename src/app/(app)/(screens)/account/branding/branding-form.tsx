@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { Brand } from "@/lib/brand";
 import { WALLPAPERS } from "@/lib/wallpapers";
+import { APPS, OPTIONAL_APPS } from "@/lib/apps";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button, Input, Select } from "@/components/ui";
 import { Field } from "@/components/field";
@@ -71,6 +72,29 @@ export function BrandingForm({ brand, own, customized }: { brand: Brand; own: Re
                 ))}
               </Select>
             </Field>
+          </div>
+        </SettingsGroup>
+
+        <SettingsGroup title="Look and apps" description="How the desktop is drawn for everyone in your studio, and which apps it has.">
+          <div className="grid gap-4 p-4">
+            <Field label="Look" className="max-w-[320px]">
+              <Select name="look" defaultValue={brand.look}>
+                <option value="classic">Classic: glass icons, full greeting</option>
+                <option value="simple">Simple: line icons, plain Home</option>
+              </Select>
+            </Field>
+            <fieldset>
+              <legend className="mb-2 text-[13px] font-medium text-ink-2">Apps your studio uses</legend>
+              <div className="grid gap-x-5 gap-y-2 @min-[40rem]:grid-cols-3">
+                {OPTIONAL_APPS.map((id) => (
+                  <label key={id} className="flex items-center gap-2 text-[13.5px] text-ink">
+                    <input type="checkbox" name="app" value={id} defaultChecked={!brand.hiddenApps.includes(id)} className="h-4 w-4 accent-[var(--accent)]" />
+                    {APPS.find((a) => a.id === id)?.name ?? id}
+                  </label>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted">An app you untick leaves the Dock for your team and your clients. Nothing in it is deleted.</p>
+            </fieldset>
           </div>
         </SettingsGroup>
 
