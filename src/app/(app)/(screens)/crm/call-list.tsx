@@ -5,9 +5,9 @@ import Link from "next/link";
 import { ChevronDown, Phone } from "lucide-react";
 import { Badge, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
-import { CallPanel } from "./call-panel";
+import { CallPanel, type CallTarget } from "./call-panel";
 
-export type CallItem = { id: string; name: string; business: string | null; phone: string | null; why: "overdue" | "due" | "new"; at: string };
+export type CallItem = CallTarget & { why: "overdue" | "due" | "new"; at: string };
 
 // The day's calls, one after the other: open one, call, say how it went, and it leaves the
 // list; the next one is right under it.

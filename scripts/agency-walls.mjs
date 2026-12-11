@@ -16,7 +16,7 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("
 const TABLES = [
   "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
   "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
-  "lead_calls", "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
+  "lead_call_comments", "lead_calls", "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);

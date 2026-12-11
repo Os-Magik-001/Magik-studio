@@ -5,6 +5,7 @@ import type { Role } from "@/lib/auth";
 export function notificationHref(role: Role, n: { video_id: string | null; client_id: string | null; kind: string }): string | null {
   if (n.kind === "website_missing" || n.kind === "website") return role === "client" ? "/website" : n.client_id ? `/clients/${n.client_id}` : null;
   // Someone booked a call on a seller's link.
+  if (n.kind === "crm_comment") return role === "admin" || role === "seller" ? "/crm/calls" : null;
   if (n.kind.startsWith("crm")) return role === "admin" || role === "seller" ? "/crm" : null;
   if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   // A connection to Instagram, Facebook or Google ended: where it is connected again.

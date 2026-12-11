@@ -1574,6 +1574,55 @@ export type Database = {
           },
         ]
       }
+      lead_call_comments: {
+        Row: {
+          agency_id: string
+          author_id: string | null
+          body: string
+          call_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          agency_id?: string
+          author_id?: string | null
+          body: string
+          call_id: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          agency_id?: string
+          author_id?: string | null
+          body?: string
+          call_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_call_comments_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_call_comments_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_call_comments_call_id_fkey"
+            columns: ["call_id"]
+            isOneToOne: false
+            referencedRelation: "lead_calls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_calls: {
         Row: {
           agency_id: string

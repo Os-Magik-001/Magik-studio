@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, Copy, Phone } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Phone } from "lucide-react";
 import { Button, Input, Select, Textarea, cx } from "@/components/ui";
+import { useHydrated } from "@/components/local-date";
+import { callScript, type ScriptFacts, type Tongue } from "@/lib/crm/script";
 import { LENGTHS, OUTCOMES, dialable, type Outcome } from "@/lib/crm/types";
 import { logCall } from "@/app/actions/crm";
 
-export type CallTarget = { id: string; name: string; business: string | null; phone: string | null };
+// `script`: what is known about the contact, and the language they speak; the panel writes the
+// script from it.
+export type CallTarget = { id: string; name: string; business: string | null; phone: string | null; script?: { facts: ScriptFacts; tongue: Tongue } | null };
 
 const LATER: { label: string; at: () => Date }[] = [
   { label: "In 2 hours", at: () => new Date(Date.now() + 2 * 3_600_000) },
@@ -23,6 +27,55 @@ function atNine(days: number) {
 // The value a date-and-time field takes, in the person's own time.
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+// What to say, in a few lines written for this contact. It can be folded away, and read in
+// English or in French.
+function ScriptCard({ facts, first, voicemail }: { facts: ScriptFacts; first: Tongue; voicemail: boolean }) {
+  const [tongue, setTongue] = useState<Tongue>(first);
+  const [open, setOpen] = useState(true);
+  // Times in it are the caller's own: written once the page runs in their browser.
+  const ready = useHydrated();
+  if (!ready) return null;
+  const script = callScript(facts, tongue);
+  return (
+    <section className="rounded-[14px] bg-white/[0.04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" aria-label="Call script">
+      <div className="flex items-center gap-2 px-3.5 py-2.5">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex flex-1 items-center gap-1.5 text-left text-[13px] font-semibold text-ink">
+          {open ? <ChevronDown size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />} Your script
+        </button>
+        <div className="inline-flex rounded-full bg-white/[0.07] p-[2px]" role="radiogroup" aria-label="Language of the script">
+          {(["en", "fr"] as const).map((t) => (
+            <button key={t} type="button" role="radio" aria-checked={tongue === t} onClick={() => setTongue(t)} className={cx("h-6 rounded-full px-2.5 text-[11.5px] font-semibold uppercase", tongue === t ? "bg-white/[0.18] text-ink" : "text-muted hover:text-ink")}>
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      {open && (
+        <ol className="flex flex-col gap-2.5 border-t border-white/[0.06] px-3.5 py-3">
+          {script.steps.map((step, i) => (
+            <li key={step.label} className="grid grid-cols-[18px_minmax(0,1fr)] gap-2">
+              <span className="pt-px text-[12px] font-semibold text-accent tabular-nums">{i + 1}</span>
+              <span>
+                <span className="block text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">{step.label}</span>
+                <span className="block text-[14px] leading-snug text-ink">{step.say}</span>
+              </span>
+            </li>
+          ))}
+          {voicemail && (
+            <li className="grid grid-cols-[18px_minmax(0,1fr)] gap-2 rounded-[10px] bg-accent-soft p-2">
+              <span aria-hidden />
+              <span>
+                <span className="block text-[11px] font-semibold tracking-[0.08em] text-accent uppercase">{tongue === "fr" ? "Message vocal" : "Voicemail"}</span>
+                <span className="block text-[14px] leading-snug text-ink">{script.voicemail}</span>
+              </span>
+            </li>
+          )}
+        </ol>
+      )}
+    </section>
+  );
+}
 
 // One call, from start to finish: tap the number (the phone or the computer dials it), the
 // timer runs, then say how it went, when to call again, and what was said. Saving writes the
@@ -115,6 +168,8 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
           </span>
         )}
       </div>
+
+      {target.script && <ScriptCard facts={target.script.facts} first={target.script.tongue} voicemail={outcome === "voicemail" || outcome === "no_answer" || outcome === null} />}
 
       <div>
         <p className="mb-2 text-[13px] font-medium text-ink-2">How did it go?</p>

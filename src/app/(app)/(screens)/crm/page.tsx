@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, CalendarClock } from "lucide-react";
+import { displayName } from "@/lib/auth";
+import { getBrand } from "@/lib/brand-server";
 import { siteOrigin } from "@/lib/invites";
+import { scriptFacts } from "@/lib/crm/facts";
 import { EmptyState } from "@/components/ui";
 import { StatTile } from "@/components/analytics/figures";
 import { LocalDate } from "@/components/local-date";
@@ -23,12 +26,13 @@ export default async function CrmToday() {
   const { viewer, db } = await crmViewer();
   const now = nowMs();
   const dayAgo = new Date(now - 24 * 3_600_000).toISOString();
-  const [contacts, { data: calls }, { data: meetings }, calendar, origin] = await Promise.all([
+  const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand] = await Promise.all([
     listContacts(db),
     db.from("lead_calls").select("lead_id, outcome, called_at").eq("seller_id", viewer.id).gte("called_at", new Date(now - 7 * 86_400_000).toISOString()).order("called_at", { ascending: false }).limit(1000),
     db.from("calendar_events").select("id, title, starts_at, lead_id").eq("owner_id", viewer.id).not("lead_id", "is", null).gte("ends_at", new Date(now).toISOString()).order("starts_at").limit(8),
     bookingCalendar(db, { profileId: viewer.id }),
     siteOrigin(),
+    getBrand(),
   ]);
 
   // Mine, and the ones nobody has taken yet.
@@ -36,8 +40,12 @@ export default async function CrmToday() {
   // Due within the next 12 hours counts as today's.
   const due = mine.filter((c) => c.followUpAt && Date.parse(c.followUpAt) <= now + 12 * 3_600_000).sort((a, b) => a.followUpAt!.localeCompare(b.followUpAt!));
   const fresh = mine.filter((c) => c.status === "new" && !c.followUpAt && !c.lastContactAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const items: CallItem[] = [...due, ...fresh].slice(0, 60).map((c) => ({
+  const queue = [...due, ...fresh].slice(0, 60);
+  // What to say to each of them, from what is known about them.
+  const scripts = await scriptFacts(db, queue.map((c) => c.id), { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now);
+  const items: CallItem[] = queue.map((c) => ({
     id: c.id,
+    script: scripts.get(c.id) ?? null,
     name: fullName({ first_name: c.firstName, last_name: c.lastName }),
     business: c.business,
     phone: c.phone,

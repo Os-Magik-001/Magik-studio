@@ -214,3 +214,26 @@ export async function bookCall(_: ActionResult, formData: FormData): Promise<Act
   await deliver([{ user_id: calendar.profileId, kind: "crm_booking", title: `${name} booked: ${calendar.title}`, body: `${when} · ${phone}` }]).catch(() => null);
   return done(undefined, { start: String(start) });
 }
+
+// A comment on a call: the studio manager's feedback, or the caller's answer to it. Each tells
+// the other side.
+export async function commentOnCall(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { viewer, db } = await crmViewer();
+  const callId = text(formData, "callId");
+  const body = text(formData, "body").slice(0, 2000);
+  if (!UUID.test(callId)) return fail("That call can't be found.");
+  if (!body) return fail("Write your comment first.");
+  const { data: call } = await db.from("lead_calls").select("id, seller_id, leads(first_name, last_name)").eq("id", callId).maybeSingle();
+  // The manager comments on any call; a seller only on their own.
+  if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return fail("That call can't be found.");
+  const { error } = await db.from("lead_call_comments").insert({ call_id: call.id, author_id: viewer.id, body });
+  if (error) return fail("Couldn't save your comment.");
+
+  const { data: thread } = await db.from("lead_call_comments").select("author_id").eq("call_id", call.id);
+  const tell = new Set<string>([call.seller_id, ...(thread ?? []).map((c) => c.author_id)].filter((id): id is string => !!id && id !== viewer.id));
+  const contact = call.leads ? fullName(call.leads) : "a contact";
+  await deliver([...tell].map((user_id) => ({ user_id, kind: "crm_comment", title: `${(viewer.fullName ?? viewer.email).split(/\s+/)[0]} commented on the call with ${contact}`, body: body.slice(0, 140) }))).catch(() => null);
+  refresh();
+  return done();
+}
+

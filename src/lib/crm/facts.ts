@@ -1,0 +1,57 @@
+import "server-only";
+import { ENGINE, LEVELS, brakeOf, levelOf, readAnswers } from "@/lib/lead-quiz";
+import type { Db } from "@/lib/supabase/admin";
+import type { QuizFacts, ScriptFacts } from "./script";
+
+// What is known about a contact, gathered for their call script: the quiz's findings when they
+// came in through it, their last call, and a meeting ahead.
+
+export function quizFacts(lead: { answers: unknown; wants_call: boolean; call_time: string | null }): QuizFacts | null {
+  const answers = readAnswers(lead.answers);
+  if (!answers) return null;
+  const level = levelOf(answers);
+  const brake = brakeOf(answers, level);
+  return {
+    level,
+    levelName: LEVELS[level - 1].name,
+    brake,
+    brakeLine: ENGINE[brake].brake,
+    noBudget: answers.invest === "none",
+    startsNow: answers.start === "now",
+    wantsCall: lead.wants_call,
+    callTime: lead.call_time === "morning" || lead.call_time === "afternoon" || lead.call_time === "evening" ? lead.call_time : null,
+  };
+}
+
+export type Scripted = { facts: ScriptFacts; tongue: "en" | "fr" };
+
+// The script facts of several contacts at once (the call list), by contact id.
+export async function scriptFacts(db: Db, leadIds: string[], who: { seller: string; studio: string; hasLink: boolean }, now: number): Promise<Map<string, Scripted>> {
+  const out = new Map<string, Scripted>();
+  if (!leadIds.length) return out;
+  const [{ data: leads }, { data: calls }, { data: meetings }] = await Promise.all([
+    db.from("leads").select("id, first_name, business, status, source, locale, answers, wants_call, call_time").in("id", leadIds),
+    db.from("lead_calls").select("lead_id, outcome, notes, called_at").in("lead_id", leadIds).order("called_at", { ascending: false }).limit(2000),
+    db.from("calendar_events").select("lead_id, starts_at").in("lead_id", leadIds).gte("starts_at", new Date(now).toISOString()).order("starts_at").limit(500),
+  ]);
+  for (const lead of leads ?? []) {
+    const last = (calls ?? []).find((c) => c.lead_id === lead.id);
+    const quiz = quizFacts(lead);
+    out.set(lead.id, {
+      tongue: lead.locale === "fr" ? "fr" : "en",
+      facts: {
+        seller: who.seller,
+        studio: who.studio,
+        firstName: lead.first_name,
+        business: lead.business,
+        source: quiz ? "quiz" : lead.source === "booking" ? "booking" : "manual",
+        stage: lead.status,
+        quiz,
+        last: last ? { outcome: last.outcome, daysAgo: Math.max(0, Math.floor((now - Date.parse(last.called_at)) / 86_400_000)), notes: last.notes } : null,
+        meetingAt: (meetings ?? []).find((m) => m.lead_id === lead.id)?.starts_at ?? null,
+        hasLink: who.hasLink,
+      },
+    });
+  }
+  return out;
+}
