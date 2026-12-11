@@ -658,6 +658,7 @@ export type Database = {
           description: string | null
           ends_at: string
           id: string
+          lead_id: string | null
           location: string | null
           owner_id: string
           starts_at: string
@@ -674,6 +675,7 @@ export type Database = {
           description?: string | null
           ends_at: string
           id?: string
+          lead_id?: string | null
           location?: string | null
           owner_id: string
           starts_at: string
@@ -690,6 +692,7 @@ export type Database = {
           description?: string | null
           ends_at?: string
           id?: string
+          lead_id?: string | null
           location?: string | null
           owner_id?: string
           starts_at?: string
@@ -699,10 +702,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "calendar_events_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "calendar_events_client_id_fkey"
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calendar_events_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
             referencedColumns: ["id"]
           },
           {
@@ -1557,6 +1574,61 @@ export type Database = {
           },
         ]
       }
+      lead_calls: {
+        Row: {
+          agency_id: string
+          called_at: string
+          id: string
+          lead_id: string
+          notes: string | null
+          outcome: string
+          seconds: number
+          seller_id: string | null
+        }
+        Insert: {
+          agency_id?: string
+          called_at?: string
+          id?: string
+          lead_id: string
+          notes?: string | null
+          outcome: string
+          seconds?: number
+          seller_id?: string | null
+        }
+        Update: {
+          agency_id?: string
+          called_at?: string
+          id?: string
+          lead_id?: string
+          notes?: string | null
+          outcome?: string
+          seconds?: number
+          seller_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_calls_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_calls_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_calls_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       leads: {
         Row: {
           agency_id: string
@@ -1567,10 +1639,14 @@ export type Database = {
           created_at: string
           email: string | null
           first_name: string
+          follow_up_at: string | null
           id: string
           instagram: string | null
+          last_contact_at: string | null
+          last_name: string | null
           locale: string
           notes: string | null
+          owner_id: string | null
           pack_id: string | null
           phone: string | null
           reasons: string[]
@@ -1579,6 +1655,7 @@ export type Database = {
           status: string
           tier: string
           updated_at: string
+          value_cents: number | null
           wants_call: boolean
         }
         Insert: {
@@ -1590,10 +1667,14 @@ export type Database = {
           created_at?: string
           email?: string | null
           first_name: string
+          follow_up_at?: string | null
           id?: string
           instagram?: string | null
+          last_contact_at?: string | null
+          last_name?: string | null
           locale?: string
           notes?: string | null
+          owner_id?: string | null
           pack_id?: string | null
           phone?: string | null
           reasons?: string[]
@@ -1602,6 +1683,7 @@ export type Database = {
           status?: string
           tier?: string
           updated_at?: string
+          value_cents?: number | null
           wants_call?: boolean
         }
         Update: {
@@ -1613,10 +1695,14 @@ export type Database = {
           created_at?: string
           email?: string | null
           first_name?: string
+          follow_up_at?: string | null
           id?: string
           instagram?: string | null
+          last_contact_at?: string | null
+          last_name?: string | null
           locale?: string
           notes?: string | null
+          owner_id?: string | null
           pack_id?: string | null
           phone?: string | null
           reasons?: string[]
@@ -1625,14 +1711,29 @@ export type Database = {
           status?: string
           tier?: string
           updated_at?: string
+          value_cents?: number | null
           wants_call?: boolean
         }
         Relationships: [
+          {
+            foreignKeyName: "leads_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "leads_client_id_fkey"
             columns: ["client_id"]
             isOneToOne: false
             referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leads_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
@@ -2271,6 +2372,63 @@ export type Database = {
             columns: ["video_id"]
             isOneToOne: true
             referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      seller_calendars: {
+        Row: {
+          active: boolean
+          agency_id: string
+          days_ahead: number
+          hours: Json
+          minutes: number
+          notice_hours: number
+          profile_id: string
+          slug: string
+          timezone: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          agency_id?: string
+          days_ahead?: number
+          hours?: Json
+          minutes?: number
+          notice_hours?: number
+          profile_id: string
+          slug: string
+          timezone?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          days_ahead?: number
+          hours?: Json
+          minutes?: number
+          notice_hours?: number
+          profile_id?: string
+          slug?: string
+          timezone?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "seller_calendars_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "seller_calendars_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]

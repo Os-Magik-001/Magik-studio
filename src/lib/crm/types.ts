@@ -1,0 +1,70 @@
+// The CRM's vocabulary: where a contact stands, how a call went, and a seller's booking hours.
+// Plain data, shared by the screens, the public booking page and the server.
+
+// Where a contact stands (the lead's status): the pipeline's columns, in order.
+export const STAGES = [
+  { id: "new", name: "New", hint: "Not reached yet" },
+  { id: "contacted", name: "Contacted", hint: "In conversation" },
+  { id: "call_booked", name: "Meeting booked", hint: "A time is set" },
+  { id: "won", name: "Won", hint: "Became a client" },
+  { id: "lost", name: "Lost", hint: "Not going ahead" },
+] as const;
+export type Stage = (typeof STAGES)[number]["id"];
+export const isStage = (v: string): v is Stage => STAGES.some((s) => s.id === v);
+export const stageName = (id: string) => STAGES.find((s) => s.id === id)?.name ?? id;
+// Still being worked: these are the ones a seller calls.
+export const OPEN: Stage[] = ["new", "contacted", "call_booked"];
+
+// How a call went, and what it does to the contact.
+export const OUTCOMES = [
+  { id: "no_answer", name: "No answer", stage: "contacted", again: true },
+  { id: "voicemail", name: "Left a voicemail", stage: "contacted", again: true },
+  { id: "call_back", name: "Call back later", stage: "contacted", again: true },
+  { id: "talked", name: "Talked", stage: "contacted", again: true },
+  { id: "booked", name: "Booked a meeting", stage: "call_booked", again: false },
+  { id: "not_interested", name: "Not interested", stage: "lost", again: false },
+  { id: "wrong_number", name: "Wrong number", stage: null, again: false },
+] as const;
+export type Outcome = (typeof OUTCOMES)[number]["id"];
+export const isOutcome = (v: string): v is Outcome => OUTCOMES.some((o) => o.id === v);
+export const outcomeName = (id: string) => OUTCOMES.find((o) => o.id === id)?.name ?? id;
+// The person picked up.
+export const REACHED: Outcome[] = ["talked", "booked", "not_interested", "call_back"];
+
+export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Day = (typeof DAYS)[number];
+export const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+// From and to, in minutes after midnight, for each day a seller takes calls.
+export type Hours = Partial<Record<Day, [number, number]>>;
+export const LENGTHS = [15, 20, 30, 45, 60] as const;
+
+export type BookingCalendar = { slug: string; title: string; minutes: number; hours: Hours; timezone: string; noticeHours: number; daysAhead: number; active: boolean };
+
+export function readHours(raw: unknown): Hours {
+  const out: Hours = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const day of DAYS) {
+    const pair = (raw as Record<string, unknown>)[day];
+    if (Array.isArray(pair) && pair.length === 2) {
+      const from = Math.round(Number(pair[0]));
+      const to = Math.round(Number(pair[1]));
+      if (Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to <= 1440 && to - from >= 15) out[day] = [from, to];
+    }
+  }
+  return out;
+}
+
+export const clock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+export const minutesOf = (time: string) => {
+  const [h, m] = time.split(":").map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN;
+};
+
+// A contact's name as one line.
+export const fullName = (c: { first_name: string; last_name?: string | null }) => [c.first_name, c.last_name].filter(Boolean).join(" ");
+
+// A phone number as a link the device can dial.
+export const dialable = (phone: string | null | undefined) => {
+  const digits = (phone ?? "").replace(/[^\d+]/g, "");
+  return digits.replace(/\D/g, "").length >= 7 ? digits : null;
+};

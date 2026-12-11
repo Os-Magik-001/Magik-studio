@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -247,6 +247,16 @@ const ICONS: Record<AppIconName, Icon> = {
       </>
     ),
   },
+  crm: {
+    from: "#3ddc74",
+    to: "#0b7a3b",
+    glyph: () => (
+      <path
+        d="M16.9 10.6c1.2-.5 2.6 0 3.2 1.2l2 4.2c.5 1 .2 2.200-.6 2.900l-2.100 1.800c1.500 3.100 4 5.600 7.100 7.100l1.800-2.100c.7-.8 1.900-1.100 2.900-.6l4.200 2c1.200.6 1.700 2 1.200 3.200l-1 2.500c-.7 1.800-2.600 2.900-4.500 2.500C20.300 37 11 27.700 9.400 16.300c-.3-1.900.7-3.800 2.500-4.500Z"
+        fill={W}
+      />
+    ),
+  },
   shoots: {
     from: "#6c6c73",
     to: "#2a2a2e",
@@ -396,6 +406,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   prompts: Spline,
   shoots: Video,
   director: Megaphone,
+  crm: PhoneCall,
   team: UsersRound,
   referral: Gift,
   settings: Settings,

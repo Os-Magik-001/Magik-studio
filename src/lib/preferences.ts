@@ -46,7 +46,7 @@ export function categoryOf(kind: string): NotificationCategory {
   if (kind === "shoot_scheduled" || kind === "footage_in" || kind.startsWith("film")) return "shoots";
   if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
-  if (kind.startsWith("lead")) return "leads";
+  if (kind.startsWith("lead") || kind.startsWith("crm")) return "leads";
   if (kind.startsWith("referral") || kind.startsWith("credit")) return "referrals";
   if (kind.startsWith("help") || kind.startsWith("website") || kind.startsWith("account")) return "studio";
   if (["production", "strategy", "plan", "design", "music", "sfx", "logos", "adapt"].includes(kind)) return "production";

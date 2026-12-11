@@ -1,0 +1,42 @@
+import type { Metadata } from "next";
+import { formatMoney } from "@/lib/onboarding";
+import { WindowPage } from "@/components/desktop/window-page";
+import { crmViewer, listContacts, sellers } from "@/lib/crm/data";
+import { fullName } from "@/lib/crm/types";
+import { CrmShell } from "../shell";
+import { Board, type Card } from "./board";
+
+export const metadata: Metadata = { title: "Pipeline" };
+
+// The clock, read once per request.
+const nowMs = () => Date.now();
+
+// Every deal by where it stands. Drag a card to another column, or use its menu.
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ who?: string }> }) {
+  const { viewer, db } = await crmViewer();
+  const [{ who = "mine" }, contacts, people, { data: settings }] = await Promise.all([searchParams, listContacts(db), sellers(db), db.from("studio_settings").select("currency").maybeSingle()]);
+  const currency = settings?.currency ?? "CAD";
+  const now = nowMs();
+  const shown = contacts.filter((c) => who === "all" || !c.ownerId || c.ownerId === viewer.id);
+  const cards: Card[] = shown.map((c) => ({
+    id: c.id,
+    name: fullName({ first_name: c.firstName, last_name: c.lastName }),
+    business: c.business,
+    stage: c.status,
+    value: c.valueCents ? formatMoney(c.valueCents, currency).replace(/\.00$/, "") : null,
+    cents: c.valueCents ?? 0,
+    owner: people.find((p) => p.id === c.ownerId)?.name ?? null,
+    due: c.followUpAt ? (Date.parse(c.followUpAt) < now ? "overdue" : "set") : null,
+  }));
+  const total = (stage: string) => {
+    const cents = cards.filter((c) => c.stage === stage).reduce((t, c) => t + c.cents, 0);
+    return cents ? formatMoney(cents, currency).replace(/\.00$/, "") : null;
+  };
+  return (
+    <WindowPage>
+      <CrmShell active="pipeline">
+        <Board cards={cards} who={who === "all" ? "all" : "mine"} totals={Object.fromEntries(["new", "contacted", "call_booked", "won", "lost"].map((s) => [s, total(s)]))} />
+      </CrmShell>
+    </WindowPage>
+  );
+}

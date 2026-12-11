@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, CalendarClock } from "lucide-react";
+import { siteOrigin } from "@/lib/invites";
+import { EmptyState } from "@/components/ui";
+import { StatTile } from "@/components/analytics/figures";
+import { LocalDate } from "@/components/local-date";
+import { WindowPage } from "@/components/desktop/window-page";
+import { bookingCalendar, crmViewer, listContacts } from "@/lib/crm/data";
+import { OPEN, fullName, type Stage } from "@/lib/crm/types";
+import { CallList, type CallItem } from "./call-list";
+import { CrmShell } from "./shell";
+import { CopyLink } from "./tools";
+
+export const metadata: Metadata = { title: "CRM" };
+
+// The clock, read once per request.
+const nowMs = () => Date.now();
+
+// Today, for one seller: who to call (the call-backs that are due, then the new contacts nobody
+// has reached), the meetings of the day, and the day's numbers.
+export default async function CrmToday() {
+  const { viewer, db } = await crmViewer();
+  const now = nowMs();
+  const dayAgo = new Date(now - 24 * 3_600_000).toISOString();
+  const [contacts, { data: calls }, { data: meetings }, calendar, origin] = await Promise.all([
+    listContacts(db),
+    db.from("lead_calls").select("lead_id, outcome, called_at").eq("seller_id", viewer.id).gte("called_at", new Date(now - 7 * 86_400_000).toISOString()).order("called_at", { ascending: false }).limit(1000),
+    db.from("calendar_events").select("id, title, starts_at, lead_id").eq("owner_id", viewer.id).not("lead_id", "is", null).gte("ends_at", new Date(now).toISOString()).order("starts_at").limit(8),
+    bookingCalendar(db, { profileId: viewer.id }),
+    siteOrigin(),
+  ]);
+
+  // Mine, and the ones nobody has taken yet.
+  const mine = contacts.filter((c) => OPEN.includes(c.status as Stage) && (!c.ownerId || c.ownerId === viewer.id));
+  // Due within the next 12 hours counts as today's.
+  const due = mine.filter((c) => c.followUpAt && Date.parse(c.followUpAt) <= now + 12 * 3_600_000).sort((a, b) => a.followUpAt!.localeCompare(b.followUpAt!));
+  const fresh = mine.filter((c) => c.status === "new" && !c.followUpAt && !c.lastContactAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items: CallItem[] = [...due, ...fresh].slice(0, 60).map((c) => ({
+    id: c.id,
+    name: fullName({ first_name: c.firstName, last_name: c.lastName }),
+    business: c.business,
+    phone: c.phone,
+    why: c.followUpAt ? (Date.parse(c.followUpAt) < now - 3_600_000 ? "overdue" : "due") : "new",
+    at: c.followUpAt ?? c.createdAt,
+  }));
+  const today = (calls ?? []).filter((c) => c.called_at >= dayAgo);
+  const later = mine.filter((c) => c.followUpAt && Date.parse(c.followUpAt) > now + 12 * 3_600_000).length;
+
+  return (
+    <WindowPage>
+      <CrmShell active="today">
+        <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
+          <StatTile label="To call now" value={String(items.length)} hint={later ? `${later} more later` : undefined} />
+          <StatTile label="Calls in 24 hours" value={String(today.length)} hint={`${(calls ?? []).length} this week`} />
+          <StatTile label="Reached in 24 hours" value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
+          <StatTile label="Meetings ahead" value={String((meetings ?? []).length)} />
+        </div>
+
+        <div className="mt-6 grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <section>
+            <h2 className="mb-3 text-[17px] font-semibold text-ink">Call list</h2>
+            {items.length ? (
+              <CallList items={items} />
+            ) : (
+              <EmptyState title="Nobody to call right now">
+                {contacts.length ? "Call-backs show up here when they are due. New contacts too." : "Add your first contact, or share your booking link."}
+              </EmptyState>
+            )}
+          </section>
+
+          <div className="flex min-w-0 flex-col gap-5">
+            <section className="frost rounded-[20px] p-5">
+              <h2 className="text-[15px] font-semibold text-ink">Next meetings</h2>
+              {(meetings ?? []).length ? (
+                <ul className="mt-3 flex flex-col gap-2.5">
+                  {(meetings ?? []).map((m) => (
+                    <li key={m.id}>
+                      <Link href={`/crm/contacts/${m.lead_id}`} className="flex items-center gap-3 text-[13.5px]">
+                        <CalendarClock size={15} className="shrink-0 text-accent" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate text-ink">{m.title}</span>
+                        <span className="shrink-0 text-[12.5px] text-muted">
+                          <LocalDate value={m.starts_at} preset="short" />
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-[13px] text-muted">None booked yet.</p>
+              )}
+            </section>
+
+            <section className="frost rounded-[20px] p-5">
+              <h2 className="text-[15px] font-semibold text-ink">Your booking link</h2>
+              {calendar?.active ? (
+                <div className="mt-3">
+                  <CopyLink url={`${origin}/book/${calendar.slug}`} />
+                </div>
+              ) : (
+                <p className="mt-2 text-[13px] text-muted">People can pick a time with you on their own.</p>
+              )}
+              <p className="mt-3 text-[13px]">
+                <Link href="/crm/booking" className="inline-flex items-center gap-1.5 font-medium text-accent">
+                  {calendar?.active ? "Change your hours" : "Open your calendar"} <ArrowRight size={14} aria-hidden />
+                </Link>
+              </p>
+            </section>
+          </div>
+        </div>
+      </CrmShell>
+    </WindowPage>
+  );
+}

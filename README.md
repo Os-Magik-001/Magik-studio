@@ -64,6 +64,15 @@ The Analytics app (`/analytics`; studio managers, editors and clients) shows how
 - **Example numbers**: a studio manager can add made-up numbers to see the app filled in (always marked as an example, removed in one click). `src/lib/analytics/sample.ts`.
 - Local tests: `node scripts/analytics-stand-in.mjs 3210`, then run the app with `ANALYTICS_STAND_IN=http://127.0.0.1:3210` (enter any App ID with a 32-character secret, and any Client ID ending in .apps.googleusercontent.com, in Set up): both sign-ins then answer locally, with the refusals the real services make. The setting is ignored on Vercel.
 
+## The CRM: the sellers' side
+
+The CRM app (`/crm`, for the studio manager and sellers) is where selling happens. A lead is a contact: the quiz's leads, the people who book on a link, and the ones a seller adds by hand all live in `leads` (with `owner_id`, `follow_up_at`, `value_cents`, `last_contact_at`).
+
+- **Today** is the call list: call-backs that are due, then new contacts. Calling is the device's own (`tel:`), so it works on a phone and on a Mac with no telephone provider. After a call the seller says how it went and when to call again; `logCall` (`src/app/actions/crm.ts`) writes it to `lead_calls`, moves the contact along and, for a booked meeting, adds an event to the seller's calendar.
+- **Pipeline** is a board by stage (the lead's status); **Contacts** the list; **Calls** the log and the week's numbers per person.
+- **My calendar** is a seller's booking link, `/book/<name>` (public): their weekly hours in their own time zone (`seller_calendars`), cut into slots, minus what their calendar already holds (`src/lib/crm/slots.ts`, tested with `node --test "src/lib/crm/*.test.ts"`). A booking is checked again on the server, creates or finds the contact, and becomes a `calendar_events` row tied to it (`lead_id`).
+- Not there yet: calling from inside the browser and text messages (both need a telephone provider's account), and reminder emails (the app sends no email).
+
 ## The Filming Director
 
 The Director app walks someone through a short film with nothing but their phone (`/director`, for the team and for clients). A film is nine shots in three beats, planned from a story and up to three places (`src/lib/director/scenes.ts` holds the scenes, `plan.ts` picks them; the same seed gives the same list). It gives one shot at a time, aloud (the browser's own speech) and on screen. The person films it and hands the clip back; the take is checked on their device, never uploaded to be checked (`check.ts`: a few frames are read for a face and its size, the room above the head, the light, and how much the picture jumps; `judge.ts` turns that into "keep it" or the one thing to fix). Kept takes go to the `footage` bucket under `director/<film>/` through a one-time upload pass, and the film's page sorts them by beat and place, each downloading under its edit name (`03-struggle-kitchen-heavy.mp4`). A film tied to a video adds its clips to that video's footage.

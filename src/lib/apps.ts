@@ -31,6 +31,7 @@ export type AppIconName =
   | "analytics"
   | "referral"
   | "director"
+  | "crm"
   | "help";
 
 export type AppDef = {
@@ -124,6 +125,16 @@ export const APPS: AppDef[] = [
     roles: ["admin", "seller"],
     hint: "Leads from your quiz, scored, and where each one stands",
     size: [1100, 760],
+  },
+  {
+    id: "crm",
+    name: "CRM",
+    href: "/crm",
+    match: ["/crm"],
+    icon: "crm",
+    roles: ["admin", "seller"],
+    hint: "Your contacts, your call list, your pipeline and your booking calendar",
+    size: [1260, 860],
   },
   {
     id: "analytics",
@@ -292,7 +303,7 @@ export const HOME: AppDef = {
 };
 
 // The apps a studio can turn off in Settings > Branding. The rest are what the desktop needs.
-export const OPTIONAL_APPS = ["director", "make", "agents", "analytics", "library", "sounds", "prompts", "shoots", "website", "referrals"];
+export const OPTIONAL_APPS = ["crm", "director", "make", "agents", "analytics", "library", "sounds", "prompts", "shoots", "website", "referrals"];
 
 // A role's apps, without the ones its studio has turned off.
 export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !hidden.includes(a.id));
@@ -337,7 +348,7 @@ const DOCS: { re: RegExp; kind: string; app: (role: Role) => string; size: [numb
 
 // Pages that aren't apps: they open in a browser tab of their own, or are reached before the
 // desktop (sign-in, the client's setup, a paused account).
-const OUTSIDE = ["/invoices", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/plan", "/paused"];
+const OUTSIDE = ["/invoices", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/plan", "/book", "/paused"];
 
 export const isDesktopPath = (pathname: string) => !OUTSIDE.some((p) => owns(p, pathname));
 

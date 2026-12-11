@@ -4,6 +4,8 @@ import type { Role } from "@/lib/auth";
 // notification center in the menu bar.
 export function notificationHref(role: Role, n: { video_id: string | null; client_id: string | null; kind: string }): string | null {
   if (n.kind === "website_missing" || n.kind === "website") return role === "client" ? "/website" : n.client_id ? `/clients/${n.client_id}` : null;
+  // Someone booked a call on a seller's link.
+  if (n.kind.startsWith("crm")) return role === "admin" || role === "seller" ? "/crm" : null;
   if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   // A connection to Instagram, Facebook or Google ended: where it is connected again.
   if (n.kind === "account_analytics") return role === "client" ? "/analytics/pages" : role === "admin" || role === "editor" ? `/analytics/pages?for=${n.client_id ?? "studio"}` : null;
