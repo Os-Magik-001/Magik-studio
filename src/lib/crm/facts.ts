@@ -30,20 +30,23 @@ export async function scriptFacts(db: Db, leadIds: string[], who: { seller: stri
   const out = new Map<string, Scripted>();
   if (!leadIds.length) return out;
   const [{ data: leads }, { data: calls }, { data: meetings }] = await Promise.all([
-    db.from("leads").select("id, first_name, business, status, source, locale, answers, wants_call, call_time").in("id", leadIds),
+    db.from("leads").select("id, first_name, last_name, business, status, source, locale, answers, wants_call, call_time").in("id", leadIds),
     db.from("lead_calls").select("lead_id, outcome, notes, called_at").in("lead_id", leadIds).order("called_at", { ascending: false }).limit(2000),
     db.from("calendar_events").select("lead_id, starts_at").in("lead_id", leadIds).gte("starts_at", new Date(now).toISOString()).order("starts_at").limit(500),
   ]);
   for (const lead of leads ?? []) {
     const last = (calls ?? []).find((c) => c.lead_id === lead.id);
     const quiz = quizFacts(lead);
+    // A contact with no business name carries their own name there: that is not a business.
+    const own = [lead.first_name, lead.last_name].filter(Boolean).join(" ").toLowerCase();
+    const business = lead.business && ![own, lead.first_name.toLowerCase()].includes(lead.business.trim().toLowerCase()) ? lead.business : null;
     out.set(lead.id, {
       tongue: lead.locale === "fr" ? "fr" : "en",
       facts: {
         seller: who.seller,
         studio: who.studio,
         firstName: lead.first_name,
-        business: lead.business,
+        business,
         source: quiz ? "quiz" : lead.source === "booking" ? "booking" : "manual",
         stage: lead.status,
         quiz,
