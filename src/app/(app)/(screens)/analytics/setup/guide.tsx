@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, CircleCheck, Copy, ExternalLink } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Button, Input, LinkButton, cx } from "@/components/ui";
+import { Button, Input, LinkButton } from "@/components/ui";
 import { removeKeys, saveKeys } from "@/app/actions/analytics";
 import { ConnectButton } from "../tools";
 
@@ -66,6 +66,39 @@ function Step({ n, title, children }: { n: number; title: string; children?: Rea
 const Hint = ({ children }: { children: ReactNode }) => <p className="text-[13px] leading-relaxed text-muted">{children}</p>;
 const Click = ({ children }: { children: ReactNode }) => <span className="rounded-[6px] bg-white/[0.09] px-1.5 py-0.5 text-[12.5px] font-medium whitespace-nowrap text-ink">{children}</span>;
 
+const Ask = ({ children }: { children: ReactNode }) => <span className="font-medium text-ink-2">{children}</span>;
+
+// What stops a sign-in at Meta, and what to do about it: one line each. Meta only lets people
+// with a role on the app sign in until it has reviewed the app, and shows them its own "App not
+// active" page without coming back here. `shared`: the keys are the server's, not the studio's.
+function MetaHelp({ appId, shared }: { appId: string; shared?: boolean }) {
+  if (shared) {
+    return (
+      <p className="text-[12.5px] leading-relaxed text-muted">
+        <Ask>Facebook says “App not active”?</Ask> Your Facebook account isn&apos;t on the app yet. Ask the person who set up the keys to add it.
+      </p>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-1.5 text-[12.5px] leading-relaxed text-muted">
+      <li>
+        <Ask>Facebook says “App not active”?</Ask> You&apos;re signed in to Facebook with an account that isn&apos;t on your app. Use the one that made the app, or add yours under <Click>App roles</Click> › <Click>Roles</Click>.{" "}
+        {appId.length >= 8 && (
+          <a href={`https://developers.facebook.com/apps/${appId}/roles/roles/`} target="_blank" rel="noreferrer" className="text-ink underline decoration-white/30 underline-offset-2">
+            Open App roles
+          </a>
+        )}
+      </li>
+      <li>
+        <Ask>A client&apos;s pages?</Ask> They give your Facebook account access to their Page. Then connect here, and tick that Page when Facebook asks.
+      </li>
+      <li>
+        <Ask>Clients connecting on their own?</Ask> Add each one as <Click>Tester</Click>. Or ask Meta to approve the app: <Click>App Review</Click> › <Click>Permissions and Features</Click> › <Click>Get Advanced Access</Click> (verified business needed), then switch it to <Click>Live</Click> if it has that switch.
+      </li>
+    </ul>
+  );
+}
+
 function Field({ name, label, value, onChange, secret, placeholder }: { name: string; label: string; value?: string; onChange?: (v: string) => void; secret?: boolean; placeholder?: string }) {
   return (
     <label className="flex max-w-[420px] flex-col gap-1.5">
@@ -105,6 +138,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
             </Button>
           )}
         </div>
+        {meta && <MetaHelp appId={savedId ?? appId} shared={fromServer} />}
         {savedId && (
           <ActionForm action={removeKeys} className="[&>p]:text-left">
             <input type="hidden" name="provider" value={provider} />
@@ -164,7 +198,17 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               </Open>
             </div>
           </Step>
-          <Step n={5} title="Check and save">
+          <Step n={5} title="Use the same Facebook account">
+            <Hint>
+              Connect while signed in to Facebook as the person who made the app. Someone else connects? Add them under <Click>App roles</Click> › <Click>Roles</Click> as <Click>Tester</Click>. They accept Meta&apos;s invitation first.
+            </Hint>
+            <div>
+              <Open href={metaLink("roles/roles/")} off={appId.length < 8}>
+                Open App roles
+              </Open>
+            </div>
+          </Step>
+          <Step n={6} title="Check and save">
             <div>
               <SubmitButton pendingText="Checking with Meta…">Check and save</SubmitButton>
             </div>
@@ -224,20 +268,9 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
         </ol>
       )}
     </ActionForm>
-      <p className={cx("mt-6 border-t border-white/[0.07] pt-4 text-[12.5px] leading-relaxed text-muted")}>
-        {meta ? (
-          <>
-            Until Meta reviews your app, only people listed under <Click>App roles</Click> › <Click>Roles</Click> can connect.{" "}
-            {appId.length >= 8 && (
-              <a href={metaLink("roles/roles/")} target="_blank" rel="noreferrer" className="text-ink underline decoration-white/30 underline-offset-2">
-                Open App roles
-              </a>
-            )}
-          </>
-        ) : (
-          <>The first time, Google may warn that the app isn&apos;t verified: continue anyway.</>
-        )}
-      </p>
+      <div className="mt-6 border-t border-white/[0.07] pt-4">
+        {meta ? <MetaHelp appId={appId} /> : <p className="text-[12.5px] leading-relaxed text-muted">The first time, Google may warn that the app isn&apos;t verified: continue anyway.</p>}
+      </div>
     </section>
   );
 }

@@ -106,6 +106,9 @@ export type Reading = {
   posts: ReadPost[];
   // Lists, by key (see BREAKDOWN below): each replaces the stored one.
   breakdowns: Record<string, unknown[]>;
+  // Part of the page was refused for a reason the person can fix (a permission they left out):
+  // what did arrive is stored, and this is shown with the page until a reading goes through whole.
+  warning?: string | null;
 };
 
 // The lists a page can have. Those that depend on the period exist once per period: "pages:28".

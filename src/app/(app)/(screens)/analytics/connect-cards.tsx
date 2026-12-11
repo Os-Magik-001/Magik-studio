@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { LinkButton } from "@/components/ui";
 import { PageName } from "@/components/analytics/figures";
@@ -46,6 +47,25 @@ export function ConnectRows({ scope, canManage, isManager, connections, ready }:
                   {canManage && <Disconnect scope={scope} connection={c.id} name={c.label} />}
                 </div>
               ))}
+              {/* Meta stops anyone who has no role on the studio's app on a page of its own. */}
+              {source.provider === "meta" && state.on && canManage && (!mine.length || ended) && (
+                <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">
+                  <span className="font-medium text-ink-2">Facebook says “App not active”?</span>{" "}
+                  {isManager && state.own ? (
+                    <>
+                      Use the Facebook account that made the app, or add yours:{" "}
+                      <Link href={`/analytics/setup?p=meta&for=${scope}`} className="text-ink underline decoration-white/30 underline-offset-2">
+                        see how
+                      </Link>
+                      .
+                    </>
+                  ) : isManager ? (
+                    "Your Facebook account isn't on the app yet. Ask the person who set up the keys to add it."
+                  ) : (
+                    "Your Facebook account has to be added first. Ask your studio, then connect again."
+                  )}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {!state.on ? (

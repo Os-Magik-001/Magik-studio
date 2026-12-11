@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, RefreshCw } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -27,6 +27,16 @@ function useZone() {
 // Leaves for Meta or Google to sign in; the answer comes back to the Pages screen.
 export function ConnectButton({ provider, scope, children, variant = "primary" }: { provider: "meta" | "google"; scope: string; children: ReactNode; variant?: "primary" | "secondary" }) {
   const [leaving, setLeaving] = useState(false);
+  // Meta or Google may stop the sign-in on a page of their own (an app that isn't open to this
+  // account, say). The browser's Back button then brings this page back as it was left: the
+  // button has to work again, not stay on "Opening…".
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      if (e.persisted) setLeaving(false);
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
   return (
     <Button
       variant={variant}

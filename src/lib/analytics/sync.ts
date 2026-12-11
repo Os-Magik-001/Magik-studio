@@ -95,7 +95,8 @@ async function store(db: Db, account: Account, reading: Reading) {
       // A website's days are its property's days.
       ...(p.timezone && account.kind === "website" ? { timezone: validZone(p.timezone) } : {}),
       synced_at: new Date().toISOString(),
-      sync_error: null,
+      // The numbers that arrived are in; what Meta held back for want of a permission is said.
+      sync_error: reading.warning ?? null,
       sync_started_at: null,
     })
     .eq("id", account.id);
@@ -105,7 +106,9 @@ async function store(db: Db, account: Account, reading: Reading) {
 type Round = { access: Map<string, Promise<string>>; apps: Map<string, Promise<AppKeys>> };
 
 async function read(account: Account, connection: Connection, round: Round): Promise<Reading> {
-  const firstTime = !account.synced_at;
+  // The long reading (three months back): the first one, and every one after a reading that
+  // failed or came back with a warning, so the days it missed arrive once the cause is fixed.
+  const firstTime = !account.synced_at || !!account.sync_error;
   const kind = account.kind as Kind;
   if (connection.provider === "sample") return sampleReading(kind, account.external_id, account.timezone, account.followers);
   if (connection.provider === "google") {

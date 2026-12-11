@@ -35,7 +35,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const scope = await resolveScope(viewer, state.c ?? "studio");
   if (!scope || !canManage(viewer, scope)) return back("failed");
   const code = query.get("code");
-  if (query.get("error") || !code) return back("cancelled");
+  // "access_denied" is the person saying no. Any other error is the provider refusing the
+  // sign-in (Meta has sent some of those as error_code): that isn't a cancellation.
+  const error = query.get("error") ?? query.get("error_code");
+  if (error && error !== "access_denied") {
+    console.error("[analytics] connect", provider, error.slice(0, 80), (query.get("error_description") ?? query.get("error_message") ?? "").slice(0, 300));
+    return back("failed", `&from=${provider}`);
+  }
+  if (error || !code) return back("cancelled");
 
   try {
     const keys = await appKeys(viewer.agencyId);

@@ -2,7 +2,8 @@
 // calls the app makes, in the shapes their documentation gives (Graph API v27.0, GA4 Data API
 // v1beta, Search Console v3, YouTube Data v3 and Analytics v2), with a few refusals the real
 // services make, so the app's fallbacks run: a Page metric Meta no longer knows, a post field it
-// refuses, a list of post metrics refused for carousels, a read that times out.
+// refuses, a list of post metrics refused for carousels, a day name refused for one account,
+// posts from before an account became a professional one, a read that times out.
 //
 //   node scripts/analytics-stand-in.mjs 3210
 //   then run the app with ANALYTICS_STAND_IN=http://127.0.0.1:3210 and any value for
@@ -11,7 +12,9 @@
 // "Connect with Facebook" and "Connect with Google" then come straight back signed in.
 //   /__deny?on=1    the next sign-ins are refused, as when the person presses Cancel
 //   /__expire?on=1  access has ended: Meta answers error 190, Google refuses to refresh
-//   /__log          the calls received since the last look
+//   /__small?on=1   the Instagram accounts answer as accounts under 100 followers do
+//   /__useronly?on=1  Instagram numbers are refused to a Page's key: only the person's own gets them
+//   /__log          the calls received since the last look (a batch's reads are listed under it)
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import http from "node:http";
@@ -20,12 +23,18 @@ const PORT = Number(process.argv[2] || 3210);
 const log = [];
 let deny = false;
 let expire = false;
+let small = false;
+let userOnly = false;
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const day = (d) => new Date(d).toISOString().slice(0, 10);
 const DAY = 86400000;
 const json = (res, body, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
-const metaError = (message, code = 100) => ({ error: { message, type: "OAuthException", code, fbtrace_id: "x" } });
+const metaError = (message, code = 100, subcode) => ({ error: { message, type: "OAuthException", code, ...(subcode ? { error_subcode: subcode } : {}), fbtrace_id: "x" } });
+// Meta's days start at midnight Pacific: the instants of those midnights from `from` to `to`.
+const pacificHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "2-digit", hourCycle: "h23" });
+const pacificMidnights = (from, to) => { const out = []; for (let t = Math.ceil(from / 3600000) * 3600000; t <= to; t += 3600000) if (Number(pacificHour.format(t)) % 24 === 0) out.push(t); return out; };
+const stamp = (ms) => new Date(ms).toISOString().replace(".000Z", "+0000");
 
 // ---------------------------------------------------------------- Meta
 
@@ -50,7 +59,7 @@ function media(igId) {
   return out;
 }
 
-function meta(path, q) {
+function meta(path, q, token = "") {
   const parts = path.split("/").filter(Boolean);
   const [a, b] = parts;
   // Checking an App ID and secret: a secret of 32 zeros is the wrong one.
@@ -71,34 +80,57 @@ function meta(path, q) {
     const more = after + limit < all.length;
     return { data: slice, paging: { cursors: { before: String(after), after: String(after + limit) }, ...(more ? { next: "https://graph.facebook.com/next" } : {}) } };
   }
+  // What Meta's reference pages say: these reads are made with the person's own key.
+  const refusedKey = userOnly && token.startsWith("page-token-") ? metaError("(#10) Application does not have permission for this action", 10) : null;
   if (ig && b === "insights") {
-    const metric = q.get("metric");
-    if (metric === "follower_count") {
-      const until = Number(q.get("until")) * 1000;
-      return { data: [{ name: "follower_count", period: "day", title: "Follower Count", values: Array.from({ length: 29 }, (_, i) => ({ value: Math.round(8 + hash(`fc${ig.id}${i}`) * 30), end_time: new Date(until - (28 - i) * DAY).toISOString().slice(0, 11) + "08:00:00+0000" })) }] };
-    }
-    if (metric === "online_followers") {
-      const until = Number(q.get("until")) * 1000;
-      // Pacific hours: Montreal's 7 pm peak is 4 pm Pacific.
-      return { data: [{ name: "online_followers", period: "lifetime", values: Array.from({ length: 28 }, (_, i) => ({ value: Object.fromEntries(Array.from({ length: 24 }, (_, h) => [String(h), Math.round(ig.followers_count * (0.05 + 0.2 * Math.exp(-((h - 16) ** 2) / 8) + 0.08 * Math.exp(-((h - 9) ** 2) / 4)))])), end_time: new Date(until - (27 - i) * DAY).toISOString().slice(0, 11) + "08:00:00+0000" })) }] };
+    if (refusedKey) return refusedKey;
+    const metric = q.get("metric") ?? "";
+    const now = Date.now();
+    // No dates: the last 24 hours.
+    const until = Number(q.get("until")) * 1000 || now;
+    const since = Number(q.get("since")) * 1000 || until - DAY;
+    // A read covers the days that start inside its span, both ends counted. Each closes at the next midnight.
+    const starts = pacificMidnights(since, until);
+    const closes = (s) => pacificMidnights(s + 1, s + 26 * 3600000)[0];
+    if (metric === "follower_count" || metric === "online_followers") {
+      if (small) return metaError(`(#100) (${metric}) is not available for accounts with fewer than 100 followers`);
+      if (until - since > 30 * DAY) return metaError("(#100) There cannot be more than 30 days (2592000 s) between since and until");
+      if (starts.some((s) => closes(s) > now) || now - since > 30 * DAY) return metaError(`(#100) (${metric}) metric only supports querying data for the last 30 days excluding the current day`);
+      if (metric === "follower_count") return { data: [{ name: "follower_count", period: "day", title: "Follower Count", values: starts.map((s) => ({ value: Math.round(8 + hash(`fc${ig.id}${s}`) * 30), end_time: stamp(closes(s)) })) }] };
+      // The hours are those of Meta's own day: Montreal's 7 pm peak is 4 pm Pacific.
+      return { data: [{ name: "online_followers", period: "lifetime", values: starts.map((s) => ({ value: Object.fromEntries(Array.from({ length: 24 }, (_, h) => [String(h), Math.round(ig.followers_count * (0.05 + 0.2 * Math.exp(-((h - 16) ** 2) / 8) + 0.08 * Math.exp(-((h - 9) ** 2) / 4)))])), end_time: stamp(closes(s)) })) }] };
     }
     if (metric === "follower_demographics") {
-      if (q.get("timeframe") !== "this_month") return metaError("(#100) timeframe is not supported");
-      const b = q.get("breakdown");
+      if (!["this_month", "this_week"].includes(q.get("timeframe"))) return metaError("(#100) timeframe is not supported");
+      if (q.get("metric_type") !== "total_value" || q.get("period") !== "lifetime") return metaError("(#100) follower_demographics is a lifetime total_value");
+      // Under 100 followers there is no list.
+      if (small) return { data: [] };
+      const b = q.get("breakdown") ?? "";
       const results = b === "age,gender" ? [["18-24", "F", 1400], ["18-24", "M", 500], ["25-34", "F", 4200], ["25-34", "M", 1300], ["35-44", "F", 2600], ["35-44", "M", 700], ["45-54", "F", 900], ["45-54", "M", 200], ["25-34", "U", 120]].map(([x, y, value]) => ({ dimension_values: [x, y], value }))
         : b === "city" ? [["Montreal, Quebec", 4300], ["Laval, Quebec", 1100], ["Quebec City, Quebec", 900], ["Toronto, Ontario", 500]].map(([x, value]) => ({ dimension_values: [x], value }))
         : [["CA", 9800], ["US", 1200], ["FR", 800]].map(([x, value]) => ({ dimension_values: [x], value }));
-      return { data: [{ name: "follower_demographics", period: "lifetime", total_value: { breakdowns: [{ dimension_keys: b.split(","), results }] } }] };
+      // Meta's example puts the timeframe first, as a column of its own; other readers of this
+      // API get the breakdown's columns alone. One account answers each way.
+      const framed = ig.id === "3001";
+      return { data: [{ name: "follower_demographics", period: "lifetime", title: "Follower demographics", total_value: { breakdowns: [{ dimension_keys: [...(framed ? ["timeframe"] : []), ...b.split(",")], results: results.map((r) => ({ dimension_values: [...(framed ? ["THIS_MONTH"] : []), ...r.dimension_values], value: r.value })) }] }, id: `${ig.id}/insights/follower_demographics/lifetime` }] };
     }
-    // Daily totals.
+    const SHARE = { reach: 0.62, views: 1, accounts_engaged: 0.03, total_interactions: 0.045, likes: 0.03, comments: 0.003, shares: 0.005, saves: 0.007, profile_links_taps: 0.001, replies: 0.001, reposts: 0.002 };
+    const names = metric.split(",");
+    // One name Meta refuses for one account: it refuses the whole read, so the others must be asked without it.
+    const unknown = names.find((n) => !(n in SHARE) || (n === "profile_links_taps" && ig.id === "3003"));
+    if (unknown !== undefined) return metaError(`(#100) metric[${names.indexOf(unknown)}] must be one of the following values: ${Object.keys(SHARE).join(", ")}`);
+    const viewsOn = (s) => Math.round(ig.followers_count * (0.25 + hash(`${ig.id}-${s}`) * 0.5));
+    // Day by day: reach only, each value closed by the end of its day.
+    if (q.get("metric_type") === "time_series") {
+      if (metric !== "reach") return metaError("(#100) metric_type time_series is only available for reach");
+      return { data: [{ name: "reach", period: "day", title: "Accounts reached", values: starts.filter((s) => closes(s) <= now).map((s) => ({ value: Math.round(viewsOn(s) * SHARE.reach), end_time: stamp(closes(s)) })), id: `${ig.id}/insights/reach/day` }] };
+    }
+    // A total over the span.
     if (q.get("metric_type") !== "total_value") return metaError("(#100) metric_type must be total_value");
-    const since = Number(q.get("since"));
-    const r = hash(`${ig.id}-${since}`);
-    const views = Math.round(ig.followers_count * (0.25 + r * 0.5));
-    const values = { reach: Math.round(views * 0.62), views, accounts_engaged: Math.round(views * 0.03), total_interactions: Math.round(views * 0.045), likes: Math.round(views * 0.03), comments: Math.round(views * 0.003), shares: Math.round(views * 0.005), saves: Math.round(views * 0.007), profile_links_taps: Math.round(views * 0.001) };
-    // The newest two days haven't arrived yet.
-    if (Date.now() / 1000 - since < 2 * 86400) return { data: [] };
-    return { data: metric.split(",").map((name) => ({ name, period: "day", title: name, total_value: { value: values[name] ?? 0 } })) };
+    // The newest two days haven't arrived yet: an empty answer, not zeros.
+    const arrived = starts.filter((s) => now - s >= 2 * DAY);
+    if (!arrived.length) return { data: [] };
+    return { data: names.map((name) => ({ name, period: "day", title: name, total_value: { value: arrived.reduce((sum, s) => sum + Math.round(viewsOn(s) * SHARE[name]), 0) }, id: `${ig.id}/insights/${name}/day` })) };
   }
   if (page && !b) return { id: page.id, name: page.name, link: `https://www.facebook.com/${page.id}`, followers_count: page.followers, fan_count: page.followers, picture: { data: { url: "https://example.invalid/p.jpg" } } };
   if (page && b === "insights") {
@@ -121,7 +153,10 @@ function meta(path, q) {
     if (a.includes("_")) return { data: metric.split(",").map((name) => ({ name, period: "lifetime", values: [{ value: Math.round(300 + hash(a + name) * 2000) }] })) };
     const owner = PAGES.map((p) => p.ig).find((g) => g && a.startsWith(g.id));
     if (!owner) return metaError("(#100) Unsupported get request");
+    if (refusedKey) return refusedKey;
     const m = media(owner.id).find((x) => x.id === a);
+    // The oldest posts date from before the account became a professional one: no numbers, ever.
+    if (Number(a.slice(-3)) >= 60) return metaError("(#100) Incorrect request: media posted before business account conversion", 100, 2108006);
     const names = metric.split(",");
     if (m.media_type === "CAROUSEL_ALBUM" && names.includes("follows")) return metaError("(#100) The Media Insights API does not support the follows metric for this media product type.");
     const r = hash(a);
@@ -213,6 +248,8 @@ http.createServer(async (req, res) => {
   if (host === "__log") return json(res, log.splice(0));
   if (host === "__deny") { deny = q.get("on") === "1"; return json(res, { deny }); }
   if (host === "__expire") { expire = q.get("on") === "1"; return json(res, { expire }); }
+  if (host === "__small") { small = q.get("on") === "1"; return json(res, { small }); }
+  if (host === "__useronly") { userOnly = q.get("on") === "1"; return json(res, { userOnly }); }
   // Access that has ended: Meta answers 190, Google refuses to refresh.
   if (expire && host === "graph.facebook.com") return json(res, { error: { message: "Error validating access token: The session has been invalidated because the user changed their password.", type: "OAuthException", code: 190, error_subcode: 460 } }, 400);
   if (expire && host === "oauth2.googleapis.com") return json(res, { error: "invalid_grant", error_description: "Token has been expired or revoked." }, 400);
@@ -236,11 +273,12 @@ http.createServer(async (req, res) => {
         // Now and then Meta times one out.
         if (item.relative_url.includes("9007/insights") && item.relative_url.includes("ig_reels")) return null;
         const u = new URL(item.relative_url, "http://x/");
-        const body = meta(u.pathname, u.searchParams);
+        log.push(`  batch ${u.pathname.replace(/\d{5,}/g, "#")}${u.searchParams.get("metric") ? ` metric=${u.searchParams.get("metric").slice(0, 40)}` : ""}`);
+        const body = meta(u.pathname, u.searchParams, u.searchParams.get("access_token") ?? form.get("access_token") ?? "");
         return { code: body.error ? 400 : 200, body: JSON.stringify(body) };
       }));
     }
-    const body = meta(`/${inner}`, q);
+    const body = meta(`/${inner}`, q, q.get("access_token") ?? "");
     return json(res, body, body.error ? 400 : 200);
   }
   let body = {};
