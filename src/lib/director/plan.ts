@@ -66,7 +66,9 @@ export function makePlan(storyId: string, places: string[], seed: string): Plan 
 }
 
 // Another scene for one shot of a plan: same beat, not already in the plan.
+// A script's shots are the script's: they aren't swapped for library scenes.
 export function swapShot(plan: Plan, shotId: string, seed: string): Plan {
+  if (plan.source === "script") return plan;
   const index = plan.shots.findIndex((s) => s.id === shotId);
   const beat = plan.story.beats.find((b) => b.id === plan.shots[index]?.beat);
   if (index < 0 || !beat) return plan;
@@ -84,6 +86,14 @@ export function clipName(plan: Plan, shotId: string, extension = "mp4"): string 
   const index = plan.shots.findIndex((s) => s.id === shotId);
   const shot = plan.shots[index];
   if (!shot) return `clip.${extension}`;
-  const word = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // Accents dropped ("Boulangerie Café" -> "boulangerie-cafe"), and short enough for a file name.
+  const word = (text: string) =>
+    text
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .slice(0, 32)
+      .replace(/^-+|-+$/g, "");
   return `${String(index + 1).padStart(2, "0")}-${word(shot.beat)}-${word(shot.place)}-${word(shot.feeling)}.${extension}`;
 }

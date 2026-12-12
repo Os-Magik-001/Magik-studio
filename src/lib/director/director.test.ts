@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judge } from "./judge.ts";
 import { clipName, makePlan, swapShot } from "./plan.ts";
+import { planFromScript } from "./script-plan.ts";
 import { SCENES, STORIES } from "./scenes.ts";
 import type { Measures, Shot } from "./types.ts";
 
@@ -105,4 +106,55 @@ test("when the face check can't run, the rest still decides", () => {
   const verdict = judge({ ...GOOD, noFaceCheck: true, faceSeen: 0, faceHeight: null, headroom: null }, face());
   assert.equal(verdict.good, true);
   assert.equal(judge({ ...GOOD, noFaceCheck: true, shake: 0.03 }, face()).good, false);
+});
+
+// ---------------------------------------------------------------- a video's script as the shot list
+
+const SCRIPT = {
+  title: "Bûches des fêtes",
+  concept: "Three flavours, made by hand, limited.",
+  scenes: [
+    { name: "The hook", location: "Comptoir", setup: "Plan moyen, caméra à hauteur des yeux", action: "Camille regarde la caméra et sourit.", lines: "Il nous en reste 40.", on_screen_text: "40 bûches", seconds: 4, notes: "Lumière de la vitrine" },
+    { name: "Glaçage", location: "Cuisine", setup: "Gros plan sur les mains", action: "Les mains glacent la bûche.", lines: "", on_screen_text: "", seconds: 6, notes: "" },
+    { name: "", location: "", setup: "", action: "", lines: "", on_screen_text: "", seconds: 3, notes: "" },
+  ],
+  broll: ["Vitrine au lever du jour", "  "],
+  shots: ["ignored when there is a shoot plan"],
+};
+
+test("a script's shoot plan becomes the shot list: its scenes, then its b-roll", () => {
+  const plan = planFromScript(SCRIPT)!;
+  assert.equal(plan.source, "script");
+  assert.deepEqual(plan.shots.map((s) => s.id), ["sc1", "sc2", "br1"]);
+  assert.deepEqual(plan.story.beats.map((b) => b.id), ["scene", "broll"]);
+  const [hook, glaze, broll] = plan.shots;
+  assert.equal(hook.subject, "face");
+  assert.equal(hook.lines, "Il nous en reste 40.");
+  assert.equal(hook.onScreen, "40 bûches");
+  assert.equal(hook.textRoom, true);
+  assert.equal(hook.framing, "medium");
+  assert.equal(hook.camera, "back");
+  assert.equal(hook.place, "Comptoir");
+  assert.equal(glaze.subject, "hands");
+  assert.equal(glaze.framing, "close");
+  assert.equal(glaze.hold, 6);
+  assert.equal(broll.beat, "broll");
+  assert.equal(broll.place, "On set");
+  assert.deepEqual(plan.places, ["Comptoir", "Cuisine", "On set"]);
+});
+
+test("without a shoot plan, the shot list or the beats give the shots; nothing gives no plan", () => {
+  const fromList = planFromScript({ title: "T", shots: ["Close-up of the croissant", "Wide shot of the shop"] })!;
+  assert.deepEqual(fromList.shots.map((s) => s.framing), ["close", "wide"]);
+  assert.deepEqual(fromList.story.beats.map((b) => b.id), ["scene"]);
+  const fromBeats = planFromScript({ title: "T", beats: [{ title: "Hook", visual: "Selfie au comptoir", voice: "Bonjour !", on_screen: "" }] })!;
+  assert.equal(fromBeats.shots[0].camera, "front");
+  assert.equal(fromBeats.shots[0].lines, "Bonjour !");
+  assert.equal(planFromScript({ title: "T", scenes: [], shots: [" "], beats: [] }), null);
+});
+
+test("a script's shots aren't swapped, and their clips are named from the scene", () => {
+  const plan = planFromScript(SCRIPT)!;
+  assert.equal(swapShot(plan, "sc1", "x"), plan);
+  assert.equal(clipName(plan, "sc2"), "02-scene-cuisine-glacage.mp4");
 });

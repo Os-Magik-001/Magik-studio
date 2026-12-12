@@ -286,6 +286,22 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               <h2 className="font-display text-[24px] leading-tight font-semibold tracking-[-0.02em] text-ink">{shot.title}</h2>
               <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{shot.direction}</p>
             </div>
+            {/* A script's shot: what is said on camera, and the text that will sit on the shot. */}
+            {(shot.lines || shot.onScreen) && (
+              <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] px-3.5 py-3">
+                {shot.lines && (
+                  <p className="text-[15px] leading-relaxed text-ink">
+                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Lines</span>« {shot.lines} »
+                  </p>
+                )}
+                {shot.onScreen && (
+                  <p className="text-[13.5px] text-ink-2">
+                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">On screen</span>
+                    {shot.onScreen}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="flex gap-4">
               <div className="w-[86px] shrink-0">
                 <Framing shot={shot} className="w-full" />
@@ -295,7 +311,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               </div>
               <dl className="grid min-w-0 flex-1 content-start gap-2.5 text-[13.5px]">
                 {[
-                  ["Feeling", shot.feeling],
+                  // A script's shot is named by its scene: its "feeling" would repeat the title.
+                  ...(plan.source === "script" ? [["Where", shot.place]] : [["Feeling", shot.feeling]]),
                   ["How to film it", shot.setup],
                   ["Tip", shot.tip],
                   ["Hold", `${shot.hold} seconds`],
@@ -315,7 +332,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               ) : (
                 <span className="text-muted">Not filmed yet</span>
               )}
-              {!kept.has(shot.id) && !done && (
+              {!kept.has(shot.id) && !done && plan.source !== "script" && (
                 <button type="button" disabled={swapping} onClick={() => startSwap(async () => void (await swapSessionShot(sessionId, shot.id).then((r) => r.error && setProblem(r.error))))} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-ink disabled:opacity-50">
                   <Shuffle size={13} aria-hidden /> {swapping ? "Changing…" : "Give me another shot"}
                 </button>

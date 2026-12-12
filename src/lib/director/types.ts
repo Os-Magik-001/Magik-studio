@@ -39,9 +39,16 @@ export type Scene = {
   textRoom: boolean;
 };
 
-export type Shot = Scene & { beat: string };
+export type Shot = Scene & {
+  beat: string;
+  // A shot from a video's script: what is said on camera, and the text that will sit on it.
+  lines?: string;
+  onScreen?: string;
+};
 
-export type Plan = { story: Story; places: string[]; shots: Shot[] };
+// "library": a story picked from the scene library. "script": the shot list of a video's
+// script, scene by scene from its shoot plan, then its b-roll.
+export type Plan = { story: Story; places: string[]; shots: Shot[]; source?: "library" | "script" };
 
 // What the check measured on a take. Fractions are of the frame's height or width.
 export type Measures = {

@@ -42,6 +42,7 @@ import {
   VideoDetailsForm,
 } from "./forms";
 import { WindowPage } from "@/components/desktop/window-page";
+import { FilmItButton } from "@/components/director/film-button";
 import { PostingDate } from "./posting";
 import { parseTypography, typographyFromKit } from "@/lib/typography";
 import { friendlyError } from "@/lib/errors";
@@ -65,7 +66,9 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
   const { videoId } = await params;
   const viewer = await requireRole("admin", "editor");
   // A studio that turned the Sound app off gets no link to it.
-  const soundOn = !(await getBrand()).hiddenApps.includes("sounds");
+  const hidden = (await getBrand()).hiddenApps;
+  const soundOn = !hidden.includes("sounds");
+  const directorOn = !hidden.includes("director");
   const found = await visibleVideo(videoId);
   if (!found) notFound();
   // Made in Make a video: it has its own page, without the client steps.
@@ -374,6 +377,12 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             <div className="grid gap-6 @min-[48rem]:grid-cols-2">
               <div className="flex flex-col gap-3">
                 <h3 className="text-[13px] font-medium text-ink-2">Shoot</h3>
+                {directorOn && script?.body.trim() && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <FilmItButton videoId={video.id} variant="secondary" size="sm" />
+                    <span className="text-[12px] text-muted">Shot by shot from this script; kept clips land in the footage below.</span>
+                  </div>
+                )}
                 {shoots?.map((s) => (
                   <div key={s.id} className="flex items-start gap-3 rounded-xl border border-line p-3 text-[13px]">
                     <div className="min-w-0 flex-1">

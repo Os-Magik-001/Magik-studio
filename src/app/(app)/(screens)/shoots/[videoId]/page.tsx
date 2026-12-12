@@ -1,4 +1,5 @@
-import { requireApp } from "@/lib/brand-server";
+import { getBrand, requireApp } from "@/lib/brand-server";
+import { FilmItButton } from "@/components/director/film-button";
 import { videoTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -43,6 +44,8 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
   const doneCount = shots.filter((s) => s.done).length;
   const plan = asShootPlan(script?.shoot_plan);
   const { data: complete } = await supabase.from("videos").select("footage_complete_at").eq("id", videoId).single();
+  // The Director films this video from its script, shot by shot, unless the studio turned it off.
+  const director = !(await getBrand()).hiddenApps.includes("director");
 
   return (
     <WindowPage>
@@ -54,6 +57,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
         }
         title={video.title}
         description={`${client?.name} · ${FORMAT_LABEL[video.format]} · ${video.aspect}`}
+        actions={director && script ? <FilmItButton videoId={video.id} /> : undefined}
       />
       <div className="grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
@@ -97,7 +101,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
             <Card>
               <CardHeader
                 title="Script"
-                description={script.status === "approved" ? "Approved by the client." : "Waiting for the client's approval: it can still change."}
+                description={script.status === "approved" ? "Approved: ready to shoot." : "Not approved yet: it can still change."}
                 actions={
                   <>
                     <ScriptPdfLink videoId={video.id} label="PDF with the shoot plan" />

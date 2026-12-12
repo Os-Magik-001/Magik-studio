@@ -5,10 +5,11 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { downloadUrls } from "@/lib/storage";
 import { Badge, PageHeader } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
-import { filmViewer, keptByShot, sessionOr404, takesOf } from "@/lib/director/access";
+import { filmBrief, filmViewer, keptByShot, sessionOr404, takesOf } from "@/lib/director/access";
 import { clipName } from "@/lib/director/plan";
 import { deleteSession } from "@/app/actions/director";
 import { Board } from "./board";
+import { Brief } from "./brief";
 import { Stage } from "./stage";
 
 export const metadata: Metadata = { title: "Film" };
@@ -30,16 +31,24 @@ export default async function FilmPage({ params }: { params: Promise<{ sessionId
     return { shot, index: i, take: take ?? null, name: clipName(session.plan, shot.id, take?.path?.split(".").pop() ?? "mp4"), url: take?.path ? (links.get(take.path) ?? null) : null };
   });
   const done = session.status === "done";
-  const { data: client } = session.clientId && viewer.role !== "client" ? await db.from("clients").select("name").eq("id", session.clientId).maybeSingle() : { data: null };
+  // The client, the video, the script and the brand: everything known about what is filmed.
+  const brief = await filmBrief(session, db);
+  const fromScript = session.plan.source === "script";
+  // Where the whole script lives for this person: the videographer's shoot page, the team's video page.
+  const scriptHref = session.videoId ? (viewer.role === "videographer" ? `/shoots/${session.videoId}` : viewer.role === "client" ? `/review/${session.videoId}` : `/videos/${session.videoId}`) : null;
 
   return (
     <WindowPage>
       <PageHeader
         eyebrow={<Link href="/director">Director</Link>}
         title={session.title}
-        description={[client?.name, session.plan.story.name, session.plan.places.join(", ")].filter(Boolean).join(" · ")}
+        description={[viewer.role !== "client" ? brief?.client : null, fromScript ? "Shot list from the script" : session.plan.story.name, session.plan.places.join(", ")].filter(Boolean).join(" · ")}
         actions={<Badge tone={done ? "success" : "accent"}>{done ? "Footage ready" : `${kept.size} of ${session.plan.shots.length} kept`}</Badge>}
       />
+      {brief?.script && brief.script.status !== "approved" && fromScript && (
+        <p className="mb-4 rounded-[14px] bg-warning-soft px-4 py-2.5 text-[13px] text-warning">The script isn&apos;t approved yet: it can still change before the shoot.</p>
+      )}
+      {brief && <Brief brief={brief} scriptHref={scriptHref} />}
       <Stage sessionId={session.id} plan={session.plan} takes={takes} done={done} />
       {kept.size > 0 && <Board plan={session.plan} clips={clips} done={done} />}
       {(viewer.role !== "client" || session.createdBy === viewer.id) && (

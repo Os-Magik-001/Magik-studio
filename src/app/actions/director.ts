@@ -6,7 +6,10 @@ import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
 import { fail, text, type ActionResult } from "@/lib/action-result";
 import type { Json } from "@/lib/database.types";
-import { filmViewer, findSession, keptByShot, takesOf } from "@/lib/director/access";
+import { requireRole } from "@/lib/auth";
+import { getBrand } from "@/lib/brand-server";
+import { createClient } from "@/lib/supabase/server";
+import { filmViewer, findSession, keptByShot, scriptPlanFor, takesOf, visibleVideo } from "@/lib/director/access";
 import { clipName, makePlan, storyById, swapShot } from "@/lib/director/plan";
 import { PLACES, type Finding } from "@/lib/director/types";
 
@@ -16,32 +19,65 @@ import { PLACES, type Finding } from "@/lib/director/types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// A new film: its story, where it can be shot, and whose it is. The shot list is made here.
+// A new film: whose it is, and either the video's script (its shot list comes from there) or a
+// story and the places it can be shot in. The shot list is made here.
 export async function createSession(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await filmViewer();
   const db = await agencyDb();
   const title = text(formData, "title").slice(0, 120);
   if (!title) return fail("Give the film a name.");
   const places = formData.getAll("place").map(String).filter((p) => (PLACES as readonly string[]).includes(p)).slice(0, 4);
-  if (!places.length) return fail("Pick at least one place you can film in.");
   const story = storyById(text(formData, "story")).id;
 
-  // A client's film is their own; the team picks whose it is, or leaves it the studio's.
+  // A client's film is their own; the team picks whose it is, or leaves it the studio's. Only
+  // clients and videos this person may see count (a videographer: the videos they shoot).
   let clientId = viewer.role === "client" ? viewer.clientId : text(formData, "clientId") || null;
-  if (clientId && !UUID.test(clientId)) clientId = null;
+  if (clientId && viewer.role !== "client") {
+    const { data: seen } = UUID.test(clientId) ? await (await createClient()).from("clients").select("id").eq("id", clientId).maybeSingle() : { data: null };
+    if (!seen) clientId = null;
+  }
   if (viewer.role === "client" && !clientId) return fail("Your account isn't tied to a client yet.");
   let videoId: string | null = text(formData, "videoId") || null;
   if (videoId) {
-    // The video must be this studio's, and this client's when there is one.
-    const { data: video } = UUID.test(videoId) ? await db.from("videos").select("id, client_id").eq("id", videoId).maybeSingle() : { data: null };
+    const video = await visibleVideo(videoId);
     if (!video || (clientId && video.client_id !== clientId)) videoId = null;
     else clientId ??= video.client_id;
   }
 
   const id = crypto.randomUUID();
-  const plan = makePlan(story, places, id);
+  const fromScript = videoId ? await scriptPlanFor(videoId, db) : null;
+  if (!fromScript && !places.length) return fail("Pick at least one place you can film in.");
+  const plan = fromScript ?? makePlan(story, places, id);
   const { error } = await db.from("film_sessions").insert({ id, title, client_id: clientId, video_id: videoId, plan: plan as unknown as Json, created_by: viewer.id });
   if (error) return fail("Couldn't start the film.");
+  redirect(`/director/${id}`);
+}
+
+// "Film it with the Director", from a video (the videographer's shoot page, the video's page,
+// the Director's list of shoots): the film of this video that is still being shot, or a new one
+// whose shot list is the video's script. A film with nothing kept yet follows the script as it
+// is now. Without a script to film from, the new-film page opens on this video.
+export async function filmVideo(formData: FormData) {
+  const viewer = await requireRole("admin", "editor", "videographer");
+  if ((await getBrand()).hiddenApps.includes("director")) return;
+  const video = await visibleVideo(text(formData, "videoId"));
+  if (!video) return;
+  const db = await agencyDb();
+  const fromScript = await scriptPlanFor(video.id, db);
+
+  const { data: open } = await db.from("film_sessions").select("id, plan").eq("video_id", video.id).eq("status", "filming").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (open) {
+    const { count } = await db.from("film_takes").select("id", { count: "exact", head: true }).eq("session_id", open.id);
+    if (fromScript && !count && (open.plan as unknown as { source?: string })?.source === "script") {
+      await db.from("film_sessions").update({ plan: fromScript as unknown as Json }).eq("id", open.id);
+    }
+    redirect(`/director/${open.id}`);
+  }
+  if (!fromScript) redirect(`/director/new?video=${video.id}`);
+
+  const id = crypto.randomUUID();
+  const { error } = await db.from("film_sessions").insert({ id, title: video.title.slice(0, 120), client_id: video.client_id, video_id: video.id, plan: fromScript as unknown as Json, created_by: viewer.id });
+  if (error) return;
   redirect(`/director/${id}`);
 }
 
@@ -51,6 +87,7 @@ export async function swapSessionShot(sessionId: string, shotId: string): Promis
   const db = await agencyDb();
   const session = await findSession(viewer, sessionId, db);
   if (!session || session.status === "done") return fail("That film can't be changed.");
+  if (session.plan.source === "script") return fail("These shots come from the video's script. Change the script to change them.");
   if (keptByShot(await takesOf(session.id, db)).has(shotId)) return fail("This shot already has a take you kept.");
   const plan = swapShot(session.plan, shotId, `${session.id}:${Date.now()}`);
   const { error } = await db.from("film_sessions").update({ plan: plan as unknown as Json }).eq("id", session.id);

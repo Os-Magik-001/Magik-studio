@@ -49,14 +49,15 @@ export const beatOf = (plan: Plan, shot: Shot) => plan.story.beats.find((b) => b
 // The story's beats along the bottom, each with a slot per shot: empty, or the take kept.
 export function Trays({ plan, kept, current, onPick }: { plan: Plan; kept: Map<string, Take>; current?: string | null; onPick?: (shotId: string) => void }) {
   return (
-    <div className="grid gap-2.5 @min-[44rem]:grid-cols-3">
+    // A story's three beats sit side by side; a script's scenes and b-roll get more room each.
+    <div className={cx("grid gap-2.5", plan.story.beats.length >= 3 ? "@min-[44rem]:grid-cols-3" : plan.story.beats.length === 2 ? "@min-[44rem]:grid-cols-2" : "")}>
       {plan.story.beats.map((beat) => {
         const shots = plan.shots.filter((s) => s.beat === beat.id);
         const done = shots.filter((s) => kept.has(s.id)).length;
         return (
           <div key={beat.id} className="flex items-center gap-3 rounded-[16px] bg-white/[0.045] px-3.5 py-2.5">
             <span className="w-[82px] shrink-0 text-[11px] font-semibold tracking-[0.08em] text-ink-2 uppercase">{beat.name}</span>
-            <span className="flex flex-1 gap-1.5">
+            <span className="flex flex-1 flex-wrap gap-1.5">
               {shots.map((s) => {
                 const take = kept.get(s.id);
                 return (
