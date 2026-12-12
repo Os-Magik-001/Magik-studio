@@ -46,9 +46,12 @@ export type Shot = Scene & {
   onScreen?: string;
 };
 
+// The picture's shape: vertical reels by default; a script's video may be square or wide.
+export type Aspect = "9:16" | "1:1" | "16:9";
+
 // "library": a story picked from the scene library. "script": the shot list of a video's
 // script, scene by scene from its shoot plan, then its b-roll.
-export type Plan = { story: Story; places: string[]; shots: Shot[]; source?: "library" | "script" };
+export type Plan = { story: Story; places: string[]; shots: Shot[]; source?: "library" | "script"; aspect?: Aspect };
 
 // What the check measured on a take. Fractions are of the frame's height or width.
 export type Measures = {

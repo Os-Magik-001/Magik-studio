@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { judge } from "./judge.ts";
+import { advise, measuresOf, type Box, type Sample, type Watch } from "./coach.ts";
 import { clipName, makePlan, swapShot } from "./plan.ts";
 import { planFromScript } from "./script-plan.ts";
 import { SCENES, STORIES } from "./scenes.ts";
@@ -157,4 +158,60 @@ test("a script's shots aren't swapped, and their clips are named from the scene"
   const plan = planFromScript(SCRIPT)!;
   assert.equal(swapShot(plan, "sc1", "x"), plan);
   assert.equal(clipName(plan, "sc2"), "02-scene-cuisine-glacage.mp4");
+});
+
+// ---------------------------------------------------------------- the live camera
+
+const WATCH: Watch = { cameraWidth: 1080, cameraHeight: 1920, phone: true, mirrored: true, aspect: "9:16", faceCheck: true };
+// Ten looks a second for a second and a half: a face of the given box every other look.
+const looks = (over: Partial<Sample> = {}, face: Box | null = { x: 0.4, y: 0.3, w: 0.2, h: 0.12 }) =>
+  Array.from({ length: 15 }, (_, i): Sample => ({ at: i * 100, light: 120, blown: 0.01, contrast: 40, side: 0, move: [0, 0], width: 240, ...(i % 2 === 0 ? { face } : {}), ...over }));
+const NOW = 1400;
+
+test("the live director says one thing to fix at a time, in order, then 'hold it there'", () => {
+  const shot = face();
+  assert.equal(advise(looks(), shot, WATCH, NOW).key, "ready");
+  assert.equal(advise(looks(), shot, WATCH, NOW).ready, true);
+  assert.equal(advise(looks(), shot, { ...WATCH, cameraWidth: 1920, cameraHeight: 1080 }, NOW).key, "upright");
+  // A computer's camera is wide: the picture is cropped instead, nothing to turn.
+  assert.equal(advise(looks(), shot, { ...WATCH, phone: false, cameraWidth: 1920, cameraHeight: 1080 }, NOW).key, "ready");
+  assert.equal(advise(looks({ light: 30 }), shot, WATCH, NOW).key, "dark");
+  assert.equal(advise(looks({ blown: 0.3 }), shot, WATCH, NOW).key, "blown");
+  assert.equal(advise(looks({}, { x: 0.25, y: 0.1, w: 0.5, h: 0.32 }), shot, WATCH, NOW).key, "tight");
+  assert.equal(advise(looks({}, { x: 0.45, y: 0.05, w: 0.12, h: 0.1 }), shot, WATCH, NOW).key, "room");
+  assert.equal(advise(looks({}, { x: 0.47, y: 0.4, w: 0.05, h: 0.04 }), shot, WATCH, NOW).key, "far");
+  assert.equal(advise(looks({}, null), shot, WATCH, NOW).key, "noface");
+  const shaky = looks().map((s, i) => ({ ...s, move: [i % 2 ? 6 : -6, i % 3 ? 5 : -5] as [number, number] }));
+  assert.equal(advise(shaky, shot, WATCH, NOW).key, "shaky");
+  assert.equal(advise(looks().slice(0, 2), shot, WATCH, 150).key, "looking");
+});
+
+test("off to one side: 'your right' in the selfie mirror, 'turn the phone' from behind it", () => {
+  const shot = face();
+  const atLeftOfFrame = looks({}, { x: 0.02, y: 0.3, w: 0.15, h: 0.12 });
+  // In the mirror the face shows on the right: the person moves to their left.
+  assert.equal(advise(atLeftOfFrame, shot, WATCH, NOW).say, "Move a little to your left.");
+  assert.equal(advise(atLeftOfFrame, shot, { ...WATCH, mirrored: false }, NOW).say, "Turn the phone a little to the left.");
+});
+
+test("a shot of hands isn't held up for a face; a wide video wants the phone on its side", () => {
+  const hands: Shot = { ...SCENES.find((s) => s.subject === "hands")!, beat: "work" };
+  assert.equal(advise(looks({}, null), hands, WATCH, NOW).key, "ready");
+  assert.equal(advise(looks(), face(), { ...WATCH, aspect: "16:9" }, NOW).key, "sideways");
+  assert.equal(judge({ ...GOOD, width: 1920, height: 1080 }, face(), 1, "16:9").findings.length > 0, true);
+  assert.notEqual(judge({ ...GOOD, width: 1920, height: 1080 }, face(), 1, "16:9").badge, "sideways");
+  assert.equal(judge({ ...GOOD, width: 1080, height: 1920 }, face(), 1, "16:9").badge, "upright");
+  assert.equal(judge({ ...GOOD, width: 1080, height: 1080 }, face(), 1, "1:1").good, true);
+});
+
+test("a recorded take's measures come from the looks taken while it was filmed", () => {
+  const m = measuresOf(looks(), { seconds: 5.2, width: 1080, height: 1920, noFaceCheck: false });
+  assert.equal(m.seconds, 5.2);
+  assert.equal(m.faceSeen, 1);
+  assert.ok(Math.abs((m.faceHeight ?? 0) - 0.162) < 0.001);
+  assert.equal(m.shake, 0);
+  assert.equal(judge(m, face(), 1).good, true);
+  const none = measuresOf(looks({}, null), { seconds: 5, width: 1080, height: 1920, noFaceCheck: false });
+  assert.equal(none.faceHeight, null);
+  assert.equal(none.faceSeen, 0);
 });

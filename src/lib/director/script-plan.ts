@@ -2,10 +2,12 @@
 // shoot plan, then one per b-roll shot. Without a shoot plan, the script's shot list, or its
 // beats, give the shots. Pure, so it can be tested on its own.
 
-import type { Framing, Plan, Shot, Story, Subject } from "./types.ts";
+import type { Aspect, Framing, Plan, Shot, Story, Subject } from "./types.ts";
 
 export type ScriptForFilm = {
   title: string;
+  // The video's shape: the live camera crops to it and a take is checked against it.
+  aspect?: string | null;
   concept?: string | null;
   scenes?: { name?: string; location?: string; setup?: string; action?: string; lines?: string; on_screen_text?: string; seconds?: number; notes?: string }[];
   broll?: string[];
@@ -115,5 +117,6 @@ export function planFromScript(script: ScriptForFilm): Plan | null {
   ].filter((b) => shots.some((s) => s.beat === b.id));
   const story: Story = { id: "script", name: clean(script.title) || "The script", line: clean(script.concept) || "The video's script, scene by scene.", beats };
   const places = [...new Set(shots.map((s) => s.place))].slice(0, 8);
-  return { story, places, shots, source: "script" };
+  const aspect: Aspect = script.aspect === "1:1" || script.aspect === "16:9" ? script.aspect : "9:16";
+  return { story, places, shots, source: "script", aspect };
 }

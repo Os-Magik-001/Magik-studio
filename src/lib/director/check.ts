@@ -13,7 +13,7 @@ export type Look = {
   face: { x: number; y: number; w: number; h: number } | null;
 };
 
-type Box = { x: number; y: number; w: number; h: number };
+export type Box = { x: number; y: number; w: number; h: number };
 type Detector = { detect: (image: HTMLCanvasElement) => { detections: { boundingBox?: { originX: number; originY: number; width: number; height: number } }[] } };
 
 // The face detector's files are served by the app itself (public/vendor/mediapipe). Loaded
@@ -47,23 +47,71 @@ async function seek(video: HTMLVideoElement, time: number) {
   await new Promise((r) => requestAnimationFrame(() => r(null)));
 }
 
-// The frame as shades of grey, at a small size.
-function grey(video: HTMLVideoElement, canvas: HTMLCanvasElement, width: number): { data: Uint8Array; w: number; h: number } {
+// The part of a video frame that is the picture: all of it, or the crop the live camera keeps.
+export type Crop = { x: number; y: number; w: number; h: number };
+const whole = (video: HTMLVideoElement): Crop => ({ x: 0, y: 0, w: video.videoWidth, h: video.videoHeight });
+
+export type Grey = { data: Uint8Array; w: number; h: number };
+
+// The frame (or its crop) as shades of grey, at a small size.
+export function grey(video: HTMLVideoElement, canvas: HTMLCanvasElement, width: number, crop: Crop = whole(video)): Grey {
   const w = width;
-  const h = Math.max(2, Math.round((width * video.videoHeight) / Math.max(1, video.videoWidth)));
+  const h = Math.max(2, Math.round((width * crop.h) / Math.max(1, crop.w)));
   canvas.width = w;
   canvas.height = h;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
-  context.drawImage(video, 0, 0, w, h);
+  context.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
   const rgba = context.getImageData(0, 0, w, h).data;
   const data = new Uint8Array(w * h);
   for (let i = 0, p = 0; i < data.length; i++, p += 4) data[i] = (rgba[p] * 54 + rgba[p + 1] * 183 + rgba[p + 2] * 19) >> 8;
   return { data, w, h };
 }
 
+// The biggest face in a picture, in fractions of it; null when there is none.
+export function findFace(detector: Detector, canvas: HTMLCanvasElement): Box | null {
+  const found = detector.detect(canvas).detections.map((d) => d.boundingBox).filter((b): b is NonNullable<typeof b> => !!b);
+  const biggest = found.sort((p, q) => q.width * q.height - p.width * p.height)[0];
+  return biggest ? { x: biggest.originX / canvas.width, y: biggest.originY / canvas.height, w: biggest.width / canvas.width, h: biggest.height / canvas.height } : null;
+}
+
+// The light of one frame: over the face when there is one, over the whole frame otherwise.
+// How bright (0-255), how hard (the spread), which side it comes from, how much is blown out.
+export function frameLight(first: Grey, face: Box | null): { light: number; contrast: number; side: number; blown: number } {
+  const region = face ? { x0: Math.floor(face.x * first.w), x1: Math.ceil((face.x + face.w) * first.w), y0: Math.floor(face.y * first.h), y1: Math.ceil((face.y + face.h) * first.h) } : { x0: 0, x1: first.w, y0: 0, y1: first.h };
+  const mid = (region.x0 + region.x1) / 2;
+  let sum = 0;
+  let squares = 0;
+  let n = 0;
+  let left = 0;
+  let leftN = 0;
+  let right = 0;
+  let rightN = 0;
+  for (let y = Math.max(0, region.y0); y < Math.min(first.h, region.y1); y++) {
+    for (let x = Math.max(0, region.x0); x < Math.min(first.w, region.x1); x++) {
+      const v = first.data[y * first.w + x];
+      sum += v;
+      squares += v * v;
+      n++;
+      if (x < mid) {
+        left += v;
+        leftN++;
+      } else {
+        right += v;
+        rightN++;
+      }
+    }
+  }
+  const mean = sum / Math.max(1, n);
+  const l = left / Math.max(1, leftN);
+  const r = right / Math.max(1, rightN);
+  let blown = 0;
+  for (let p = 0; p < first.data.length; p++) if (first.data[p] >= 250) blown++;
+  return { light: mean, contrast: Math.sqrt(Math.max(0, squares / Math.max(1, n) - mean * mean)), side: (r - l) / Math.max(1, (r + l) / 2), blown: blown / first.data.length };
+}
+
 // How far the whole picture moved between two frames, in pixels. Only the edges of the frame
 // are compared: the person is in the middle, and moves on purpose.
-function shift(a: Uint8Array, b: Uint8Array, w: number, h: number, reach = 7): [number, number] {
+export function shift(a: Uint8Array, b: Uint8Array, w: number, h: number, reach = 7): [number, number] {
   const edge = Math.round(w * 0.24);
   const top = Math.round(h * 0.16);
   let best = Infinity;
@@ -132,48 +180,14 @@ export async function lookAt(file: File): Promise<Look> {
       large.width = 360;
       large.height = Math.round((360 * video.videoHeight) / video.videoWidth);
       large.getContext("2d")!.drawImage(video, 0, 0, large.width, large.height);
-      let face: Box | null = null;
-      if (detector) {
-        const found = detector.detect(large).detections.map((d) => d.boundingBox).filter((b): b is NonNullable<typeof b> => !!b);
-        const biggest = found.sort((p, q) => q.width * q.height - p.width * p.height)[0];
-        if (biggest) face = { x: biggest.originX / large.width, y: biggest.originY / large.height, w: biggest.width / large.width, h: biggest.height / large.height };
-      }
+      const face = detector ? findFace(detector, large) : null;
       if (face) faces.push(face);
 
-      // Light: over the face when there is one, over the whole frame otherwise.
-      const region = face ? { x0: Math.floor(face.x * first.w), x1: Math.ceil((face.x + face.w) * first.w), y0: Math.floor(face.y * first.h), y1: Math.ceil((face.y + face.h) * first.h) } : { x0: 0, x1: first.w, y0: 0, y1: first.h };
-      const mid = (region.x0 + region.x1) / 2;
-      let sum = 0;
-      let squares = 0;
-      let n = 0;
-      let left = 0;
-      let leftN = 0;
-      let right = 0;
-      let rightN = 0;
-      for (let y = Math.max(0, region.y0); y < Math.min(first.h, region.y1); y++) {
-        for (let x = Math.max(0, region.x0); x < Math.min(first.w, region.x1); x++) {
-          const v = first.data[y * first.w + x];
-          sum += v;
-          squares += v * v;
-          n++;
-          if (x < mid) {
-            left += v;
-            leftN++;
-          } else {
-            right += v;
-            rightN++;
-          }
-        }
-      }
-      const mean = sum / Math.max(1, n);
-      lights.push(mean);
-      contrasts.push(Math.sqrt(Math.max(0, squares / Math.max(1, n) - mean * mean)));
-      const l = left / Math.max(1, leftN);
-      const r = right / Math.max(1, rightN);
-      sides.push((r - l) / Math.max(1, (r + l) / 2));
-      let blown = 0;
-      for (let p = 0; p < first.data.length; p++) if (first.data[p] >= 250) blown++;
-      blowns.push(blown / first.data.length);
+      const lit = frameLight(first, face);
+      lights.push(lit.light);
+      contrasts.push(lit.contrast);
+      sides.push(lit.side);
+      blowns.push(lit.blown);
 
       if (i === Math.floor(moments.length / 2) || (!frame && face)) {
         frame = large.toDataURL("image/jpeg", 0.72);

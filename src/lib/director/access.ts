@@ -45,17 +45,18 @@ export async function findSession(viewer: Viewer, id: string, db?: Db): Promise<
 // null when the script has nothing to film from yet.
 export async function scriptPlanFor(videoId: string, db: Db): Promise<Plan | null> {
   const [{ data: video }, { data: script }] = await Promise.all([
-    db.from("videos").select("title").eq("id", videoId).maybeSingle(),
+    db.from("videos").select("title, aspect").eq("id", videoId).maybeSingle(),
     db.from("scripts").select("beats, shot_list, shoot_plan").eq("video_id", videoId).maybeSingle(),
   ]);
   if (!video || !script) return null;
-  return planOf(video.title, script);
+  return planOf(video.title, script, video.aspect);
 }
 
-export function planOf(title: string, script: { beats: Json | null; shot_list: Json; shoot_plan: Json | null }): Plan | null {
+export function planOf(title: string, script: { beats: Json | null; shot_list: Json; shoot_plan: Json | null }, aspect?: string | null): Plan | null {
   const shootPlan = asShootPlan(script.shoot_plan);
   return planFromScript({
     title,
+    aspect,
     concept: shootPlan?.concept,
     scenes: shootPlan?.scenes,
     broll: shootPlan?.broll,

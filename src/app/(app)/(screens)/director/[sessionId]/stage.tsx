@@ -10,10 +10,14 @@ import { hush, speak } from "@/lib/director/voice";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
 import { Framing, Orb, Trays, beatOf } from "../parts";
+import { LiveCamera, canFilmLive } from "./live";
 
 const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 type Saving = "saving" | "saved" | "failed";
 type Checked = { shot: Shot; file: File; look: Look; verdict: Verdict; takeNumber: number };
+
+// About how long the director takes to say something: the live camera stays quiet meanwhile.
+const quietAfter = (text: string) => performance.now() + Math.min(9000, 900 + text.split(/\s+/).length * 340);
 
 // The Director at work: it gives one shot, the person films it with their phone and hands the
 // clip back, the take is checked right here on the device, and the director says to keep it or
@@ -34,6 +38,11 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   const [swapping, startSwap] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const files = useRef(new Map<string, File>());
+  // Filming through the live camera (the phone's or the computer's), or with the camera app.
+  const [camera, setCamera] = useState(false);
+  const [holdUntil, setHoldUntil] = useState(0);
+  // The last take moves on to the next shot by itself, unless someone moved on first.
+  const advance = useRef(0);
 
   // The plan as the server last sent it (a swapped shot arrives this way).
   const [seen, setSeen] = useState(plan.shots);
@@ -59,6 +68,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   const unsaved = takes.filter((t) => t.good && t.path && !t.uploaded && saving[t.id] !== "saved");
 
   const say = (text: string) => {
+    setHoldUntil(quietAfter(text));
     if (!sound) return;
     speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) });
   };
@@ -92,7 +102,25 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     } else setSaving((s) => ({ ...s, [take.id]: "failed" }));
   };
 
-  // A clip came back from the camera (or was dropped in): look at it, judge it, say so.
+  // A take, measured: judge it, say so, and keep it if it's good (a retake is only noted).
+  // Through the live camera, a good take moves on to the next shot by itself.
+  const judgeTake = async (file: File, look: Look) => {
+    const number = takes.filter((t) => t.shotId === shot.id).length + 1;
+    const verdict = judge(look.measures, shot, number, plan.aspect ?? "9:16");
+    const result: Checked = { shot, file, look, verdict, takeNumber: number };
+    setChecked(result);
+    const remaining = left - (verdict.good && !kept.has(shot.id) ? 1 : 0);
+    say(verdict.good ? `${verdict.say} ${remaining === 0 ? "That was the last one." : `${COUNT[remaining] ?? remaining} more.`}` : verdict.say);
+    await keep(result, false);
+    if (camera && verdict.good && remaining > 0) {
+      // The next shot still to film (the one just kept isn't in `kept` yet), announced aloud.
+      const following = shots.find((s) => s.id !== shot.id && !kept.has(s.id)) ?? null;
+      const ticket = ++advance.current;
+      setTimeout(() => advance.current === ticket && goTo(following), 3200);
+    }
+  };
+
+  // A clip came back from the camera app (or was dropped in): look at it, then judge it.
   const take = async (file: File | undefined) => {
     if (!file || checking) return;
     setProblem(null);
@@ -101,15 +129,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     setChecking(true);
     hush();
     try {
-      const look = await lookAt(file);
-      const number = takes.filter((t) => t.shotId === shot.id).length + 1;
-      const verdict = judge(look.measures, shot, number);
-      const result: Checked = { shot, file, look, verdict, takeNumber: number };
-      setChecked(result);
-      const remaining = left - (verdict.good && !kept.has(shot.id) ? 1 : 0);
-      say(verdict.good ? `${verdict.say} ${remaining === 0 ? "That was the last one." : `${COUNT[remaining] ?? remaining} more.`}` : verdict.say);
-      // A good take is kept at once; a retake is only noted.
-      await keep(result, false);
+      await judgeTake(file, await lookAt(file));
     } catch {
       setProblem("I couldn't open that clip on this device. Film it again and choose the new clip.");
       setChecked(null);
@@ -119,7 +139,18 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     }
   };
 
+  // The live camera filmed a take: it was measured while it was filmed.
+  const liveTake = async (file: File, look: Look) => {
+    setChecking(true);
+    try {
+      await judgeTake(file, look);
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const goTo = (target: Shot | null) => {
+    advance.current++;
     setChecked(null);
     setProblem(null);
     setPicked(target?.id ?? null);
@@ -128,8 +159,16 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
 
   const start = () => {
     setStarted(true);
+    // The live camera when this device has one the browser can use; the camera app otherwise.
+    if (canFilmLive()) setCamera(true);
     say(lineFor(shot, index));
   };
+  const filmingLive = camera && started && !(allKept && !picked && !checked);
+  // When the camera comes up, the stage scrolls into view: the brief above can wait.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (filmingLive) root.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [filmingLive]);
 
   const retry = async (takeId: string) => {
     const file = files.current.get(takeId);
@@ -152,7 +191,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
 
   return (
     <div
-      className="flex flex-col gap-5"
+      ref={root}
+      className="flex scroll-mt-4 flex-col gap-5"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -189,7 +229,10 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
       <div className="grid gap-5 @min-[60rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         {/* What the director says. */}
         <div className="flex min-w-0 flex-col items-start gap-4 @min-[60rem]:pt-6">
-          <Orb state={checking ? "checking" : speaking ? "speaking" : "idle"} />
+          {/* On a phone the live picture comes first: the orb steps aside to keep it in view. */}
+          <div className={cx(filmingLive && "hidden @min-[60rem]:block")}>
+            <Orb state={checking ? "checking" : speaking ? "speaking" : "idle"} />
+          </div>
           <p className="kicker">{checking ? "Checking" : "Director"}</p>
           <p className="max-w-[520px] font-display text-[23px] leading-[1.28] font-medium tracking-[-0.012em] text-ink @min-[60rem]:text-[27px]" aria-live="polite">
             {checking ? "Checking your shot." : verdict ? verdict.say : allKept && !picked ? (done ? "Done. Everything is sorted. Your footage is ready." : "That's every shot. Let me sort your footage.") : !started ? `${shots.length} shots, about ${shots.reduce((t, s) => t + s.hold, 0)} seconds of footage. I'll give you one at a time and check each take.` : lineFor(shot, index)}
@@ -216,6 +259,14 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               <Button variant="primary" onClick={() => goTo(null)} className="h-12 px-7 text-[15px]">
                 {left ? "Next shot" : "Finish"}
               </Button>
+            ) : filmingLive ? (
+              verdict &&
+              !verdict.good &&
+              checked && (
+                <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: "Kept." } }))}>
+                  Keep it anyway
+                </Button>
+              )
             ) : (
               <>
                 <Button variant="primary" disabled={checking} onClick={() => input.current?.click()} className="h-12 px-7 text-[15px]">
@@ -229,11 +280,50 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               </>
             )}
           </div>
-          {started && !verdict && !checking && !allKept && <p className="hidden text-[12.5px] text-muted @min-[60rem]:block">Film on your phone, then choose the clip here, or drop it on this window.</p>}
+          {started && !filmingLive && !verdict && !checking && !allKept && (
+            <p className="text-[12.5px] text-muted">
+              <span className="hidden @min-[60rem]:inline">Film on your phone, then choose the clip here, or drop it on this window. </span>
+              {canFilmLive() && (
+                <button type="button" onClick={() => setCamera(true)} className="font-medium text-accent">
+                  Film here with the live camera
+                </button>
+              )}
+            </p>
+          )}
+          {/* Through the live camera, what the shot needs stays in view beside the picture. */}
+          {filmingLive && <ShotNotes shot={shot} index={index} total={shots.length} />}
         </div>
 
-        {/* The shot, or the take that was just checked. */}
-        {checked || checking ? (
+        {/* The live camera; or the shot, or the take that was just checked. */}
+        {filmingLive ? (
+          <div className="order-first flex min-w-0 flex-col gap-3 @min-[60rem]:order-none">
+            <LiveCamera
+              shot={shot}
+              aspect={plan.aspect ?? "9:16"}
+              holdUntil={holdUntil}
+              onSay={say}
+              onRecordStart={() => {
+                advance.current++;
+                setChecked(null);
+                setProblem(null);
+              }}
+              onTake={(file, look) => void liveTake(file, look)}
+              onClose={() => setCamera(false)}
+            />
+            {checked && (
+              <ul className="flex flex-wrap justify-center gap-1.5" aria-label="How the take was">
+                <li className={cx("rounded-full px-2.5 py-1 text-[12px] font-semibold", verdict?.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
+                  {verdict?.badge} · {verdict?.good ? "saved" : "retake"}
+                </li>
+                {(verdict?.findings ?? []).map((f) => (
+                  <li key={f.key} className={cx("rounded-full px-2.5 py-1 text-[12px]", f.ok ? "bg-white/[0.07] text-ink-2" : "bg-danger-soft text-danger")}>
+                    {f.label}: {f.value}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : checked || checking ? (
           <section className={cx("frost flex min-w-0 gap-4 rounded-[22px] p-4 @min-[40rem]:p-5", dragging && "ring-2 ring-accent")}>
             <div className="relative aspect-[9/16] w-[42%] max-w-[210px] shrink-0 overflow-hidden rounded-[14px] bg-black/40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -365,6 +455,35 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           })}
         </ul>
       )}
+    </div>
+  );
+}
+
+// What the shot needs, in a few lines, beside the live camera: what is said and the text that
+// goes on screen (a script's shot), how to film it, how long to hold it.
+function ShotNotes({ shot, index, total }: { shot: Shot; index: number; total: number }) {
+  return (
+    <div className="frost flex w-full max-w-[520px] flex-col gap-2.5 rounded-[18px] p-4 text-[13.5px]">
+      <p className="kicker">
+        Shot {index + 1} of {total} · {shot.place}
+      </p>
+      <p className="text-[16px] font-semibold text-ink">{shot.title}</p>
+      {shot.lines && (
+        <p className="text-[15px] leading-relaxed text-ink">
+          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Lines</span>« {shot.lines} »
+        </p>
+      )}
+      {shot.onScreen && (
+        <p className="text-ink-2">
+          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">On screen</span>
+          {shot.onScreen}
+        </p>
+      )}
+      <p className="text-ink-2">
+        <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">How</span>
+        {shot.setup} · {shot.camera === "front" ? "selfie camera" : "back camera"} · hold {shot.hold}s
+      </p>
+      {shot.tip && <p className="text-[12.5px] text-muted">{shot.tip}</p>}
     </div>
   );
 }
