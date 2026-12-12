@@ -8,6 +8,7 @@ import { getBrand } from "@/lib/brand-server";
 import { asPlan, type PlanIdea } from "@/lib/agent-types";
 import { answeredCount, readAnswers } from "@/lib/questionnaire";
 import { queueRuns, startProduction, startWorkers } from "@/lib/production";
+import { approveInClientsPlace } from "@/lib/scripts";
 import { deliver } from "@/lib/notify";
 import type { Json } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -190,6 +191,20 @@ export async function sendScripts(_: ActionResult, formData: FormData): Promise<
   }
   refresh();
   return done(`${plural(ready.length, "script")} sent to the client for approval.`);
+}
+
+// The studio manager approves every finished script in the client's place, skipping their review
+// (a client with no login, or one who said yes another way).
+export async function approveScriptsForClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await requireRole("admin");
+  const client = await visibleClient(text(formData, "clientId"));
+  if (!client) return fail("Client not found.");
+  const { data: videos } = await (await createClient()).from("videos").select("id").eq("client_id", client.id).eq("internal", false);
+  const approved = await approveInClientsPlace((videos ?? []).map((v) => v.id), viewer.id).catch(() => null);
+  if (approved === null) return fail("Couldn't approve the scripts.");
+  if (!approved.length) return fail("No finished script is waiting for approval.");
+  refresh();
+  return done(`${plural(approved.length, "script")} approved without the client. Schedule the shoot below.`);
 }
 
 // ---------------------------------------------------------------- 4. shoots

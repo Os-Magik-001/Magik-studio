@@ -7,9 +7,10 @@ import { clientMemory } from "@/lib/memory";
 import { motionLibrary } from "@/lib/motion-prompts";
 import { describeReferences, loadReferences } from "@/lib/references";
 import type { Json } from "@/lib/database.types";
+import { notify } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
-import { parseShotList, type RevisionKind, type ScriptStatus } from "@/lib/workflow";
+import { parseShotList, videoStatusIndex, type RevisionKind, type ScriptStatus } from "@/lib/workflow";
 
 // A script's versions, its thread and the scriptwriter, shared by the video page's actions and
 // the agents' background worker (@/lib/production).
@@ -65,6 +66,41 @@ export async function approvalAfter(current: CurrentScript, body: string, viewer
     : { data: null };
   if (approver && approver.role !== "client") return { approved_by: viewerId, approved_at: new Date().toISOString() };
   return { status: "draft", approved_by: null, approved_at: null };
+}
+
+// The studio manager approves finished scripts in the client's place (a client with no login, or
+// one who said yes on the phone), skipping their review. It counts as the studio's approval
+// (approved_by is the manager): the video moves on to the shoot and the crew hears it, as after
+// a client's approval. A script the client asked to change, or one the scriptwriter is still
+// writing, is left alone. Returns the titles approved.
+export async function approveInClientsPlace(videoIds: string[], by: string) {
+  if (!videoIds.length) return [];
+  const db = await agencyDb();
+  const [{ data: rows }, { data: writing }] = await Promise.all([
+    db.from("scripts").select("video_id, body, videos(title, status)").in("video_id", videoIds).in("status", ["draft", "client_review"]),
+    db.from("agent_runs").select("video_id").eq("agent", "scriptwriter").in("status", ["queued", "running"]).in("video_id", videoIds),
+  ]);
+  const busy = new Set((writing ?? []).map((r) => r.video_id));
+  const ready = (rows ?? []).filter((r) => r.body.trim() && !busy.has(r.video_id));
+  if (!ready.length) return [];
+
+  const { error } = await db
+    .from("scripts")
+    .update({ status: "approved", approved_at: new Date().toISOString(), approved_by: by, client_note: null })
+    .in("video_id", ready.map((r) => r.video_id))
+    .in("status", ["draft", "client_review"]);
+  if (error) throw new Error("Couldn't approve the scripts.");
+
+  for (const r of ready) {
+    const video = r.videos;
+    // Forward only: a video already shot or in the edit stays where it is.
+    if (video && videoStatusIndex(video.status) < videoStatusIndex("shoot")) await db.from("videos").update({ status: "shoot" }).eq("id", r.video_id);
+    await notify(
+      { videoId: r.video_id, editor: true, videographer: true, admins: true, exclude: by },
+      { kind: "script_approved", title: `Script approved: ${video?.title ?? "a video"}`, body: "Approved by the studio. Ready to shoot." },
+    );
+  }
+  return ready.map((r) => r.videos?.title ?? "a video");
 }
 
 // A shot keeps its tick from the set when the new list still has it.

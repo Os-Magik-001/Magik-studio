@@ -163,6 +163,10 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
   const toWrite = preShoot.filter((v) => !writing.has(v.id) && !!v.brief?.trim() && !v.scripts?.body.trim() && v.scripts?.status !== "approved").length;
   const toRevise = preShoot.filter((v) => !writing.has(v.id) && v.scripts?.status === "changes_requested").length;
   const toSend = preShoot.filter((v) => !writing.has(v.id) && v.scripts?.status === "draft" && !!v.scripts.body.trim()).length;
+  // Finished scripts the studio manager can approve in the client's place.
+  const toApprove = isAdmin
+    ? preShoot.filter((v) => !writing.has(v.id) && (v.scripts?.status === "draft" || v.scripts?.status === "client_review") && !!v.scripts.body.trim()).length
+    : 0;
   const approved = preShoot.filter((v) => v.scripts?.status === "approved");
   const soon = (v: (typeof all)[number]) => v.shoots.some((s) => Date.parse(s.starts_at) > Date.now() - 12 * 3600_000);
   const shot = (v: (typeof all)[number]) => v.shoots.length > 0;
@@ -365,8 +369,10 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
               })}
             </ul>
           )}
-          {connected ? <ScriptActions clientId={client.id} toWrite={toWrite} toRevise={toRevise} toSend={toSend} /> : null}
+          {/* Writing needs the AI; sending and approving don't. */}
+          <ScriptActions clientId={client.id} toWrite={connected ? toWrite : 0} toRevise={connected ? toRevise : 0} toSend={toSend} toApprove={toApprove} />
           {toSend > 0 && <p className="text-xs text-muted">Read them first: each opens on its video page. The client gets one message for all of them and approves each script on their side.</p>}
+          {toApprove > 0 && <p className="text-xs text-muted">No login for the client, or they said yes another way? Skip their approval: the scripts count as approved by the studio and the shoot can be scheduled.</p>}
         </Step>
 
         {/* 4. The shoot */}

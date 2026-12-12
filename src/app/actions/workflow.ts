@@ -11,7 +11,7 @@ import { notConnected } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
 import { adaptScript, describeDesigns } from "@/lib/agents";
 import { templateById } from "@/lib/design-templates";
-import { approvalAfter, designChoices, direct, isDesigned, keepCurrent, record, reviseWithScriptwriter, sameText, sameVersion, withTicks, writeScript, type CurrentScript, type Version } from "@/lib/scripts";
+import { approvalAfter, approveInClientsPlace, designChoices, direct, isDesigned, keepCurrent, record, reviseWithScriptwriter, sameText, sameVersion, withTicks, writeScript, type CurrentScript, type Version } from "@/lib/scripts";
 import { asFindings } from "@/lib/agent-types";
 import { clientMemory } from "@/lib/memory";
 import { motionLibrary } from "@/lib/motion-prompts";
@@ -351,6 +351,30 @@ export async function sendScriptToClient(_: ActionResult, formData: FormData): P
   );
   refresh();
   return done("Sent to the client for approval.");
+}
+
+// The studio manager skips the client's approval: for a client with no login, or one who said
+// yes another way. The script counts as approved by the studio.
+export async function approveScriptForClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await requireRole("admin");
+  const videoId = text(formData, "videoId");
+  const video = await visibleVideo(videoId);
+  if (!video) return fail("Video not found.");
+
+  const admin = await agencyDb();
+  const [{ data: script }, { count: writing }] = await Promise.all([
+    admin.from("scripts").select("body, status").eq("video_id", videoId).maybeSingle(),
+    admin.from("agent_runs").select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("agent", "scriptwriter").in("status", ["queued", "running"]),
+  ]);
+  if (!script?.body.trim()) return fail("Write the script before approving it.");
+  if (script.status === "approved") return fail("Already approved.");
+  if (script.status === "changes_requested") return fail("The client asked for changes: make them first, or save the script, then approve it.");
+  if (writing) return fail("The scriptwriter is still writing it.");
+
+  const approved = await approveInClientsPlace([videoId], viewer.id).catch(() => null);
+  if (!approved?.length) return fail("Couldn't approve the script.");
+  refresh();
+  return done("Approved without the client. The shoot can go ahead.");
 }
 
 export async function decideScript(_: ActionResult, formData: FormData): Promise<ActionResult> {

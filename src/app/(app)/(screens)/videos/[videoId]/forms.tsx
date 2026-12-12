@@ -25,6 +25,7 @@ import {
   registerFootage,
   reviseScriptWithClaude,
   saveDesignTemplates,
+  approveScriptForClient,
   saveScript,
   sendScriptToClient,
 } from "@/app/actions/workflow";
@@ -123,6 +124,7 @@ export function ScriptEditor({
   version,
   designed,
   collapsed = false,
+  canApprove = false,
 }: {
   videoId: string;
   body: string;
@@ -139,6 +141,8 @@ export function ScriptEditor({
   designed: boolean;
   // The script reads above the form: its text fields fold away until someone edits it.
   collapsed?: boolean;
+  // The studio manager may approve it in the client's place.
+  canApprove?: boolean;
 }) {
   const brand = useBrand();
   // Remount the textareas after Claude writes a new draft, or the script changed elsewhere.
@@ -188,15 +192,28 @@ export function ScriptEditor({
         </ActionForm>
       </details>
 
-      <ActionForm action={sendScriptToClient} className="border-t border-line pt-4">
-        <input type="hidden" name="videoId" value={videoId} />
-        <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton pendingText="Sending…">
-            {status === "client_review" ? "Resend to client" : "Send to client for approval"}
-          </SubmitButton>
-          <span className="text-xs text-muted">Save your edits first. The client sees the last saved version.</span>
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <div className="flex flex-wrap items-start gap-3">
+          <ActionForm action={sendScriptToClient}>
+            <input type="hidden" name="videoId" value={videoId} />
+            <SubmitButton pendingText="Sending…">
+              {status === "client_review" ? "Resend to client" : "Send to client for approval"}
+            </SubmitButton>
+          </ActionForm>
+          {canApprove && body.trim() && (status === "draft" || status === "client_review") && (
+            <ActionForm action={approveScriptForClient}>
+              <input type="hidden" name="videoId" value={videoId} />
+              <SubmitButton variant="secondary" pendingText="Approving…">
+                Skip the client&apos;s approval
+              </SubmitButton>
+            </ActionForm>
+          )}
         </div>
-      </ActionForm>
+        <span className="text-xs text-muted">
+          Save your edits first. The client sees the last saved version.
+          {canApprove && " Skipping their approval counts as the studio's approval; the shoot can then be scheduled."}
+        </span>
+      </div>
     </div>
   );
 }

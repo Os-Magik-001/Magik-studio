@@ -6,7 +6,7 @@ import { ArrowRight, Check } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { TzOffset } from "@/components/field";
 import { Input, Select, Textarea, cx } from "@/components/ui";
-import { createPlannedVideos, planMonth, scheduleShootDay, sendScripts, startProductionNow, writeScripts } from "@/app/actions/production";
+import { approveScriptsForClient, createPlannedVideos, planMonth, scheduleShootDay, sendScripts, startProductionNow, writeScripts } from "@/app/actions/production";
 import { requestTrendResearch } from "@/app/actions/agents";
 import type { PlanIdea } from "@/lib/agent-types";
 
@@ -183,8 +183,21 @@ export function CreateVideosForm({
   );
 }
 
-export function ScriptActions({ clientId, toWrite, toRevise, toSend }: { clientId: string; toWrite: number; toRevise: number; toSend: number }) {
-  if (!toWrite && !toRevise && !toSend) return null;
+export function ScriptActions({
+  clientId,
+  toWrite,
+  toRevise,
+  toSend,
+  toApprove = 0,
+}: {
+  clientId: string;
+  toWrite: number;
+  toRevise: number;
+  toSend: number;
+  // Finished scripts the studio manager may approve in the client's place (0 for everyone else).
+  toApprove?: number;
+}) {
+  if (!toWrite && !toRevise && !toSend && !toApprove) return null;
   return (
     <div className="flex flex-wrap items-start gap-2">
       {toWrite > 0 && (
@@ -207,6 +220,14 @@ export function ScriptActions({ clientId, toWrite, toRevise, toSend }: { clientI
           <input type="hidden" name="clientId" value={clientId} />
           <SubmitButton variant={toWrite || toRevise ? "secondary" : "primary"} pendingText="Sending…">
             Send {plural(toSend, "script")} to the client
+          </SubmitButton>
+        </ActionForm>
+      )}
+      {toApprove > 0 && (
+        <ActionForm action={approveScriptsForClient}>
+          <input type="hidden" name="clientId" value={clientId} />
+          <SubmitButton variant={toWrite || toRevise || toSend ? "secondary" : "primary"} pendingText="Approving…">
+            <Check size={14} aria-hidden /> Skip the client&apos;s approval ({toApprove})
           </SubmitButton>
         </ActionForm>
       )}

@@ -313,6 +313,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 designed={designed}
                 // With a script to read above, the text fields fold away.
                 collapsed={!!script?.body.trim()}
+                canApprove={viewer.role === "admin"}
               />
             )}
             {(script?.body.trim() || script?.edit_prompt?.trim() || entries.length > 0) && (
