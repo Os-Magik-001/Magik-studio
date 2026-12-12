@@ -27,10 +27,13 @@ export async function createClientAccount(_: ActionResult, formData: FormData): 
   const name = text(formData, "name");
   if (!name) return fail("Give the client a name.");
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("clients").insert({ name }).select("id").single();
+  // Written with the server's key after the role check, as onboarding does: since the agency walls,
+  // the clients read policy looks the row up again (private.can_access_client), which can't see a
+  // row inserted by the same statement, so a signed-in insert ... returning was always refused.
+  const admin = await agencyDb();
+  const { data, error } = await admin.from("clients").insert({ name: name.slice(0, 120) }).select("id").single();
   if (error) return fail("Couldn't create the client.");
-  await supabase.from("brand_kits").insert({ client_id: data.id });
+  await admin.from("brand_kits").insert({ client_id: data.id });
   redirect(`/clients/${data.id}`);
 }
 
