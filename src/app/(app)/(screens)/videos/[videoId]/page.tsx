@@ -70,7 +70,10 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
   const { videoId } = await params;
   const viewer = await requireRole("admin", "editor");
   // A studio that turned the Sound app off gets no link to it.
-  const hidden = (await getBrand()).hiddenApps;
+  const brand = await getBrand();
+  const hidden = brand.hiddenApps;
+  // A studio without a videographer: no shoot to book, the footage comes straight in.
+  const crew = brand.crew;
   const soundOn = !hidden.includes("sounds");
   const directorOn = !hidden.includes("director");
   const found = await visibleVideo(videoId);
@@ -170,6 +173,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
     footageComplete: !!video.footage_complete_at,
     job: openJobs[0] ? { status: openJobs[0].status as "queued" | "running", progress: openJobs[0].progress } : lastJob?.status === "failed" ? { status: "failed", progress: null } : null,
     version: latest ? { number: latest.number, status: latest.status } : null,
+    crew,
   };
   const next = nextStep(facts);
   const states = stepStates({ ...facts, designed, hasDesign: !!designBrief, hasSound: !!sound, references: refs.length });
@@ -261,7 +265,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="script"
             state={states.script}
-            title={t("Script & shot list", "Script et liste de plans")}
+            title={t("Script", "Script")}
             description={t("The scriptwriter drafts it, you finalize it, the client approves it before the shoot.", "Le scénariste l'écrit, vous le finalisez, le client l'approuve avant le tournage.")}
             actions={<ScriptStatusBadge status={scriptStatus} />}
           >
@@ -344,7 +348,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 t={t}
               />
             )}
-            {shootPlan && (
+            {crew && shootPlan && (
               <details className="mt-5 rounded-xl border border-line p-4">
                 <summary className="cursor-pointer text-sm font-medium text-ink">
                   {t(
@@ -391,22 +395,22 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="shoot"
             state={states.shoot}
-            title={t("Shoot & footage", "Tournage et images")}
+            title={crew ? t("Shoot & footage", "Tournage et images") : t("Footage", "Images")}
             description={
               t(`${footage?.length ?? 0} footage ${footage?.length === 1 ? "file" : "files"}`, `${footage?.length ?? 0} fichier${(footage?.length ?? 0) > 1 ? "s" : ""} d'images`) +
               (video.footage_complete_at ? t(" · marked complete", " · marqué complet") : "")
             }
           >
-            <div className="grid gap-6 @min-[48rem]:grid-cols-2">
+            <div className={crew ? "grid gap-6 @min-[48rem]:grid-cols-2" : "flex flex-col gap-6"}>
               <div className="flex flex-col gap-3">
-                <h3 className="text-[13px] font-medium text-ink-2">{t("Shoot", "Tournage")}</h3>
+                {crew && <h3 className="text-[13px] font-medium text-ink-2">{t("Shoot", "Tournage")}</h3>}
                 {directorOn && script?.body.trim() && (
                   <div className="flex flex-wrap items-center gap-3">
                     <FilmItButton videoId={video.id} variant="secondary" size="sm" />
                     <span className="text-[12px] text-muted">{t("Shot by shot from this script; kept clips land in the footage below.", "Plan par plan à partir de ce script; les prises gardées arrivent dans les images ci-dessous.")}</span>
                   </div>
                 )}
-                {shoots?.map((s) => (
+                {crew && shoots?.map((s) => (
                   <div key={s.id} className="flex items-start gap-3 rounded-xl border border-line p-3 text-[13px]">
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink">
@@ -423,7 +427,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                     </form>
                   </div>
                 ))}
-                <ScheduleShootForm videoId={video.id} />
+                {crew && <ScheduleShootForm videoId={video.id} />}
               </div>
               <div className="flex flex-col gap-3">
                 <h3 className="text-[13px] font-medium text-ink-2">{t("Raw footage", "Images brutes")}</h3>
@@ -595,7 +599,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                   videographerId: video.videographer_id ?? "",
                 }}
                 editors={people("editor")}
-                videographers={people("videographer")}
+                videographers={crew ? people("videographer") : []}
               />
             </div>
           </section>

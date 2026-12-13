@@ -39,6 +39,8 @@ export type PipelineFacts = {
   job: { status: "queued" | "running" | "failed"; progress: string | null } | null;
   // The newest version.
   version: { number: number; status: VersionStatus } | null;
+  // The studio works with a videographer and booked shoots (brand.crew); off, it films itself.
+  crew?: boolean;
 };
 
 export type NextStep = { label: L; who: Who; step: StepKey };
@@ -51,10 +53,14 @@ export function nextStep(f: PipelineFacts): NextStep {
       if (!f.script?.hasBody) return { label: l("Write the script with the scriptwriter", "Écrire le script avec le scénariste"), who: "studio", step: "script" };
       if (f.script.status === "client_review") return { label: l("Waiting for the client to approve the script", "En attente de l'approbation du script"), who: "client", step: "script" };
       if (f.script.status === "changes_requested") return { label: l("The client asked for script changes", "Le client demande des changements au script"), who: "studio", step: "script" };
-      if (f.script.status === "approved") return { label: l("Script approved: plan the shoot", "Script approuvé : planifier le tournage"), who: "studio", step: "shoot" };
+      if (f.script.status === "approved")
+        return f.crew === false
+          ? { label: l("Script approved: film it and add the footage", "Script approuvé : filmer et ajouter les images"), who: "studio", step: "shoot" }
+          : { label: l("Script approved: plan the shoot", "Script approuvé : planifier le tournage"), who: "studio", step: "shoot" };
       return { label: l("Send the script to the client", "Envoyer le script au client"), who: "studio", step: "script" };
     case "shoot":
-      if (f.footage) return { label: l(`${f.footage} footage file${f.footage > 1 ? "s" : ""} in: mark the footage complete`, `${f.footage} fichier${f.footage > 1 ? "s" : ""} reçu${f.footage > 1 ? "s" : ""} : marquer les images complètes`), who: "crew", step: "shoot" };
+      if (f.footage) return { label: l(`${f.footage} footage file${f.footage > 1 ? "s" : ""} in: mark the footage complete`, `${f.footage} fichier${f.footage > 1 ? "s" : ""} reçu${f.footage > 1 ? "s" : ""} : marquer les images complètes`), who: f.crew === false ? "studio" : "crew", step: "shoot" };
+      if (f.crew === false) return { label: l("Film it and add the footage", "Filmer et ajouter les images"), who: "studio", step: "shoot" };
       return { label: f.nextShoot ? l("Shoot on the planned day", "Tourner le jour prévu") : l("Plan the shoot", "Planifier le tournage"), who: f.nextShoot ? "crew" : "studio", step: "shoot" };
     case "footage_in":
       return f.footageComplete ? { label: l("Launch the edit", "Lancer le montage"), who: "studio", step: "edit" } : { label: l("Footage is in: start the edit", "Images reçues : lancer le montage"), who: "studio", step: "edit" };

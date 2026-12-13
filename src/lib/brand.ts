@@ -34,6 +34,9 @@ export type Brand = {
   look: "classic" | "simple" | "glass";
   // Apps this studio doesn't use (ids of @/lib/apps): out of the Dock, and their pages closed.
   hiddenApps: string[];
+  // A videographer and booked shoots. Off: the studio films itself, so a video goes from its
+  // approved script straight to its footage (no shoot to schedule, no videographer to pick).
+  crew: boolean;
 };
 
 export const MAGIK: Brand = {
@@ -55,6 +58,7 @@ export const MAGIK: Brand = {
   mascot: true,
   look: "classic",
   hiddenApps: [],
+  crew: true,
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -78,6 +82,7 @@ export const BrandRecord = z
     mascot: z.boolean(),
     look: z.enum(["classic", "simple", "glass"]),
     hiddenApps: z.array(z.string().regex(/^[a-z-]{1,30}$/)).max(30),
+    crew: z.boolean(),
   })
   .partial();
 
@@ -104,6 +109,7 @@ export function brandFrom(agency: { slug: string; name: string; brand: unknown }
           mascot: false,
           look: "classic",
           hiddenApps: [],
+          crew: true,
         };
   return { ...base, ...set, slug: agency.slug, logos: { ...base.logos, ...set.logos } };
 }

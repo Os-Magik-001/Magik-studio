@@ -12,6 +12,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { WindowPage } from "@/components/desktop/window-page";
 import { ClientPipeline } from "./client-pipeline";
 import { getT } from "@/lib/i18n-server";
+import { getBrand } from "@/lib/brand-server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -34,7 +35,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 }
 
 async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters> }) {
-  const t = await getT();
+  const [t, { crew }] = await Promise.all([getT(), getBrand()]);
   const viewer = await requireRole("admin", "editor");
   const filters = await searchParams;
   const supabase = await createClient();
@@ -75,6 +76,7 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
     const job = jobsOf.get(v.id)?.[0];
     const version = versionsOf.get(v.id)?.[0] as { number: number; status: VersionStatus } | undefined;
     const facts: PipelineFacts = {
+      crew,
       status: v.status,
       hasBrief: !!v.brief?.trim(),
       script: s ? { status: s.status, hasBody: !!s.body.trim(), hasPrompt: !!s.edit_prompt?.trim() } : null,

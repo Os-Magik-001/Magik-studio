@@ -96,16 +96,18 @@ export function VideoDetailsForm({
               ))}
             </Select>
           </Field>
-          <Field label={t("Videographer", "Vidéaste")}>
-            <Select name="videographerId" defaultValue={video.videographerId}>
-              <option value="">{t("Unassigned", "Non assigné")}</option>
-              {videographers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          {videographers.length > 0 && (
+            <Field label={t("Videographer", "Vidéaste")}>
+              <Select name="videographerId" defaultValue={video.videographerId}>
+                <option value="">{t("Unassigned", "Non assigné")}</option>
+                {videographers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
         </>
       )}
       <SubmitButton variant="secondary">{t("Save details", "Enregistrer")}</SubmitButton>

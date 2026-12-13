@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, CircleAlert } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronRight, CircleAlert, Clapperboard, FileText, Palette, Upload, Video } from "lucide-react";
 import { displayName, type Viewer } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
 import { notConnected } from "@/lib/brand";
@@ -14,6 +14,8 @@ import { createClient } from "@/lib/supabase/server";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LocalDate } from "@/components/local-date";
 import { ScriptPdfLink } from "@/components/scripts/pdf-link";
+import { ScriptDocument } from "@/components/scripts/script-document";
+import { readBeats } from "@/lib/script-view";
 import { cx } from "@/components/ui";
 import { CreateVideosForm, PlanForm, ResearchForm, ScriptActions, ShootDayForm, StartProductionButton } from "./forms";
 import { friendlyError } from "@/lib/errors";
@@ -67,12 +69,46 @@ const STATE_LABEL: Record<State, L> = {
   failed: l("Needs you", "À vous"),
 };
 
+// The steps at a glance: one tile each, lit by where it stands; a tile jumps to its step.
+function Strip({ items }: { items: { n: number; label: string; icon: ReactNode; state: State }[] }) {
+  return (
+    <nav aria-hidden className="flex items-start px-3 pt-5 pb-1 @min-[40rem]:px-6">
+      {items.map((it, i) => (
+        <a key={it.n} href={`#step-${it.n}`} tabIndex={-1} className="group relative flex min-w-0 flex-1 flex-col items-center gap-2">
+          {i < items.length - 1 && (
+            <span className={cx("absolute top-[23px] left-[calc(50%+30px)] h-[2px] w-[calc(100%-60px)] rounded-full", it.state === "done" ? "bg-success/60" : "bg-white/10")} />
+          )}
+          <span
+            className={cx(
+              "relative flex h-12 w-12 items-center justify-center rounded-[15px] transition-transform group-hover:-translate-y-0.5",
+              it.state === "done" && "bg-success/15 text-success shadow-[inset_0_0_0_1px_rgba(48,209,88,0.35)]",
+              (it.state === "busy" || it.state === "current") && "bg-accent text-accent-ink shadow-[0_0_0_4px_rgb(var(--accent-rgb)/0.16),0_8px_24px_-6px_rgb(var(--accent-rgb)/0.6)]",
+              it.state === "ready" && "bg-accent-soft text-accent shadow-[inset_0_0_0_1.5px_rgb(var(--accent-rgb)/0.5)]",
+              it.state === "failed" && "bg-danger-soft text-danger shadow-[inset_0_0_0_1.5px_rgba(255,69,58,0.5)]",
+              it.state === "todo" && "bg-white/[0.06] text-muted shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)]",
+            )}
+          >
+            {it.icon}
+            {it.state === "done" && (
+              <span className="absolute -top-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-success text-success-ink">
+                <Check size={11} strokeWidth={3} />
+              </span>
+            )}
+            {it.state === "busy" && <span className="absolute inset-0 animate-ping rounded-[15px] bg-accent/30" />}
+          </span>
+          <span className={cx("max-w-full truncate px-1 text-[11.5px] font-medium", it.state === "todo" ? "text-muted" : "text-ink-2")}>{it.label}</span>
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 // `who`: the agents (and people) who do the step.
 async function Step({ n, title, who, state, summary, last, children }: { n: number; title: string; who: string; state: State; summary: ReactNode; last?: boolean; children?: ReactNode }) {
   const t = await getT();
   const open = state !== "done" && state !== "todo";
   return (
-    <li className="relative grid grid-cols-[32px_1fr] gap-x-4 px-5 py-5">
+    <li id={`step-${n}`} className="relative grid scroll-mt-20 grid-cols-[32px_1fr] gap-x-4 px-5 py-5">
       {!last && <span aria-hidden className={cx("absolute top-[52px] bottom-0 left-[35px] w-px", state === "done" ? "bg-success/50" : "bg-white/10")} />}
       <Dot n={n} state={state} />
       <div className="min-w-0">
@@ -89,7 +125,7 @@ async function Step({ n, title, who, state, summary, last, children }: { n: numb
           >
             {t(STATE_LABEL[state])}
           </span>
-          <span className="text-xs text-muted">{who}</span>
+          <span className="step-who text-xs text-muted">{who}</span>
         </div>
         <div className="mt-1 text-[13.5px] text-ink-2">{summary}</div>
         {children &&
@@ -138,14 +174,14 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
   const [supabase, t] = await Promise.all([createClient(), getT()]);
   const n = (k: number, one: L, many: L) => count(t.lang, k, one, many);
   const videosN = (k: number) => n(k, ...VIDEO);
-  const crew = (keys: RosterKey[]) => keys.map((k) => t(ROSTER[k].name)).join(" · ");
+  const roster = (keys: RosterKey[]) => keys.map((k) => t(ROSTER[k].name)).join(" · ");
   const [{ data: client }, { data: form }, { data: strategy }, { data: reports }, { data: runs }, { data: videos }, { data: people }, { data: team }] = await Promise.all([
     supabase.from("clients").select("id, name, pack:packs(name, videos_per_month)").eq("id", clientId).single(),
     supabase.from("brand_questionnaires").select("answers").eq("client_id", clientId).maybeSingle(),
     supabase.from("brand_strategies").select("niche, keywords, reference_accounts, pillars, updated_at").eq("client_id", clientId).maybeSingle(),
     supabase.from("trend_reports").select("id, status, progress, error, hashtags, accounts, reels, findings, created_at, finished_at").eq("client_id", clientId).order("created_at", { ascending: false }).limit(4),
     supabase.from("agent_runs").select("id, agent, status, progress, error, video_id, output, created_at, finished_at").eq("client_id", clientId).order("created_at", { ascending: false }).limit(80),
-    supabase.from("videos").select("id, title, status, brief, videographer_id, created_at, scripts(status, body), shoots(starts_at)").eq("client_id", clientId).eq("internal", false).order("created_at"),
+    supabase.from("videos").select("id, title, status, brief, videographer_id, created_at, scripts(status, body, beats), shoots(starts_at)").eq("client_id", clientId).eq("internal", false).order("created_at"),
     supabase.from("profiles").select("id, full_name, email, role").in("role", ["editor", "videographer"]).order("full_name"),
     supabase.from("client_team").select("user_id").eq("client_id", clientId),
   ]);
@@ -170,7 +206,9 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
   const findings = asFindings(doneReport?.findings);
   const reels = asReels(doneReport?.reels);
   const editors = (people ?? []).filter((p) => p.role === "editor").map((p) => ({ id: p.id, name: displayName(p) }));
-  const videographers = (people ?? []).filter((p) => p.role === "videographer").map((p) => ({ id: p.id, name: displayName(p) }));
+  // A studio without a videographer films itself: no shoot step, no videographer to pick.
+  const crew = brand.crew;
+  const videographers = crew ? (people ?? []).filter((p) => p.role === "videographer").map((p) => ({ id: p.id, name: displayName(p) })) : [];
   const nameOf = new Map([...editors, ...videographers].map((p) => [p.id, p.name]));
   const teamIds = new Set((team ?? []).map((t) => t.user_id));
 
@@ -196,6 +234,8 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
     .flatMap((v) => v.shoots.filter((s) => Date.parse(s.starts_at) > Date.now() - 12 * 3600_000).map((s) => ({ at: s.starts_at, title: v.title, id: v.id, who: v.videographer_id })))
     .sort((a, b) => a.at.localeCompare(b.at));
   const later = all.filter((v) => !["script", "shoot"].includes(v.status));
+  // Approved, waiting for their footage (a studio that films itself).
+  const toFilm = crew ? [] : all.filter((v) => v.status === "shoot");
   const inStatus = (status: string) => all.filter((v) => v.status === status).length;
 
   // ------------------------------------------------------------ each step's state
@@ -204,8 +244,8 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
   const s2: State = busy(planner?.status) ? "busy" : planner?.status === "failed" && !plan ? "failed" : (plan && plan.ideas.some((i) => i.video_id)) || (!plan && all.length > 0) ? "done" : strategy ? "current" : "todo";
   const s3: State = writing.size ? "busy" : preShoot.length && preShoot.every((v) => v.scripts?.status === "approved") ? "done" : preShoot.length ? "current" : later.length ? "done" : "todo";
   const s4: State = approved.length && approved.every(shot) && !toShoot.length ? "done" : toShoot.length ? "current" : later.length && !preShoot.length ? "done" : "todo";
-  const s5: State = later.length ? (all.every((v) => v.status === "delivered") ? "done" : "current") : "todo";
-  const order = [s1, s2, s3, s4, s5];
+  const s5: State = later.length || toFilm.length ? (all.every((v) => v.status === "delivered") ? "done" : "current") : "todo";
+  const order = crew ? [s1, s2, s3, s4, s5] : [s1, s2, s3, s5];
   // The first step not done is "next"; later ones with something to do now are "ready".
   const firstOpen = order.findIndex((s) => s !== "done");
   const states = order.map((s, i) => (s === "current" && i !== firstOpen ? "ready" : s)) as State[];
@@ -249,7 +289,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
             <h2 id="production-title" className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
               {t("From the onboarding to the shoot", "De l'accueil client au tournage")}
             </h2>
-            <p className="mt-0.5 max-w-xl text-[13px] text-muted">{t("The agents work in the background; each step is one click.", "Les agents travaillent en arrière-plan; chaque étape se fait en un clic.")}</p>
+            <p className="prod-sub mt-0.5 max-w-xl text-[13px] text-muted">{t("The agents work in the background; each step is one click.", "Les agents travaillent en arrière-plan; chaque étape se fait en un clic.")}</p>
           </div>
           <Link href={`/agents?client=${client.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
             {t("Watch the agents", "Voir les agents")} <ArrowRight size={13} aria-hidden />
@@ -264,12 +304,21 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         </div>
       </div>
 
+      <Strip
+        items={[
+          { n: 1, label: t("Brand", "Marque"), icon: <Palette size={21} aria-hidden />, state: states[0] },
+          { n: 2, label: t("Plan", "Plan"), icon: <CalendarDays size={21} aria-hidden />, state: states[1] },
+          { n: 3, label: t("Scripts", "Scripts"), icon: <FileText size={21} aria-hidden />, state: states[2] },
+          ...(crew ? [{ n: 4, label: t("Shoot", "Tournage"), icon: <Video size={21} aria-hidden />, state: states[3] }] : []),
+          { n: crew ? 5 : 4, label: t("Edit", "Montage"), icon: <Clapperboard size={21} aria-hidden />, state: states[crew ? 4 : 3] },
+        ]}
+      />
       <ol>
         {/* 1. The brand and the research */}
         <Step
           n={1}
           title={t("Brand strategy & trend research", "Stratégie de marque et recherche de tendances")}
-          who={crew(["strategist", "researcher"])}
+          who={roster(["strategist", "researcher"])}
           state={states[0]}
           summary={
             strategy ? (
@@ -340,7 +389,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         <Step
           n={2}
           title={t("Plan the month", "Planifier le mois")}
-          who={crew(["planner"])}
+          who={roster(["planner"])}
           state={states[1]}
           summary={
             plan ? (
@@ -392,7 +441,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         <Step
           n={3}
           title={t("Scripts & the client's approval", "Scripts et approbation du client")}
-          who={`${crew(["scriptwriter", "motion"])} · ${t("the client approves", "le client approuve")}`}
+          who={`${roster(["scriptwriter", "motion"])} · ${t("the client approves", "le client approuve")}`}
           state={states[2]}
           summary={
             preShoot.length
@@ -414,10 +463,13 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                 const st = scriptState(v);
                 const run = writing.get(v.id) ?? lastWriter.get(v.id);
                 return (
-                  <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
-                    <Link href={`/videos/${v.id}#script`} className="min-w-0 flex-1 basis-56 truncate text-[13.5px] font-medium text-ink hover:text-accent">
+                  <li key={v.id}>
+                    <details className="group">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+                    <ChevronRight size={15} className={cx("shrink-0 text-muted transition-transform group-open:rotate-90", !v.scripts?.body.trim() && "opacity-0")} aria-hidden />
+                    <span className="min-w-0 flex-1 basis-56 truncate text-[13.5px] font-medium text-ink">
                       {v.title}
-                    </Link>
+                    </span>
                     <span className={cx("text-[12.5px]", SCRIPT_TONE[st])}>
                       {st === "writing"
                         ? `${run?.status === "queued" ? t("In line", "En file") : (run?.progress ?? t("Writing", "Écriture"))}…`
@@ -429,7 +481,30 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                               : t("Needs a brief", "Brief requis")
                             : t(SCRIPT_STATUS_LABEL[st])}
                     </span>
-                    {v.scripts?.body.trim() && st !== "writing" && <ScriptPdfLink videoId={v.id} label="PDF" className="h-7 px-2.5 text-[12px]" />}
+                    </summary>
+                    {v.scripts?.body.trim() && st !== "writing" ? (
+                      <div className="px-4 pt-1 pb-5">
+                        <ScriptDocument
+                          beats={readBeats(v.scripts.beats, v.scripts.body)}
+                          body={v.scripts.body}
+                          actions={
+                            <>
+                              <ScriptPdfLink videoId={v.id} label="PDF" className="h-8 px-3 text-[12.5px]" />
+                              <Link href={`/videos/${v.id}#script`} className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium text-accent hover:bg-white/[0.06]">
+                                {t("Open", "Ouvrir")} <ArrowRight size={13} aria-hidden />
+                              </Link>
+                            </>
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <div className="px-4 pb-3">
+                        <Link href={`/videos/${v.id}#script`} className="inline-flex items-center gap-1 text-[12.5px] font-medium text-accent hover:underline">
+                          {t("Open the video", "Ouvrir la vidéo")} <ArrowRight size={13} aria-hidden />
+                        </Link>
+                      </div>
+                    )}
+                    </details>
                   </li>
                 );
               })}
@@ -448,6 +523,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         </Step>
 
         {/* 4. The shoot */}
+        {crew && (
         <Step
           n={4}
           title={t("Send the shoots to the videographer", "Envoyer les tournages au vidéaste")}
@@ -496,16 +572,19 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
             <p className="text-[13px] text-muted">{t("Every approved video has had its shoot. Add another on a video's page.", "Chaque vidéo approuvée a eu son tournage. Ajoutez-en un autre sur la page d'une vidéo.")}</p>
           )}
         </Step>
+        )}
 
         {/* 5. The edit and the delivery */}
         <Step
-          n={5}
-          title={t("Edit & delivery", "Montage et livraison")}
-          who={`${crew(["engine", "sound"])} · ${t("the editor checks", "le monteur vérifie")}`}
-          state={states[4]}
+          n={crew ? 5 : 4}
+          title={crew ? t("Edit & delivery", "Montage et livraison") : t("Footage, edit & delivery", "Images, montage et livraison")}
+          who={`${roster(["engine", "sound"])} · ${t("the editor checks", "le monteur vérifie")}`}
+          state={states[crew ? 4 : 3]}
           last
           summary={
-            later.length
+            toFilm.length && !later.length
+              ? t(`${videosN(toFilm.length)} ready to film: add their footage.`, `${videosN(toFilm.length)} prête${toFilm.length > 1 ? "s" : ""} à filmer : ajoutez les images.`)
+              : later.length
               ? [
                   inStatus("footage_in") && t(`${inStatus("footage_in")} with footage in`, `${inStatus("footage_in")} avec images reçues`),
                   inStatus("editing") && t(`${inStatus("editing")} editing`, `${inStatus("editing")} en montage`),
@@ -519,6 +598,17 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
               : t("The edit starts once the footage is complete; the editor checks each cut before the client sees it.", "Le montage démarre dès que les images sont complètes; le monteur vérifie chaque version avant le client.")
           }
         >
+          {toFilm.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {toFilm.map((v) => (
+                <li key={v.id}>
+                  <Link href={`/videos/${v.id}#shoot`} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[12.5px] font-medium text-ink shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)] hover:bg-white/[0.12]">
+                    <Upload size={13} aria-hidden /> {v.title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           {later.length > 0 && (
             <Link href="/pipeline" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
               {t("Open the pipeline", "Ouvrir le pipeline")} <ArrowRight size={13} aria-hidden />

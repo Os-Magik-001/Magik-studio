@@ -132,7 +132,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                 <NewVideoForm
                   clientId={client.id}
                   editors={editors.map((e) => ({ id: e.id, name: displayName(e) }))}
-                  videographers={videographers.map((e) => ({ id: e.id, name: displayName(e) }))}
+                  videographers={(await getBrand()).crew ? videographers.map((e) => ({ id: e.id, name: displayName(e) })) : []}
                 />
               </div>
             </Card>

@@ -12,7 +12,7 @@ The script is written as numbered beats. Every beat has:
 - **On screen**: the words that appear, exactly as they'll be written; empty when none.
 
 Also:
-- Write in the language of the video for what's said and shown on screen; everything else in English.
+- The beats are what the client reads: write them all (titles, what we see, lines, words on screen) in the language of the video, short and plain: 4 to 7 beats, one short sentence for what we see, spoken lines under 15 words, 2 to 6 words on screen, no film jargon. The shoot plan and the edit prompt stay in English.
 - The client reads this to approve: no jargon, no technical camera talk in "What we see" beyond what helps them picture it.
 - Keep camera details (lenses, movement, takes) for the shoot plan, not the beats.
 - The plain-text script repeats the same beats in the same order, so anyone can read it without the app.

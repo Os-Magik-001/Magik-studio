@@ -266,13 +266,13 @@ const Script = z.object({
     .array(
       z.object({
         time: z.string().describe("The beat's range in the video, e.g. 0:00–0:02. The ranges add up to the target length."),
-        title: z.string().describe("2 to 4 words naming the beat (Hook, The dough, First customer)."),
-        visual: z.string().describe("What we see: the shot or shots, concrete enough to film, in plain words the client understands."),
+        title: z.string().describe("2 to 4 words naming the beat (Hook, The dough, First customer), in the language of the video."),
+        visual: z.string().describe("What we see, in ONE short plain sentence (under 15 words) in the language of the video, with no film jargon."),
         voice: z.string().describe("The exact spoken line, starting with who says it (\"VO:\" for voice-over, or the person's name and a colon), in the language of the video; empty when nothing is said."),
-        on_screen: z.string().describe("The exact words on screen, in the language of the video; empty when none."),
+        on_screen: z.string().describe("The exact words on screen, 2 to 6 words, in the language of the video; empty when none."),
       }),
     )
-    .describe("The script the client approves, as numbered beats from the hook to the call to action."),
+    .describe("The script the client approves, as 4 to 7 numbered beats from the hook to the call to action: short, simple, easy to read at a glance."),
   scenes: z
     .array(
       z.object({
@@ -343,7 +343,9 @@ You receive the client's brand strategy (niche, charte graphique, business and n
 2. a detailed shoot plan the videographer follows on set, scene by scene, so nothing is missed,
 3. an edit prompt for the studio's automatic editor (it cuts the footage, writes captions, adds 3D motion graphics, music and sound effects from these notes).
 
-Use what works in the viral videos (hooks, structures, pacing) but make it fit this client: never copy a video. Spoken lines are in the language of the videos; everything else is in English. Respect the charte graphique and the don'ts.
+Use what works in the viral videos (hooks, structures, pacing) but make it fit this client: never copy a video. Respect the charte graphique and the don'ts.
+
+The script the client reads must be simple and quick to read: 4 to 7 beats, each with one short sentence for what we see, short spoken lines people really say (under 15 words each), and 2 to 6 words on screen. Plain words, no film jargon (no "B-roll", "insert", "J-cut") in the beats. The beats (titles, what we see, lines, words on screen) are in the language of the videos, so the client reads them in their language; the shoot plan and the edit prompt stay in English for the crew and the editor.
 
 ${MOTION}
 
@@ -433,7 +435,7 @@ const REVISER = `You are the head scriptwriter at {studio}. You delivered this v
 - Keep everything else exactly as it is, word for word. What nobody asked to change already works.
 - Earlier requests in this video's thread still hold unless the new one overrides them. Hand edits by the studio are deliberate: keep them.
 - If a request would hurt the video, do it the best way you can and say so in your reply. If it can be read two ways, take the one that makes the better video and say which.
-- Spoken lines stay in the language of the video; everything else stays in English. Respect the charte graphique and the don'ts.
+- The beats (titles, what we see, lines, words on screen) are in the language of the video and stay short and plain; the shoot plan and the edit prompt stay in English. Respect the charte graphique and the don'ts.
 - Return the complete script (as numbered beats), shot list, shoot plan and edit prompt, not only what changed. A script written as plain text comes back as beats with its words kept.
 
 ${MOTION}

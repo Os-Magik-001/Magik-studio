@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { Info } from "lucide-react";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -68,6 +69,18 @@ export function Card({ className, ...props }: ComponentProps<"section">) {
   );
 }
 
+// A sentence that explains rather than informs. The glass look (fewer words on screen) folds it
+// into an (i) that shows it on hover; the other looks keep it written out.
+const explains = (d: ReactNode, min: number): d is string => typeof d === "string" && d.length > min;
+
+export function InfoDot({ text }: { text: string }) {
+  return (
+    <span className="info-dot ml-2 inline-flex align-middle text-muted" title={text} role="img" aria-label={text}>
+      <Info size={15} aria-hidden />
+    </span>
+  );
+}
+
 export function CardHeader({
   title,
   description,
@@ -80,8 +93,11 @@ export function CardHeader({
   return (
     <div className="card-head flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
       <div className="min-w-0">
-        <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
-        {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+        <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">
+          {title}
+          {explains(description, 60) && <InfoDot text={description} />}
+        </h2>
+        {description && <p className={cx("mt-0.5 text-[13px] text-muted", explains(description, 60) && "explain")}>{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -127,8 +143,11 @@ export function PageHeader({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           {eyebrow && <div className="kicker mb-1.5 [&_a:hover]:text-ink">{eyebrow}</div>}
-          <h1 className="page-title font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">{title}</h1>
-          {description && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">{description}</p>}
+          <h1 className="page-title font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">
+            {title}
+            {explains(description, 48) && <InfoDot text={description} />}
+          </h1>
+          {description && <p className={cx("mt-2 max-w-2xl text-[14px] leading-relaxed text-muted", explains(description, 48) && "explain")}>{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

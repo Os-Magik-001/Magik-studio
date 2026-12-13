@@ -61,16 +61,18 @@ export function NewVideoForm({
           ))}
         </Select>
       </Field>
-      <Field label={t("Videographer", "Vidéaste")}>
-        <Select name="videographerId" defaultValue="">
-          <option value="">{t("Unassigned", "Non assigné")}</option>
-          {videographers.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      {videographers.length > 0 && (
+        <Field label={t("Videographer", "Vidéaste")}>
+          <Select name="videographerId" defaultValue="">
+            <option value="">{t("Unassigned", "Non assigné")}</option>
+            {videographers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
       <Field label={t("Due date", "Échéance")}>
         <Input name="dueOn" type="date" />
       </Field>

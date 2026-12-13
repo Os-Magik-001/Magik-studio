@@ -3,6 +3,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import type { Database } from "@/lib/database.types";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { friendlyError } from "@/lib/errors";
+import { createPlatformClient } from "@/lib/supabase/admin";
 
 type NotificationRow = Database["public"]["Tables"]["notifications"]["Insert"];
 
@@ -35,14 +36,18 @@ export async function notify(
   const admin = await agencyDb();
   const { data: video } = await admin
     .from("videos")
-    .select("id, client_id, internal, editor_id, videographer_id")
+    .select("id, client_id, internal, editor_id, videographer_id, agency_id")
     .eq("id", audience.videoId)
     .single();
   if (!video) return;
 
   const ids = new Set<string>();
   if (audience.editor && video.editor_id) ids.add(video.editor_id);
-  if (audience.videographer && video.videographer_id) ids.add(video.videographer_id);
+  // A studio that films itself (brand.crew off) has no videographer to tell.
+  if (audience.videographer && video.videographer_id) {
+    const { data: agency } = await createPlatformClient().from("agencies").select("brand").eq("id", video.agency_id).maybeSingle();
+    if ((agency?.brand as { crew?: boolean } | null)?.crew !== false) ids.add(video.videographer_id);
+  }
 
   // Videos made in Make a video are the team's only: their clients never hear of them.
   if (audience.clients && video.client_id && !video.internal) {

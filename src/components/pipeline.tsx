@@ -3,7 +3,8 @@
 import type { ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { STEPS, WHO, type NextStep, type StepKey, type StepState, type Who } from "@/lib/pipeline";
-import { cx } from "@/components/ui";
+import { InfoDot, cx } from "@/components/ui";
+import { useBrand } from "@/components/brand";
 import { useT } from "@/components/i18n";
 import { l, type L } from "@/lib/i18n";
 
@@ -70,6 +71,8 @@ const STATE_LABEL: Record<StepState, L> = { done: l("done", "fait"), current: l(
 // The bar under the header: every step, its state, a jump link.
 export function StepNav({ states }: { states: Record<StepKey, StepState> }) {
   const t = useT();
+  // A studio that films itself has no shoot to plan: that step is only the footage.
+  const crew = useBrand().crew;
   return (
     <nav aria-label={t("Steps", "Étapes")} className="glass z-20 -mx-1 mb-6 overflow-x-auto rounded-full p-1 @min-[48rem]:sticky @min-[48rem]:top-3">
       <ol className="flex min-w-max items-center gap-0.5">
@@ -91,7 +94,7 @@ export function StepNav({ states }: { states: Record<StepKey, StepState> }) {
               >
                 {states[s.key] === "done" ? <Check size={11} strokeWidth={3} aria-hidden /> : i + 1}
               </span>
-              {t(s.label)}
+              {s.key === "shoot" && !crew ? t("Footage", "Images") : t(s.label)}
               <span className="sr-only">({t(STATE_LABEL[states[s.key]])})</span>
             </a>
           </li>
@@ -130,8 +133,9 @@ export function StepCard({
             <h2 id={`${step}-title`} className="text-[15px] font-semibold text-ink">
               {title}
               {state === "optional" && <span className="ml-2 text-xs font-normal text-muted">{t("optional", "facultatif")}</span>}
+              {typeof description === "string" && description.length > 60 && <InfoDot text={description} />}
             </h2>
-            {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
+            {description && <p className={cx("mt-0.5 text-[13px] text-muted", typeof description === "string" && description.length > 60 && "explain")}>{description}</p>}
           </div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

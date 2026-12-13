@@ -24,7 +24,7 @@ export function AddMemberForm({ clients }: { clients: { id: string; name: string
       </Field>
       <Field label={t("Role", "Rôle")}>
         <Select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-          {Object.entries(ROLE_LABEL).map(([v, l]) => (
+          {Object.entries(ROLE_LABEL).filter(([v]) => brand.crew || v !== "videographer").map(([v, l]) => (
             <option key={v} value={v}>
               {t(l)}
             </option>

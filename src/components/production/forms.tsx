@@ -165,16 +165,18 @@ export function CreateVideosForm({
               ))}
             </Select>
           </Label>
-          <Label text={t("Videographer", "Vidéaste")}>
-            <Select name="videographerId" defaultValue={defaultVideographer} className="w-44">
-              <option value="">{t("Nobody yet", "Personne pour l'instant")}</option>
-              {videographers.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </Select>
-          </Label>
+          {videographers.length > 0 && (
+            <Label text={t("Videographer", "Vidéaste")}>
+              <Select name="videographerId" defaultValue={defaultVideographer} className="w-44">
+                <option value="">{t("Nobody yet", "Personne pour l'instant")}</option>
+                {videographers.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </Select>
+            </Label>
+          )}
           <Label text={t("Due by", "Échéance")}>
             <Input name="dueOn" type="date" defaultValue={dueOn} className="w-40" />
           </Label>

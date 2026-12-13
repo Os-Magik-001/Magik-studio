@@ -54,6 +54,8 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
   const look = chosen === "simple" || chosen === "glass" ? chosen : "classic";
   const shown = formData.getAll("app").map(String);
   const hiddenApps = OPTIONAL_APPS.filter((id) => !shown.includes(id));
+  // A videographer and booked shoots, or a studio that films itself.
+  const crew = formData.get("crew") === "on";
 
   // New files first; what they replace is removed once the record is saved. A file that is
   // taken away leaves nothing in the record, so the studio falls back to what it started with.
@@ -87,7 +89,7 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
     }
   }
 
-  const next: Stored = { ...current, product, studio, short, wordmark: [first, second], accent, wallpaper, logos, look, hiddenApps };
+  const next: Stored = { ...current, product, studio, short, wordmark: [first, second], accent, wallpaper, logos, look, hiddenApps, crew };
   delete next.icon;
   delete next.appleIcon;
   if (icon) Object.assign(next, { icon, appleIcon: icon });

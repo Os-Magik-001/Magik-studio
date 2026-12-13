@@ -1253,3 +1253,16 @@ html[data-look="glass"][data-solid="1"] .win-inner {
   backdrop-filter: none;
   background-color: rgb(27, 27, 30);
 }
+
+/* Fewer words: explanations fold into an (i) in the glass look. */
+.info-dot {
+  display: none;
+}
+html[data-look="glass"] .info-dot {
+  display: inline-flex;
+}
+html[data-look="glass"] .explain,
+html[data-look="glass"] .step-who,
+html[data-look="glass"] .prod-sub {
+  display: none;
+}

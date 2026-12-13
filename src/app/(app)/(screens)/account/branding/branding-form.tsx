@@ -99,6 +99,13 @@ export function BrandingForm({ brand, own, customized }: { brand: Brand; own: Re
               </div>
               <p className="mt-2 text-xs text-muted">{t("An unticked app leaves the Dock for everyone. Nothing in it is deleted.", "Une app décochée quitte le Dock pour tous. Rien n'y est supprimé.")}</p>
             </fieldset>
+            <label className="flex items-start gap-2.5 text-[13.5px] text-ink">
+              <input type="checkbox" name="crew" defaultChecked={brand.crew} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+              <span>
+                {t("A videographer and booked shoots", "Un vidéaste et des tournages planifiés")}
+                <span className="block text-xs text-muted">{t("Off: you film yourselves; approved scripts go straight to their footage.", "Désactivé : vous filmez vous-mêmes; les scripts approuvés passent directement aux images.")}</span>
+              </span>
+            </label>
           </div>
         </SettingsGroup>
 
