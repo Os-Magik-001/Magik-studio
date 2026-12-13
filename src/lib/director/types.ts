@@ -2,6 +2,8 @@
 // gives one shot at a time, checks each take, and files the keepers by beat and by place.
 // Plain data, shared by the planner, the checker, the screens and the server.
 
+import type { ProMeasures, Score } from "./pro.ts";
+
 // What a beat asks of the person on camera: a low moment, the work, the payoff.
 export type Mood = "low" | "work" | "high";
 
@@ -44,6 +46,8 @@ export type Shot = Scene & {
   // A shot from a video's script: what is said on camera, and the text that will sit on it.
   lines?: string;
   onScreen?: string;
+  // How the line is said, from the script ("warm, smiling", "serious"): the emotion asked for.
+  delivery?: string;
 };
 
 // The picture's shape: vertical reels by default; a script's video may be square or wide.
@@ -73,6 +77,8 @@ export type Measures = {
   shake: number;
   // The face check could not run on this device.
   noFaceCheck: boolean;
+  // The professional reads (eyes, body, emotion, voice, script, horizon), when they could run.
+  pro?: ProMeasures;
 };
 
 export type Finding = { key: "framing" | "headroom" | "light" | "steadiness" | "length" | "upright"; label: string; value: string; ok: boolean; note?: string };
@@ -87,6 +93,8 @@ export type Verdict = {
   findings: Finding[];
   // Kept, with something the editor should know ("a little shaky"). English, like the badge.
   note: string | null;
+  // The professional review: a score per craft (script, voice, eyes, emotion…), 0 to 100.
+  scores?: Score[];
 };
 
 export type Take = {

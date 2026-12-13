@@ -3,6 +3,7 @@
 
 import type { Lang } from "../i18n.ts";
 import type { Aspect, Finding, Framing, Measures, Shot, Verdict } from "./types.ts";
+import { review, type Score } from "./pro.ts";
 
 // Text cards sit above the head: they need this much of the frame's height.
 export const TEXT_ROOM = 0.12;
@@ -132,10 +133,27 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
 
   if (!fault && m.seconds > Math.max(20, shot.hold * 4)) note = note ? `${note}, long` : "long: trim it";
 
-  const found = fault as { badge: string; say: string } | null;
+  // The craft: script, voice, eyes, body, emotion, horizon, light on the face.
+  const pro = m.pro ? review(m.pro, shot, lang) : null;
+  const scores: Score[] = pro?.scores ?? [];
+  // The picture's own checks become scores too, so every take reads the same way.
+  const has = (key: Score["key"]) => scores.some((s) => s.key === key);
+  const lightFinding = findings.find((f) => f.key === "light");
+  if (lightFinding && !has("light")) scores.push({ key: "light", score: lightFinding.ok ? 90 : 35, value: lightFinding.value });
+  const steady = findings.find((f) => f.key === "steadiness");
+  if (steady) scores.push({ key: "steady", score: shaky ? 35 : wobble ? 70 : 100, value: steady.value });
+  const framed = findings.find((f) => f.key === "framing");
+  if (framed && !has("frame")) scores.push({ key: "frame", score: framed.ok ? 95 : 40, value: framed.value });
+  const ORDER: Score["key"][] = ["script", "eyes", "emotion", "voice", "pace", "body", "confidence", "frame", "light", "steady", "edit"];
+  scores.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+
+  const found = (fault ?? pro?.retake ?? null) as { badge: string; say: string } | null;
   const order = ["framing", "headroom", "light", "steadiness", "length"];
   findings.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-  if (found) return { good: false, badge: found.badge, say: found.say, findings, note: null };
+  if (found) return { good: false, badge: found.badge, say: found.say, findings, note: null, scores };
   const keepers = fr ? KEEPERS_FR : KEEPERS;
-  return { good: true, badge: "good shot", say: keepers[(takeNumber - 1) % keepers.length], findings, note };
+  const keeper = keepers[(takeNumber - 1) % keepers.length];
+  const notes = [note, pro?.note].filter(Boolean).join(", ") || null;
+  // A keeper, with the one thing to do even better next time, as a director would say it.
+  return { good: true, badge: "good shot", say: pro?.tip ? `${keeper} ${pro.tip}` : keeper, findings, note: notes, scores };
 }

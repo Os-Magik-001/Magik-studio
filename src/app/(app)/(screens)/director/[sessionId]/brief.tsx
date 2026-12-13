@@ -28,7 +28,7 @@ export async function Brief({ brief, scriptHref }: { brief: FilmBrief; scriptHre
   ].filter(Boolean) as [string, string, string][];
 
   return (
-    <details className="frost group mb-5 rounded-[22px] p-4 open:pb-5 @min-[40rem]:p-5" open>
+    <details className="frost group mb-5 rounded-[22px] p-4 open:pb-5 @min-[40rem]:p-5">
       <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="kicker">{t("The brief", "Le brief")}</span>
         <span className="text-[15px] font-semibold text-ink">{[brief.client, video?.title].filter(Boolean).join(" · ")}</span>
@@ -99,7 +99,6 @@ export async function Brief({ brief, scriptHref }: { brief: FilmBrief; scriptHre
                     {c}
                   </span>
                 ))}
-                {kit.fonts.length > 0 && <span className="text-[12px] text-muted">{kit.fonts.join(", ")}</span>}
               </div>
               <p className="mt-1 text-[12px] text-muted">{t("Wardrobe and props in these colors read as the brand on camera.", "Vêtements et accessoires dans ces couleurs rappellent la marque à l'écran.")}</p>
             </div>

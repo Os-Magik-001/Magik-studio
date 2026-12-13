@@ -56,8 +56,13 @@ export default async function FilmPage({ params }: { params: Promise<{ sessionId
       {brief?.script && brief.script.status !== "approved" && fromScript && (
         <p className="mb-4 rounded-[14px] bg-warning-soft px-4 py-2.5 text-[13px] text-warning">{t("The script isn't approved yet: it can still change before the shoot.", "Le script n'est pas encore approuvé : il peut changer avant le tournage.")}</p>
       )}
-      {brief && <Brief brief={brief} scriptHref={scriptHref} />}
+      {/* The shot and Start first; the brief folds below, for whoever wants it. */}
       <Stage sessionId={session.id} plan={plan} takes={takes} done={done} />
+      {brief && (
+        <div className="mt-6">
+          <Brief brief={brief} scriptHref={scriptHref} />
+        </div>
+      )}
       {kept.size > 0 && <Board plan={plan} clips={clips} done={done} />}
       {(viewer.role !== "client" || session.createdBy === viewer.id) && (
         <form action={deleteSession} className="mt-8">

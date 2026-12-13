@@ -9,12 +9,12 @@ export type ScriptForFilm = {
   // The video's shape: the live camera crops to it and a take is checked against it.
   aspect?: string | null;
   concept?: string | null;
-  scenes?: { name?: string; location?: string; setup?: string; action?: string; lines?: string; on_screen_text?: string; seconds?: number; notes?: string }[];
+  scenes?: { name?: string; location?: string; setup?: string; action?: string; lines?: string; on_screen_text?: string; seconds?: number; notes?: string; delivery?: string }[];
   broll?: string[];
   // The script's shot list, one line per shot.
   shots?: string[];
   // The script's beats: what we see, what is said, the text on screen.
-  beats?: { title?: string; visual?: string; voice?: string; on_screen?: string }[];
+  beats?: { title?: string; visual?: string; voice?: string; on_screen?: string; delivery?: string; time?: string }[];
 };
 
 const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
@@ -52,7 +52,7 @@ function subjectFrom(lines: string, text: string): Subject {
   return "body";
 }
 
-function shotFrom(id: string, beat: string, n: number, s: { name: string; location: string; setup: string; action: string; lines: string; onScreen: string; seconds: number; notes: string }): Shot {
+function shotFrom(id: string, beat: string, n: number, s: { name: string; location: string; setup: string; action: string; lines: string; onScreen: string; seconds: number; notes: string; delivery?: string }): Shot {
   const all = `${s.setup} ${s.action} ${s.name}`;
   const subject = subjectFrom(s.lines, all);
   // Only a face shot's framing is checked on a take; for the others it is the drawing shown.
@@ -75,8 +75,15 @@ function shotFrom(id: string, beat: string, n: number, s: { name: string; locati
     textRoom: subject === "face" && !!s.onScreen,
     ...(s.lines ? { lines: s.lines } : {}),
     ...(s.onScreen ? { onScreen: s.onScreen } : {}),
+    ...(s.delivery ? { delivery: s.delivery } : {}),
   };
 }
+
+// "0:02–0:06" -> 4 seconds.
+const secondsOf = (time?: string) => {
+  const m = (time ?? "").match(/(\d{1,2}):(\d{2})\s*[–—-]\s*(\d{1,2}):(\d{2})/);
+  return m ? Number(m[3]) * 60 + Number(m[4]) - (Number(m[1]) * 60 + Number(m[2])) : 0;
+};
 
 // Null when the script has nothing to film from yet.
 export function planFromScript(script: ScriptForFilm): Plan | null {
@@ -94,6 +101,8 @@ export function planFromScript(script: ScriptForFilm): Plan | null {
           onScreen: clean(s.on_screen_text),
           seconds: Number(s.seconds) || 4,
           notes: clean(s.notes),
+          // How the lines are said: the scene's own, else the beat that says the same words.
+          delivery: clean(s.delivery) || clean((script.beats ?? []).find((b) => clean(s.lines) && clean(b?.voice) && clean(b.voice).includes(clean(s.lines).slice(0, 24)))?.delivery),
         }),
       ),
     );
@@ -106,7 +115,7 @@ export function planFromScript(script: ScriptForFilm): Plan | null {
     );
   } else {
     (script.beats ?? []).filter((b) => clean(b?.visual)).slice(0, 30).forEach((b, i) =>
-      shots.push(shotFrom(`bt${i + 1}`, "scene", i + 1, { name: clean(b.title), location: "", setup: clean(b.visual), action: clean(b.visual), lines: clean(b.voice), onScreen: clean(b.on_screen), seconds: 4, notes: "" })),
+      shots.push(shotFrom(`bt${i + 1}`, "scene", i + 1, { name: clean(b.title), location: "", setup: clean(b.visual), action: clean(b.visual), lines: clean(b.voice), onScreen: clean(b.on_screen), seconds: secondsOf(b.time) || 4, notes: "", delivery: clean(b.delivery) })),
     );
   }
   if (!shots.length) return null;

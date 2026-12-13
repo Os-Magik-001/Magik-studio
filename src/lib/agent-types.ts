@@ -60,6 +60,8 @@ export type ShootPlan = {
     on_screen_text: string;
     seconds: number;
     notes: string;
+    // How the lines are said (scripts written since Dec 2026).
+    delivery?: string;
   }[];
   broll: string[];
   props_wardrobe: string[];
@@ -149,7 +151,7 @@ export const asReferenceStats = (v: unknown) => (v && typeof v === "object" && "
 
 // The scriptwriter's script as numbered beats (scripts.beats): how everyone reads it, in the app
 // and in the PDF.
-export type ScriptBeat = { time: string; title: string; visual: string; voice: string; on_screen: string };
+export type ScriptBeat = { time: string; title: string; visual: string; voice: string; on_screen: string; delivery?: string };
 
 export const asBeats = (v: unknown): ScriptBeat[] =>
   Array.isArray(v) ? (v as ScriptBeat[]).filter((b) => b && typeof b === "object" && typeof b.visual === "string") : [];

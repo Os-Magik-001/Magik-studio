@@ -6,13 +6,42 @@
 import type { Lang } from "../i18n.ts";
 import { BLOWN, DARK, SHAKY, TEXT_ROOM, framingFault, orientationFault } from "./judge.ts";
 import type { Aspect, Measures, Shot } from "./types.ts";
+import { EMPTY_PRO, type ProMeasures, type Voice } from "./pro.ts";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
 // One look at the live picture (about ten a second): the face when it was looked for (null:
 // none found; undefined: not looked for this time), the light, and how far the picture moved
 // since the look before, in pixels of a frame `width` wide.
-export type Sample = { at: number; face?: Box | null; light: number; blown: number; contrast: number; side: number; move: [number, number] | null; width: number };
+export type Sample = {
+  at: number;
+  face?: Box | null;
+  light: number;
+  blown: number;
+  contrast: number;
+  side: number;
+  move: [number, number] | null;
+  width: number;
+  // The face mesh, when it runs: eye line height, head turn and tilt (degrees), eyes on the lens
+  // (0 to 1), smile and eyebrows.
+  eyes?: number;
+  yaw?: number;
+  roll?: number;
+  gaze?: number;
+  smile?: number;
+  lift?: number;
+  // The body, when it was looked at: shoulders' slope (degrees), arms crossed.
+  shoulders?: number;
+  crossed?: boolean;
+  // The phone: off level and tipped up or down (degrees), from its motion sensors.
+  lean?: number;
+  tip?: number;
+  // The microphone, dBFS, and whether it peaked.
+  db?: number;
+  clipped?: boolean;
+  // The face's brightness against the whole frame's (below ~0.7: lit from behind).
+  backlit?: number;
+};
 
 const median = (values: number[]) => {
   const sorted = [...values].sort((x, y) => x - y);
@@ -55,6 +84,67 @@ export function measuresOf(samples: Sample[], take: { seconds: number; width: nu
     side: median(samples.map((s) => s.side)),
     shake: shakeOf(samples.map((s) => s.move).filter((m): m is [number, number] => !!m), width),
     noFaceCheck: take.noFaceCheck,
+    pro: proOf(samples),
+  };
+}
+
+const values = (samples: Sample[], pick: (s: Sample) => number | undefined) => samples.map(pick).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+const mid = (list: number[]) => (list.length ? median(list) : null);
+const share = (list: boolean[]) => (list.length ? list.filter(Boolean).length / list.length : null);
+const spread = (list: number[]) => {
+  if (list.length < 3) return null;
+  const mean = list.reduce((a, b) => a + b, 0) / list.length;
+  return Math.sqrt(list.reduce((a, b) => a + (b - mean) ** 2, 0) / list.length);
+};
+
+// Speaking, by the microphone: above the room's own noise by a clear margin.
+export function speakingOf(samples: Sample[]): boolean[] {
+  const levels = values(samples, (s) => s.db);
+  if (!levels.length) return [];
+  const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.15)];
+  const gate = Math.max(-52, Math.min(-30, floor + 12));
+  return samples.map((s) => typeof s.db === "number" && s.db > gate);
+}
+
+// The voice over a take: level while speaking, silence before the first word and after the last,
+// still speaking at the very end (cut off), peaks.
+export function voiceOf(samples: Sample[]): Voice | null {
+  const talk = speakingOf(samples);
+  if (!talk.length) return null;
+  const t0 = samples[0].at;
+  const tEnd = samples[samples.length - 1].at;
+  const first = talk.indexOf(true);
+  const last = talk.lastIndexOf(true);
+  const speakingLevels = samples.filter((_, i) => talk[i]).map((s) => s.db!);
+  // The last third of a second still has speech in it: the take stopped mid-word.
+  const tailTalk = samples.filter((s, i) => s.at >= tEnd - 300 && talk[i]).length;
+  return {
+    level: mid(speakingLevels),
+    speaking: talk.filter(Boolean).length / talk.length,
+    leadIn: first >= 0 ? (samples[first].at - t0) / 1000 : null,
+    tail: last >= 0 ? (tEnd - samples[last].at) / 1000 : null,
+    cutOff: last >= 0 && tailTalk >= 2,
+    clipped: samples.filter((s) => s.clipped).length >= 3,
+  };
+}
+
+// The professional reads over a take (the speech is added once it has been heard).
+export function proOf(samples: Sample[]): ProMeasures {
+  const lifts = values(samples, (s) => (s.lift === undefined ? undefined : s.lift + (s.smile ?? 0) * 0.5));
+  return {
+    ...EMPTY_PRO,
+    eyeContact: share(values(samples, (s) => s.gaze).map((g) => g >= 0.55)),
+    headTurn: mid(values(samples, (s) => (s.yaw === undefined ? undefined : Math.abs(s.yaw)))),
+    headTilt: mid(values(samples, (s) => (s.roll === undefined ? undefined : Math.abs(s.roll)))),
+    eyeLine: mid(values(samples, (s) => s.eyes)),
+    smile: mid(values(samples, (s) => s.smile)),
+    expression: spread(lifts),
+    shoulders: mid(values(samples, (s) => s.shoulders)),
+    crossed: share(samples.filter((s) => s.crossed !== undefined).map((s) => !!s.crossed)),
+    horizon: mid(values(samples, (s) => s.lean)),
+    cameraTilt: mid(values(samples, (s) => s.tip)),
+    backlit: mid(values(samples, (s) => s.backlit)),
+    voice: voiceOf(samples),
   };
 }
 
@@ -97,6 +187,10 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
   const light = median(recent.map((s) => s.light));
   if (light < DARK) return { key: "dark", say: w("It's too dark. Face a window or turn on a lamp.", "C'est trop sombre. Placez-vous face à une fenêtre ou allumez une lampe."), label: w("too dark", "trop sombre"), ready: false };
   if (median(recent.map((s) => s.blown)) > BLOWN) return { key: "blown", say: w("Too bright. Step out of the direct light.", "Trop de lumière. Sortez de la lumière directe."), label: w("too bright", "trop clair"), ready: false };
+  const behind = mid(values(recent, (s) => s.backlit));
+  if (shot.subject === "face" && behind !== null && behind < 0.62) return { key: "backlit", say: w("The light is behind you. Turn to face the window.", "La lumière est derrière vous. Tournez-vous face à la fenêtre."), label: w("backlit", "contre-jour"), ready: false };
+  const lean = mid(values(recent, (s) => s.lean));
+  if (lean !== null && lean > 5) return { key: "level", say: w("The phone is tilted. Hold it straight, level with the floor.", "Le téléphone penche. Tenez-le bien droit, à niveau."), label: w(`tilted ${Math.round(lean)}°`, `penché ${Math.round(lean)}°`), ready: false };
 
   if (shot.subject === "face" && watch.faceCheck) {
     const looked = recent.filter((s) => s.face !== undefined);
@@ -121,6 +215,15 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
         return { key: left ? "left" : "right", say, label: w("off to the side", "décentré"), ready: false };
       }
     }
+  }
+
+  if (shot.subject === "face" && shot.framing !== "wide") {
+    const eyes = mid(values(recent, (s) => s.eyes));
+    if (eyes !== null && eyes > 0.58) return { key: "eyeline", say: w("Raise the phone to eye level: your eyes go a third of the way down.", "Montez le téléphone à hauteur des yeux : vos yeux au tiers du haut."), label: w("raise the phone", "montez le téléphone"), ready: false };
+    const tip = mid(values(recent, (s) => s.tip));
+    if (tip !== null && tip > 25) return { key: "tip", say: w("Hold the phone straight up, not tipped toward the floor or the ceiling.", "Tenez le téléphone bien vertical, sans l'incliner vers le sol ou le plafond."), label: w("phone tipped", "téléphone incliné"), ready: false };
+    const crossed = share(recent.filter((s) => s.crossed !== undefined).map((s) => !!s.crossed));
+    if (crossed !== null && crossed > 0.6) return { key: "arms", say: w("Uncross your arms: open hands look confident.", "Décroisez les bras : des mains ouvertes donnent confiance."), label: w("arms crossed", "bras croisés"), ready: false };
   }
 
   const moves = recent.map((s) => s.move).filter((m): m is [number, number] => !!m);

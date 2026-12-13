@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Check, CircleAlert, Loader, RefreshCw, Shuffle, Video, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Clapperboard, Eye, Gauge, Loader, Mic, RefreshCw, RotateCcw, Scissors, Shuffle, Smile, Sparkles, Square, Sun, User, Video, Volume2, VolumeX, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { lookAt, type Look } from "@/lib/director/check";
 import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
-import { hush, speak } from "@/lib/director/voice";
+import { hush, speak, warm } from "@/lib/director/voice";
+import { askToSense } from "@/lib/director/ear";
+import type { Score } from "@/lib/director/pro";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
 import { Framing, Orb, Trays, beatOf } from "../parts";
@@ -19,7 +21,8 @@ type Saving = "saving" | "saved" | "failed";
 type Checked = { shot: Shot; file: File; look: Look; verdict: Verdict; takeNumber: number };
 
 // About how long the director takes to say something: the live camera stays quiet meanwhile.
-const quietAfter = (text: string) => performance.now() + Math.min(9000, 900 + text.split(/\s+/).length * 340);
+const saying = (text: string) => Math.min(9000, 900 + text.split(/\s+/).length * 340);
+const quietAfter = (text: string) => performance.now() + saying(text);
 
 // The Director at work: it gives one shot, the person films it with their phone and hands the
 // clip back, the take is checked right here on the device, and the director says to keep it or
@@ -122,7 +125,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
       // The next shot still to film (the one just kept isn't in `kept` yet), announced aloud.
       const following = shots.find((s) => s.id !== shot.id && !kept.has(s.id)) ?? null;
       const ticket = ++advance.current;
-      setTimeout(() => advance.current === ticket && goTo(following), 3200);
+      setTimeout(() => advance.current === ticket && goTo(following), Math.max(4500, saying(result.verdict.say) + 800));
     }
   };
 
@@ -164,6 +167,14 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   };
 
   const start = () => {
+    // The phone's level sensors ask for permission, and only from a tap.
+    void askToSense();
+    warm(
+      lang === "fr"
+        ? ["Parfait. On tourne. Regardez l'objectif.", "Parfait. On tourne.", "Bien. Restez comme ça.", "C'est la bonne."]
+        : ["Perfect. Rolling. Eyes on the lens.", "Perfect. Rolling.", "Good. Hold it there.", "That's the one."],
+      lang,
+    );
     setStarted(true);
     // The live camera when this device has one the browser can use; the camera app otherwise.
     if (canFilmLive()) setCamera(true);
@@ -316,8 +327,15 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           <div className="order-first flex min-w-0 flex-col gap-3 @min-[60rem]:order-none">
             <LiveCamera
               shot={shot}
+              index={index}
+              total={shots.length}
               aspect={plan.aspect ?? "9:16"}
               holdUntil={holdUntil}
+              sound={sound}
+              onSound={(on) => {
+                if (!on) hush();
+                setSound(on);
+              }}
               onSay={say}
               onRecordStart={() => {
                 advance.current++;
@@ -326,21 +344,22 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               }}
               onTake={(file, look) => void liveTake(file, look)}
               onClose={() => setCamera(false)}
+              onShot={(step) => goTo(shots[Math.max(0, Math.min(shots.length - 1, index + step))] ?? null)}
+              report={
+                checked && verdict ? (
+                  <TakeReport
+                    verdict={verdict}
+                    last={left === 0 || (verdict.good && left <= 1 && !kept.has(shot.id))}
+                    onNext={() => goTo(shots.find((s) => s.id !== shot.id && !kept.has(s.id)) ?? null)}
+                    onAgain={() => {
+                      advance.current++;
+                      setChecked(null);
+                    }}
+                    onKeep={verdict.good ? undefined : () => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: t("Kept.", "Gardée.") } }))}
+                  />
+                ) : undefined
+              }
             />
-            {checked && (
-              <ul className="flex flex-wrap justify-center gap-1.5" aria-label={t("How the take was", "Résultat de la prise")}>
-                <li className={cx("rounded-full px-2.5 py-1 text-[12px] font-semibold", verdict?.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
-                  {takeWords(verdict?.badge ?? "", lang)} · {verdict?.good ? t("saved", "enregistrée") : t("retake", "à refaire")}
-                </li>
-                {(verdict?.findings ?? []).map((f) => (
-                  <li key={f.key} className={cx("rounded-full px-2.5 py-1 text-[12px]", f.ok ? "bg-white/[0.07] text-ink-2" : "bg-danger-soft text-danger")}>
-                    {f.label}
-                    {t(": ", " : ")}
-                    {f.value}
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
         ) : checked || checking ? (
           <section className={cx("frost flex min-w-0 gap-4 rounded-[22px] p-4 @min-[40rem]:p-5", dragging && "ring-2 ring-accent")}>
@@ -508,5 +527,92 @@ function ShotNotes({ shot, index, total }: { shot: Shot; index: number; total: n
       </p>
       {shot.tip && <p className="text-[12.5px] text-muted">{shot.tip}</p>}
     </div>
+  );
+}
+
+// The review of a take, over the camera: keep or retake, the director's note, and a score for
+// each craft (script, eyes, emotion, voice, pace, body, confidence, picture).
+const SCORE_ICON: Record<Score["key"], React.ReactNode> = {
+  script: <Clapperboard size={15} aria-hidden />,
+  eyes: <Eye size={15} aria-hidden />,
+  emotion: <Smile size={15} aria-hidden />,
+  voice: <Mic size={15} aria-hidden />,
+  pace: <Gauge size={15} aria-hidden />,
+  body: <User size={15} aria-hidden />,
+  confidence: <Sparkles size={15} aria-hidden />,
+  frame: <Square size={14} aria-hidden />,
+  light: <Sun size={15} aria-hidden />,
+  steady: <Waves size={15} aria-hidden />,
+  edit: <Scissors size={15} aria-hidden />,
+};
+const SCORE_NAME: Record<Score["key"], { en: string; fr: string }> = {
+  script: { en: "Script", fr: "Texte" },
+  eyes: { en: "Eyes", fr: "Regard" },
+  emotion: { en: "Emotion", fr: "Émotion" },
+  voice: { en: "Voice", fr: "Voix" },
+  pace: { en: "Pace", fr: "Rythme" },
+  body: { en: "Body", fr: "Posture" },
+  confidence: { en: "Confidence", fr: "Assurance" },
+  frame: { en: "Frame", fr: "Cadre" },
+  light: { en: "Light", fr: "Lumière" },
+  steady: { en: "Steady", fr: "Stabilité" },
+  edit: { en: "Edit", fr: "Montage" },
+};
+
+function TakeReport({ verdict, last, onNext, onAgain, onKeep }: { verdict: Verdict; last: boolean; onNext: () => void; onAgain: () => void; onKeep?: () => void }) {
+  const t = useT();
+  const scores = verdict.scores ?? [];
+  return (
+    <section className="animate-pop-in rounded-[20px] bg-[rgba(20,20,22,0.88)] p-4 text-white shadow-[0_20px_50px_-20px_rgba(0,0,0,0.8),inset_0_0_0_0.5px_rgba(255,255,255,0.2)] backdrop-blur-xl" aria-live="polite">
+      <div className="flex items-center gap-3">
+        <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", verdict.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
+          {verdict.good ? <Check size={20} strokeWidth={3} aria-hidden /> : <RotateCcw size={19} strokeWidth={2.5} aria-hidden />}
+        </span>
+        <div className="min-w-0">
+          <p className="text-[17px] font-semibold">{verdict.good ? t("We keep it", "On la garde") : t("One more", "On la refait")}</p>
+          <p className="text-[13.5px] leading-snug text-white/80">{verdict.say}</p>
+        </div>
+      </div>
+      {scores.length > 0 && (
+        <ul className="mt-3 grid grid-cols-2 gap-1.5 @min-[30rem]:grid-cols-3">
+          {scores.map((s) => (
+            <li key={s.key} className="flex items-center gap-2 rounded-[12px] bg-white/[0.07] px-2.5 py-2">
+              <span className={cx(s.score >= 80 ? "text-success" : s.score >= 60 ? "text-warning" : "text-danger")}>{SCORE_ICON[s.key]}</span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline justify-between gap-1 text-[12px]">
+                  <span className="truncate font-semibold">{t(SCORE_NAME[s.key])}</span>
+                  <span className="truncate text-white/60">{s.value}</span>
+                </span>
+                <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10">
+                  <span className={cx("block h-full rounded-full", s.score >= 80 ? "bg-success" : s.score >= 60 ? "bg-warning" : "bg-danger")} style={{ width: `${Math.max(6, s.score)}%` }} />
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {verdict.good ? (
+          <Button variant="primary" onClick={onNext} className="h-11 flex-1 px-5">
+            {last ? t("Finish", "Terminer") : t("Next shot", "Plan suivant")} <ArrowRight size={16} aria-hidden />
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={onAgain} className="h-11 flex-1 px-5">
+            <RotateCcw size={16} aria-hidden /> {t("Film it again", "Refaire la prise")}
+          </Button>
+        )}
+        {verdict.good ? (
+          <Button variant="ghost" onClick={onAgain} className="h-11 text-white/80">
+            {t("Do it again anyway", "La refaire quand même")}
+          </Button>
+        ) : (
+          onKeep && (
+            <Button variant="ghost" onClick={onKeep} className="h-11 text-white/80">
+              {t("Keep it anyway", "La garder quand même")}
+            </Button>
+          )
+        )}
+      </div>
+    </section>
   );
 }

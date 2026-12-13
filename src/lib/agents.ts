@@ -270,6 +270,7 @@ const Script = z.object({
         visual: z.string().describe("What we see, in ONE short plain sentence (under 15 words) in the language of the video, with no film jargon."),
         voice: z.string().describe("The exact spoken line, starting with who says it (\"VO:\" for voice-over, or the person's name and a colon), in the language of the video; empty when nothing is said."),
         on_screen: z.string().describe("The exact words on screen, 2 to 6 words, in the language of the video; empty when none."),
+        delivery: z.string().describe("How the line is said, 1 to 4 words in the language of the video (warm and smiling, calm and sincere, excited); empty when nothing is said."),
       }),
     )
     .describe("The script the client approves, as 4 to 7 numbered beats from the hook to the call to action: short, simple, easy to read at a glance."),
@@ -281,6 +282,7 @@ const Script = z.object({
         setup: z.string().describe("Camera: framing (wide, medium, close-up), angle, height, lens feel, movement or tripod, orientation 9:16."),
         action: z.string().describe("What happens in front of the camera."),
         lines: z.string().describe("Exact lines to say (in the language of the video), or empty."),
+        delivery: z.string().describe("How the lines are said, 1 to 4 words (warm and smiling, calm and sincere, excited); empty when nothing is said."),
         on_screen_text: z.string(),
         seconds: z.number(),
         notes: z.string().describe("Takes to get (e.g. 3 takes, one closer), lighting, sound, anything the videographer must not forget."),
