@@ -3,6 +3,7 @@ import { getViewer } from "@/lib/auth";
 import { getT } from "@/lib/i18n-server";
 import { WindowPage } from "@/components/desktop/window-page";
 import { SettingsShell } from "@/components/settings/settings-shell";
+import { googleLink } from "@/lib/google-calendar";
 import { CalendarSettings } from "./calendar-settings";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,13 +11,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("Calendar settings", "Réglages du calendrier") };
 }
 
-export default async function CalendarSettingsPage() {
+export default async function CalendarSettingsPage({ searchParams }: { searchParams: Promise<{ google?: string }> }) {
   const viewer = await getViewer();
   const t = await getT();
+  const [{ google: result }, link] = await Promise.all([searchParams, googleLink(viewer)]);
   return (
     <WindowPage>
-      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="calendar" title={t("Calendar", "Calendrier")} description={t("How it looks, and how to see it in Google Calendar or on your iPhone.", "Son affichage, et comment le voir dans Google Agenda ou sur votre iPhone.")}>
-        <CalendarSettings weekStart={viewer.preferences.weekStart ?? 1} view={viewer.preferences.calendarView ?? "month"} />
+      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="calendar" title={t("Calendar", "Calendrier")} description={t("Google Calendar, iPhone, and how it looks.", "Google Agenda, iPhone et affichage.")}>
+        <CalendarSettings
+          weekStart={viewer.preferences.weekStart ?? 1}
+          view={viewer.preferences.calendarView ?? "month"}
+          google={link}
+          googleResult={result && /^[a-z-]{2,20}$/.test(result) ? result : null}
+          role={viewer.role}
+        />
       </SettingsShell>
     </WindowPage>
   );

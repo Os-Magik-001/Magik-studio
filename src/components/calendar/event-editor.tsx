@@ -194,10 +194,16 @@ export function EventCard({
 
       {error && <p className="mt-2 text-[12.5px] text-danger">{error}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {event.href && (
-          <Button size="sm" variant="secondary" onClick={() => onOpen(event.href!)}>
-            {t("Open", "Ouvrir")} <ArrowUpRight size={13} aria-hidden />
-          </Button>
+        {event.href && event.external ? (
+          <a href={event.href} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1 rounded-full bg-white/[0.08] px-3 text-[13px] font-medium text-ink hover:bg-white/[0.13]">
+            {t("Open in Google Calendar", "Ouvrir dans Google Agenda")} <ArrowUpRight size={13} aria-hidden />
+          </a>
+        ) : (
+          event.href && (
+            <Button size="sm" variant="secondary" onClick={() => onOpen(event.href!)}>
+              {t("Open", "Ouvrir")} <ArrowUpRight size={13} aria-hidden />
+            </Button>
+          )
         )}
         {event.source === "event" && event.editable && (
           <>

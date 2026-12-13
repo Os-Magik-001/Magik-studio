@@ -14,7 +14,11 @@
 //   /__expire?on=1  access has ended: Meta answers error 190, Google refuses to refresh
 //   /__small?on=1   the Instagram accounts answer as accounts under 100 followers do
 //   /__useronly?on=1  Instagram numbers are refused to a Page's key: only the person's own gets them
+//   /__calendaroff?on=1  the Google Calendar API is turned off in the studio's Google project
+//   /__calendar     what the Google calendars hold now (the studio's copy, the person's own)
 //   /__log          the calls received since the last look (a batch's reads are listed under it)
+// Google Calendar (Settings > Calendar) is answered too: one calendar made by the app, and a
+// person's own events in "primary".
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import http from "node:http";
@@ -25,6 +29,9 @@ let deny = false;
 let expire = false;
 let small = false;
 let userOnly = false;
+let calendarOff = false;
+// What the last sign-in asked for: Google gives back what was granted.
+let lastScope = "";
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } h ^= h >>> 16; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const day = (d) => new Date(d).toISOString().slice(0, 10);
@@ -196,11 +203,55 @@ function gaReport(req) {
   return { rows: lists.slice(0, req.limit ?? 50).map(([label, part]) => ({ dimensionValues: [{ value: label }], metricValues: names.map((n) => ({ value: n === "keyEvents" && label.includes("email") ? String(Math.round(total * part * 0.09)) : value(n, total * part) })) })) };
 }
 
-function google(host, path, q, body) {
+// ---------------------------------------------------------------- Google Calendar
+
+const calendars = new Map();
+let calendarSeq = 0;
+// The person's own events: around today, in Montreal time.
+function ownEvents() {
+  const at = (days, hour) => { const d = new Date(); d.setUTCHours(hour + 5, 0, 0, 0); return new Date(d.getTime() + days * DAY).toISOString(); };
+  const date = (days) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+  return [
+    { id: "own1", status: "confirmed", summary: "Dentiste", location: "Clinique Laval", start: { dateTime: at(1, 15) }, end: { dateTime: at(1, 16) }, htmlLink: "https://www.google.com/calendar/event?eid=own1" },
+    { id: "own2", status: "confirmed", summary: "Lunch avec Marc", description: "<b>Resto</b> près du bureau", start: { dateTime: at(2, 12) }, end: { dateTime: at(2, 13) }, htmlLink: "https://www.google.com/calendar/event?eid=own2" },
+    { id: "own3", status: "confirmed", summary: "Congé", start: { date: date(4) }, end: { date: date(5) }, htmlLink: "https://www.google.com/calendar/event?eid=own3" },
+    { id: "own4", status: "cancelled", summary: "Annulé", start: { dateTime: at(3, 9) }, end: { dateTime: at(3, 10) } },
+  ];
+}
+function calendar(method, path, q, body) {
+  if (calendarOff) return { error: { code: 403, message: "Google Calendar API has not been used in project 1 before or it is disabled.", errors: [{ domain: "usageLimits", reason: "accessNotConfigured" }], status: "PERMISSION_DENIED", details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "SERVICE_DISABLED" }] } };
+  const [, , , , calId, events, eventId] = path.split("/").map(decodeURIComponent);
+  const gone = { error: { code: 404, message: "Not Found", status: "NOT_FOUND" } };
+  if (!calId && method === "POST") {
+    const id = `studio${++calendarSeq}@group.calendar.google.com`;
+    calendars.set(id, { summary: body.summary, timeZone: body.timeZone, events: new Map() });
+    return { kind: "calendar#calendar", id, summary: body.summary };
+  }
+  if (calId === "primary" && events === "events") {
+    const from = Date.parse(q.get("timeMin")), to = Date.parse(q.get("timeMax"));
+    return { items: ownEvents().filter((e) => { const s = Date.parse(e.start.dateTime ?? e.start.date); return s >= from - DAY && s < to; }) };
+  }
+  const cal = calendars.get(calId);
+  if (!cal) return gone;
+  if (!events) {
+    if (method === "DELETE") { calendars.delete(calId); return { __empty: true }; }
+    return { id: calId, summary: cal.summary };
+  }
+  if (!eventId && method === "POST") { const id = `ev${++calendarSeq}`; cal.events.set(id, { ...body, id }); return { id, htmlLink: `https://www.google.com/calendar/event?eid=${id}` }; }
+  if (!eventId) return { items: [...cal.events.values()] };
+  if (!cal.events.has(eventId)) return method === "DELETE" ? { error: { code: 410, message: "Resource has been deleted", status: "GONE" } } : gone;
+  if (method === "DELETE") { cal.events.delete(eventId); return { __empty: true }; }
+  if (method === "PATCH") { cal.events.set(eventId, { ...cal.events.get(eventId), ...body }); return cal.events.get(eventId); }
+  return cal.events.get(eventId);
+}
+
+function google(host, path, q, body, method = "GET") {
+  if (host === "oauth2.googleapis.com" && path === "/revoke") return {};
+  if (host === "www.googleapis.com" && path.startsWith("/calendar/v3/")) return calendar(method, path, q, body);
   // Checking a Client ID and secret: a secret that starts with "wrong" is the wrong one; a
   // right pair is told its code is no good.
   if (host === "oauth2.googleapis.com" && body.grant_type === "authorization_code" && body.code !== "g-code") return String(body.client_secret).startsWith("wrong") ? { error: "invalid_client", error_description: "The provided client secret is invalid." } : { error: "invalid_grant", error_description: "Malformed auth code." };
-  if (host === "oauth2.googleapis.com") return body.grant_type === "refresh_token" ? (body.refresh_token === "g-refresh" ? { access_token: "g-access-2", expires_in: 3599, token_type: "Bearer" } : { error: "invalid_grant", error_description: "Token has been expired or revoked." }) : { access_token: "g-access", refresh_token: "g-refresh", expires_in: 3599, token_type: "Bearer", scope: "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly" };
+  if (host === "oauth2.googleapis.com") return body.grant_type === "refresh_token" ? (body.refresh_token === "g-refresh" ? { access_token: "g-access-2", expires_in: 3599, token_type: "Bearer" } : { error: "invalid_grant", error_description: "Token has been expired or revoked." }) : { access_token: "g-access", refresh_token: "g-refresh", expires_in: 3599, token_type: "Bearer", scope: lastScope.includes("calendar") ? lastScope.replace(/\bemail\b/, "https://www.googleapis.com/auth/userinfo.email") : "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/webmasters.readonly https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly" };
   if (host === "openidconnect.googleapis.com") return { sub: "g-777", email: "patricia@example.com", name: "Patricia Tremblay" };
   if (host === "analyticsadmin.googleapis.com") {
     if (path.endsWith("/accountSummaries")) return { accountSummaries: [{ name: "accountSummaries/1", account: "accounts/1", displayName: "Patricia Beauté", propertySummaries: [{ property: "properties/4001", displayName: "patriciabeaute.ca", propertyType: "PROPERTY_TYPE_ORDINARY" }] }] };
@@ -250,6 +301,8 @@ http.createServer(async (req, res) => {
   if (host === "__expire") { expire = q.get("on") === "1"; return json(res, { expire }); }
   if (host === "__small") { small = q.get("on") === "1"; return json(res, { small }); }
   if (host === "__useronly") { userOnly = q.get("on") === "1"; return json(res, { userOnly }); }
+  if (host === "__calendaroff") { calendarOff = q.get("on") === "1"; return json(res, { calendarOff }); }
+  if (host === "__calendar") return json(res, Object.fromEntries([...calendars].map(([id, c]) => [id, { summary: c.summary, events: [...c.events.values()] }])));
   // Access that has ended: Meta answers 190, Google refuses to refresh.
   if (expire && host === "graph.facebook.com") return json(res, { error: { message: "Error validating access token: The session has been invalidated because the user changed their password.", type: "OAuthException", code: 190, error_subcode: 460 } }, 400);
   if (expire && host === "oauth2.googleapis.com") return json(res, { error: "invalid_grant", error_description: "Token has been expired or revoked." }, 400);
@@ -257,6 +310,7 @@ http.createServer(async (req, res) => {
   // The sign-in pages: straight back with a code, or with a refusal.
   if ((host === "www.facebook.com" && path.endsWith("/dialog/oauth")) || (host === "accounts.google.com" && path.endsWith("/auth"))) {
     const back = new URL(q.get("redirect_uri"));
+    if (host === "accounts.google.com") lastScope = q.get("scope") ?? "";
     back.searchParams.set("state", q.get("state"));
     if (deny) back.searchParams.set("error", "access_denied");
     else back.searchParams.set("code", host.includes("facebook") ? "meta-code" : "g-code");
@@ -283,6 +337,7 @@ http.createServer(async (req, res) => {
   }
   let body = {};
   try { body = (req.headers["content-type"] ?? "").includes("json") ? JSON.parse(raw || "{}") : Object.fromEntries(new URLSearchParams(raw)); } catch {}
-  const out = google(host, path, q, body);
+  const out = google(host, path, q, body, req.method);
+  if (out.__empty) { res.writeHead(204); return res.end(); }
   return json(res, out, out.error ? (out.error === "invalid_client" ? 401 : typeof out.error === "string" ? 400 : (out.error.code ?? 400)) : 200);
 }).listen(PORT, "127.0.0.1", () => console.log(`stand-in on :${PORT}`));

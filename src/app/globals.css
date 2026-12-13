@@ -1266,3 +1266,36 @@ html[data-look="glass"] .step-who,
 html[data-look="glass"] .prod-sub {
   display: none;
 }
+
+/* Voice typing: the microphone in a text box. */
+.dictation-mic {
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 1px 4px rgba(0, 0, 0, 0.25);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.dictation-mic:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.18);
+}
+.dictation-mic.is-on {
+  color: #fff;
+  background: #ff453a;
+  animation: dictation-pulse 1.4s ease-out infinite;
+}
+.dictation-note {
+  color: #fff;
+  background: rgba(28, 28, 31, 0.86);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 14px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+@keyframes dictation-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 69, 58, 0.55); }
+  100% { box-shadow: 0 0 0 9px rgba(255, 69, 58, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dictation-mic.is-on { animation: none; }
+}

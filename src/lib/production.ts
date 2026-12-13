@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { runContentPlanner, runStrategist } from "@/lib/agents";
 import { asCharte, asFindings, type ContentPlan } from "@/lib/agent-types";
 import { clientMemory } from "@/lib/memory";
+import { inspirationFor } from "@/lib/inspiration/data";
 import { answeredCount, readAnswers, type Answers } from "@/lib/questionnaire";
 import { reviseWithScriptwriter, writeScript } from "@/lib/scripts";
 import type { Database, Json } from "@/lib/database.types";
@@ -155,12 +156,13 @@ async function execute(run: Run, db: Db): Promise<unknown> {
 // script and edit follows. Shared by the worker and the Brand & strategy page. Throws with a plain
 // reason.
 export async function writeStrategy(clientId: string, db: Db, onProgress?: (text: string) => unknown, lang?: Lang) {
-  const [{ data: client }, { data: form }, { data: kit }, { data: before }, memory] = await Promise.all([
+  const [{ data: client }, { data: form }, { data: kit }, { data: before }, memory, inspiration] = await Promise.all([
     db.from("clients").select("id, name").eq("id", clientId).single(),
     db.from("brand_questionnaires").select("answers").eq("client_id", clientId).maybeSingle(),
     db.from("brand_kits").select("logo_path, colors, fonts").eq("client_id", clientId).maybeSingle(),
     db.from("brand_strategies").select("charte").eq("client_id", clientId).maybeSingle(),
     clientMemory(clientId, { depth: "brief" }, db),
+    inspirationFor(clientId, db),
   ]);
   // Fonts the studio approved stay through a new run.
   const approved = parseBrandType(asCharte(before?.charte)?.type);
@@ -172,7 +174,7 @@ export async function writeStrategy(clientId: string, db: Db, onProgress?: (text
   if (kit?.fonts.length && !given.fonts) given.fonts = `${kit.fonts.join(", ")} (the fonts of their logo)`;
 
   await onProgress?.("Writing the brand strategy");
-  const strategy = await runStrategist({ clientName: client.name, answers: given, memory: memory.text, lang: lang ?? (await getLang()), keepType: approved?.approved_at ? approved : null });
+  const strategy = await runStrategist({ clientName: client.name, answers: given, memory: memory.text, lang: lang ?? (await getLang()), keepType: approved?.approved_at ? approved : null, inspiration });
   const clean = (handles: string[]) => [...new Set(handles.map((h) => h.trim().replace(/^[@#]/, "").replace(/\s+/g, "")).filter(Boolean))];
   const keywords = clean(strategy.keywords).slice(0, 8);
   const accounts = clean(strategy.reference_accounts).slice(0, 6);

@@ -18,7 +18,7 @@ export const COLOR_HEX: Record<EventColor, string> = {
   graphite: "#8e8e93",
 };
 
-export type CalendarSource = "event" | "shoot" | "post" | "due" | "invoice";
+export type CalendarSource = "event" | "shoot" | "post" | "due" | "invoice" | "google";
 
 export const SOURCES: { key: CalendarSource; label: L; color: EventColor }[] = [
   { key: "event", label: l("My events", "Mes événements"), color: "blue" },
@@ -26,10 +26,35 @@ export const SOURCES: { key: CalendarSource; label: L; color: EventColor }[] = [
   { key: "post", label: l("Posting dates", "Dates de publication"), color: "gold" },
   { key: "due", label: l("Deadlines", "Échéances"), color: "red" },
   { key: "invoice", label: l("Invoices due", "Factures à payer"), color: "graphite" },
+  // The person's own Google Calendar, once connected (lib/google-calendar.ts).
+  { key: "google", label: l("Google Calendar", "Google Agenda"), color: "green" },
 ];
 
+// A person's Google Calendar link, as the Calendar app and Settings show it.
+export type GoogleLink = {
+  // The studio entered its Google keys (Analytics, Pages, Set up): people can connect.
+  ready: boolean;
+  connected: boolean;
+  email: string | null;
+  showGoogle: boolean;
+  syncedAt: string | null;
+  // What went wrong last, as a code (GOOGLE_PROBLEMS).
+  problem: GoogleProblem | null;
+};
+
+export type GoogleProblem = "ended" | "api-off" | "scopes" | "busy" | "keys" | "failed";
+
+export const GOOGLE_PROBLEMS: Record<GoogleProblem, L> = {
+  ended: l("Google's access ended. Connect again.", "L'accès Google a pris fin. Connectez-vous à nouveau."),
+  "api-off": l("The studio's Google project needs the Google Calendar API turned on.", "Le projet Google du studio doit activer l'API Google Calendar."),
+  scopes: l("Google wasn't given every permission. Connect again and tick both boxes.", "Google n'a pas reçu toutes les autorisations. Connectez-vous à nouveau et cochez les deux cases."),
+  busy: l("Google is busy. It will try again soon.", "Google est occupé. Nouvel essai bientôt."),
+  keys: l("The studio's Google keys are missing.", "Les clés Google du studio manquent."),
+  failed: l("Couldn't reach Google Calendar. It will try again.", "Impossible de joindre Google Agenda. Nouvel essai bientôt."),
+};
+
 export type CalEvent = {
-  // "ev:<id>", "shoot:<id>", "post:<videoId>", "due:<videoId>", "inv:<invoiceId>"
+  // "ev:<id>", "shoot:<id>", "post:<videoId>", "due:<videoId>", "inv:<invoiceId>", "g:<googleId>"
   id: string;
   source: CalendarSource;
   title: string;
@@ -40,8 +65,9 @@ export type CalEvent = {
   color: EventColor;
   location: string | null;
   description: string | null;
-  // Where it leads in Magik OS.
+  // Where it leads in Magik OS (or, for a Google event, in Google Calendar: `external`).
   href: string | null;
+  external?: boolean;
   // The person can move or edit it.
   editable: boolean;
   owner: string | null;

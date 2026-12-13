@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import type { CalendarView } from "@/lib/preferences";
+import type { GoogleLink } from "@/lib/calendar";
+import { GoogleSettings } from "@/components/calendar/google-calendar";
 import { Button, Input } from "@/components/ui";
 import { Choice } from "@/components/switch";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-shell";
@@ -10,9 +12,9 @@ import { calendarLink, savePreferences } from "@/app/actions/account";
 import { useBrand } from "@/components/brand";
 import { useT } from "@/components/i18n";
 
-// Settings > Calendar: how the calendar looks, and the private link that puts it in Google or
-// Apple Calendar.
-export function CalendarSettings({ weekStart, view }: { weekStart: 0 | 1; view: CalendarView }) {
+// Settings > Calendar: Google Calendar (both ways), how the calendar looks, and the private link
+// that puts it in Apple Calendar or Outlook.
+export function CalendarSettings({ weekStart, view, google, googleResult, role }: { weekStart: 0 | 1; view: CalendarView; google: GoogleLink; googleResult: string | null; role: string }) {
   const [start, setStart] = useState<0 | 1>(weekStart);
   const brand = useBrand();
   const t = useT();
@@ -31,6 +33,8 @@ export function CalendarSettings({ weekStart, view }: { weekStart: 0 | 1; view: 
 
   return (
     <>
+      <GoogleSettings link={google} role={role} result={googleResult} />
+
       <SettingsGroup title={t("Calendar", "Calendrier")}>
         <SettingsRow label={t("Weeks start on", "Les semaines commencent le")}>
           <Choice<"0" | "1">
@@ -66,10 +70,10 @@ export function CalendarSettings({ weekStart, view }: { weekStart: 0 | 1; view: 
       </SettingsGroup>
 
       <SettingsGroup
-        title={t("Sync with Google or Apple Calendar", "Synchroniser avec Google Agenda ou Calendrier Apple")}
+        title={t("Apple Calendar, Outlook and others", "Calendrier Apple, Outlook et autres")}
         description={t(
-          `Your ${brand.short} calendar shows in your phone's or computer's calendar. Keep the link private: anyone with it can see your calendar.`,
-          `Votre calendrier ${brand.short} s'affiche dans celui de votre téléphone ou de votre ordinateur. Gardez le lien privé : toute personne qui l'a peut voir votre calendrier.`,
+          `Your ${brand.short} calendar in any other calendar. Keep the link private: anyone with it can see your calendar.`,
+          `Votre calendrier ${brand.short} dans tout autre calendrier. Gardez le lien privé : toute personne qui l'a peut voir votre calendrier.`,
         )}
       >
         <div className="flex flex-col gap-3 p-4">
@@ -92,22 +96,13 @@ export function CalendarSettings({ weekStart, view }: { weekStart: 0 | 1; view: 
                 </Button>
               </div>
               <div className="flex flex-wrap gap-2">
-                <a
-                  href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(link.webcal)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 items-center rounded-full bg-white/[0.08] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.13]"
-                >
-                  {t("Add to Google Calendar", "Ajouter à Google Agenda")}
-                </a>
                 <a href={link.webcal} className="inline-flex h-8 items-center rounded-full bg-white/[0.08] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.13]" data-native>
                   {t("Add to Apple Calendar", "Ajouter à Calendrier Apple")}
                 </a>
               </div>
               <ol className="list-decimal space-y-1 pl-5 text-[12.5px] text-muted">
-                <li>{t("Google Calendar on a computer: Other calendars, +, From URL, then paste the link.", "Google Agenda sur un ordinateur : Autres agendas, +, À partir de l'URL, puis collez le lien.")}</li>
-                <li>{t("iPhone or Mac: tap Add to Apple Calendar, or Settings, Calendar, Accounts, Add Subscribed Calendar.", "iPhone ou Mac : touchez Ajouter à Calendrier Apple, ou Réglages, Calendrier, Comptes, Ajouter un calendrier avec abonnement.")}</li>
-                <li>{t("Google refreshes every few hours; Apple Calendar every 5 minutes.", "Google se met à jour toutes les quelques heures; Calendrier Apple, toutes les 5 minutes.")}</li>
+                <li>{t("iPhone or Mac: tap Add to Apple Calendar.", "iPhone ou Mac : touchez Ajouter à Calendrier Apple.")}</li>
+                <li>{t("Outlook: Add calendar, Subscribe from web, paste the link.", "Outlook : Ajouter un calendrier, S'abonner à partir du web, collez le lien.")}</li>
               </ol>
             </>
           )}

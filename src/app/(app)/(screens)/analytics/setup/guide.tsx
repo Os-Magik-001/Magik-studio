@@ -15,7 +15,7 @@ import { ConnectButton } from "../tools";
 
 type Provider = "meta" | "google";
 
-const GOOGLE_SERVICES = "analyticsdata.googleapis.com,analyticsadmin.googleapis.com,searchconsole.googleapis.com,youtube.googleapis.com,youtubeanalytics.googleapis.com";
+const GOOGLE_SERVICES = "analyticsdata.googleapis.com,analyticsadmin.googleapis.com,searchconsole.googleapis.com,youtube.googleapis.com,youtubeanalytics.googleapis.com,calendar-json.googleapis.com";
 
 function Open({ href, children, off }: { href: string; children: ReactNode; off?: boolean }) {
   const t = useT();
@@ -246,12 +246,12 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               <Open href="https://console.cloud.google.com/projectcreate">{t("Open Google Cloud", "Ouvrir Google Cloud")}</Open>
             </div>
           </Step>
-          <Step n={2} title={t("Turn on the 5 services", "Activez les 5 services")}>
+          <Step n={2} title={t("Turn on the 6 services", "Activez les 6 services")}>
             <Hint>
               {fr ? "Appuyez sur" : "Press"} <Click fr="Activer">Enable</Click>.
             </Hint>
             <div>
-              <Open href={`https://console.cloud.google.com/apis/enableflow?apiid=${GOOGLE_SERVICES}`}>{t("Open the 5 services", "Ouvrir les 5 services")}</Open>
+              <Open href={`https://console.cloud.google.com/apis/enableflow?apiid=${GOOGLE_SERVICES}`}>{t("Open the 6 services", "Ouvrir les 6 services")}</Open>
             </div>
           </Step>
           <Step n={3} title={t("Describe your app", "Décrivez votre app")}>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Plus, RefreshCw } from "lucide-react";
-import { COLOR_HEX, SOURCES, type CalEvent, type CalendarSource, type Person } from "@/lib/calendar";
+import { COLOR_HEX, SOURCES, type CalEvent, type CalendarSource, type GoogleLink, type Person } from "@/lib/calendar";
 import type { CalendarView } from "@/lib/preferences";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
@@ -12,6 +12,7 @@ import { useDesktop, useWindowState } from "@/components/desktop/context";
 import { moveEvent, setPostDate } from "@/app/actions/calendar";
 import { addDays, addMonths, dayKey, eventDays, fromKey, layoutDay, minutesInto, monthGridStart, sameDay, startOfDay, startOfWeek, timeLabel } from "@/components/calendar/dates";
 import { EventCard, EventEditor, draftAt, draftOf, type Draft } from "@/components/calendar/event-editor";
+import { GoogleSidebar } from "@/components/calendar/google-calendar";
 
 // The Calendar app, in the manner of Google Calendar: a sidebar (create, a small month, the
 // calendars shown), then the day, the week, the month or a list. Everyone's calendar reads the
@@ -37,6 +38,9 @@ type Props = {
   focusDate: string | null;
   focusEvent: string | null;
   startNew: boolean;
+  // The person's own Google Calendar, and how a sign-in just went (?google=...).
+  google: GoogleLink;
+  googleResult: string | null;
 };
 
 const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -52,7 +56,7 @@ function rangeFor(view: CalendarView, cursor: Date, weekStart: 0 | 1) {
   return { key: `month:${monthKey(cursor)}`, from, to: addDays(from, 42) };
 }
 
-export function CalendarApp({ initial, role, people, clients, weekStart, view: initialView, focusDate, focusEvent, startNew }: Props) {
+export function CalendarApp({ initial, role, people, clients, weekStart, view: initialView, focusDate, focusEvent, startNew, google, googleResult }: Props) {
   const t = useT();
   const locale = localeOf(t.lang);
   const desktop = useDesktop();
@@ -206,7 +210,17 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
           ? cursor.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
           : t(`From ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`, `À partir du ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`);
 
-  const sources = SOURCES.filter((s) => (s.key === "due" ? !isClient && role !== "seller" : s.key === "invoice" ? isClient || role === "admin" || role === "seller" : s.key === "shoot" || s.key === "post" ? role !== "seller" : true));
+  const sources = SOURCES.filter((s) =>
+    s.key === "google"
+      ? google.connected && google.showGoogle
+      : s.key === "due"
+        ? !isClient && role !== "seller"
+        : s.key === "invoice"
+          ? isClient || role === "admin" || role === "seller"
+          : s.key === "shoot" || s.key === "post"
+            ? role !== "seller"
+            : true,
+  );
 
   const openCard = (event: CalEvent, el: HTMLElement | null) => setCard({ event, anchor: el?.getBoundingClientRect() ?? null });
 
@@ -252,10 +266,12 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
             ))}
           </ul>
         </div>
-        <Link href="/account/calendar" className="mt-auto rounded-[12px] bg-white/[0.05] px-3 py-2.5 text-[12.5px] text-ink-2 hover:bg-white/[0.08]">
-          <span className="block font-medium text-ink">{t("Sync with Google or Apple", "Synchroniser avec Google ou Apple")}</span>
-          {t("See this calendar on your phone. Settings › Calendar", "Voyez ce calendrier sur votre téléphone. Réglages › Calendrier")}
-        </Link>
+        <div className="mt-auto flex flex-col gap-2">
+          <GoogleSidebar link={google} role={role} result={googleResult} />
+          <Link href="/account/calendar" className="px-1 text-[12px] text-muted hover:text-ink">
+            {t("Apple Calendar and other settings", "Calendrier Apple et autres réglages")}
+          </Link>
+        </div>
       </aside>
 
       {/* ------------------------------------------------ main */}

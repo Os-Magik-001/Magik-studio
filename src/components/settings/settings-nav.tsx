@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Brush, Building2, Network, CalendarDays, FileText, Gift, Info, Lock, Palette, UserRound } from "lucide-react";
+import { Bell, Brush, Building2, Network, CalendarDays, FileText, Gift, Heart, Info, Lock, Palette, UserRound } from "lucide-react";
 import type { Role } from "@/lib/auth";
 import { l, type L } from "@/lib/i18n";
 import { cx } from "@/components/ui";
@@ -11,13 +11,14 @@ import { useT } from "@/components/i18n";
 // Settings' sidebar, in the person's language (a client component: the shell around it is
 // shared by server pages and client forms).
 
-export type SettingsSection = "general" | "appearance" | "notifications" | "calendar" | "security" | "documents" | "referrals" | "studio" | "branding" | "agencies" | "about";
+export type SettingsSection = "general" | "appearance" | "notifications" | "calendar" | "inspiration" | "security" | "documents" | "referrals" | "studio" | "branding" | "agencies" | "about";
 
 const SECTIONS: { key: SettingsSection; label: L; href: string; icon: typeof Bell; tint: string; roles?: Role[]; platform?: boolean }[] = [
   { key: "general", label: l("General", "Général"), href: "/account", icon: UserRound, tint: "#0a84ff" },
   { key: "appearance", label: l("Appearance", "Apparence"), href: "/account/appearance", icon: Palette, tint: "#bf5af2" },
   { key: "notifications", label: l("Notifications", "Notifications"), href: "/account/notifications", icon: Bell, tint: "#ff453a" },
   { key: "calendar", label: l("Calendar", "Calendrier"), href: "/account/calendar", icon: CalendarDays, tint: "#ff9f0a" },
+  { key: "inspiration", label: l("Inspiration", "Inspiration"), href: "/account/inspiration", icon: Heart, tint: "#ff2d55", roles: ["client"] },
   { key: "security", label: l("Password & security", "Mot de passe et sécurité"), href: "/account/security", icon: Lock, tint: "#8e8e93" },
   { key: "documents", label: l("Documents", "Documents"), href: "/account/documents", icon: FileText, tint: "#64d2ff", roles: ["client"] },
   { key: "referrals", label: l("Referrals & credits", "Parrainage et crédits"), href: "/referrals", icon: Gift, tint: "#d9a60c" },

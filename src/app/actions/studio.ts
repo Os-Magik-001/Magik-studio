@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { schedulePush } from "@/lib/google-calendar";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { visibleVideo } from "@/lib/access";
@@ -406,6 +407,7 @@ export async function scheduleShoot(_: ActionResult, formData: FormData): Promis
     needs: optionalText(formData, "needs"),
   });
   if (error) return fail(t("Couldn't schedule the shoot.", "Impossible de planifier le tournage."));
+  schedulePush(viewer.agencyId);
 
   await notify(
     { videoId, videographer: true, exclude: viewer.id },
@@ -416,8 +418,9 @@ export async function scheduleShoot(_: ActionResult, formData: FormData): Promis
 }
 
 export async function deleteShoot(formData: FormData) {
-  await requireRole("admin", "editor");
+  const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
   await supabase.from("shoots").delete().eq("id", text(formData, "shootId"));
+  schedulePush(viewer.agencyId);
   refresh();
 }

@@ -6,6 +6,8 @@ import { EVENT_COLORS, POST_PLATFORMS } from "@/lib/calendar";
 import { deliver } from "@/lib/notify";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
+import { disconnectCalendar, pushToGoogle, schedulePush } from "@/lib/google-calendar";
+import type { GoogleProblem } from "@/lib/calendar";
 
 // The Calendar app's changes. Events are written as the signed-in person (RLS: their own, or
 // any for a studio manager); the invitee lists with the server's key, after that check.
@@ -82,11 +84,12 @@ export async function saveEvent(input: EventInput): Promise<Result> {
       await deliver(added.map((user_id) => ({ user_id, kind: "calendar_invite", title: `${viewer.fullName ?? viewer.email} invited you: ${title}`, body: `${when}${row.location ? ` · ${row.location}` : ""}` })));
     }
   }
+  schedulePush(viewer.agencyId);
   return { ok: true, id };
 }
 
 export async function moveEvent(id: string, start: string, end: string): Promise<Result> {
-  await getViewer();
+  const viewer = await getViewer();
   const t = await getT();
   if (!UUID.test(id) || !validInstant(start) || !validInstant(end) || end < start) return { ok: false, error: t("Couldn't move the event.", "Impossible de déplacer l'événement.") };
   const supabase = await createClient();
@@ -97,16 +100,18 @@ export async function moveEvent(id: string, start: string, end: string): Promise
     .select("id")
     .maybeSingle();
   if (error || !data) return { ok: false, error: t("You can't move this event.", "Vous ne pouvez pas déplacer cet événement.") };
+  schedulePush(viewer.agencyId);
   return { ok: true, id };
 }
 
 export async function deleteEvent(id: string): Promise<Result> {
-  await getViewer();
+  const viewer = await getViewer();
   const t = await getT();
   if (!UUID.test(id)) return { ok: false, error: t("Unknown event.", "Événement inconnu.") };
   const supabase = await createClient();
   const { error, count } = await supabase.from("calendar_events").delete({ count: "exact" }).eq("id", id);
   if (error || !count) return { ok: false, error: t("You can't delete this event.", "Vous ne pouvez pas supprimer cet événement.") };
+  schedulePush(viewer.agencyId);
   return { ok: true, id };
 }
 
@@ -121,5 +126,29 @@ export async function setPostDate(videoId: string, postAt: string | null, platfo
   const supabase = await createClient();
   const { data, error } = await supabase.from("videos").update(patch).eq("id", videoId).select("id").maybeSingle();
   if (error || !data) return { ok: false, error: t("Couldn't save the posting date.", "Impossible d'enregistrer la date de publication.") };
+  schedulePush(viewer.agencyId);
   return { ok: true, id: videoId };
+}
+
+// ---------------------------------------------------------------- Google Calendar (each person's own)
+
+export async function setGoogleShown(on: boolean): Promise<{ ok: boolean }> {
+  const viewer = await getViewer();
+  const { error } = await (await agencyDb()).from("calendar_google").update({ show_google: !!on }).eq("user_id", viewer.id);
+  return { ok: !error };
+}
+
+// Brings the copy in Google up to date now; says what went wrong, if anything.
+export async function syncGoogleNow(): Promise<{ problem: GoogleProblem | null; syncedAt: string | null }> {
+  const viewer = await getViewer();
+  const problem = await pushToGoogle(viewer.agencyId, viewer.id);
+  const { data } = await (await agencyDb()).from("calendar_google").select("synced_at").eq("user_id", viewer.id).maybeSingle();
+  return { problem, syncedAt: data?.synced_at ?? null };
+}
+
+// Takes the studio's calendar out of their Google account and ends the link.
+export async function disconnectGoogle(): Promise<{ ok: boolean }> {
+  const viewer = await getViewer();
+  await disconnectCalendar(viewer.agencyId, viewer.id);
+  return { ok: true };
 }

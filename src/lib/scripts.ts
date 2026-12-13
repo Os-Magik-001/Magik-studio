@@ -6,6 +6,7 @@ import { asFindings } from "@/lib/agent-types";
 import { clientMemory } from "@/lib/memory";
 import { motionLibrary } from "@/lib/motion-prompts";
 import { describeReferences, loadReferences } from "@/lib/references";
+import { inspirationFor } from "@/lib/inspiration/data";
 import type { Json } from "@/lib/database.types";
 import { notify } from "@/lib/notify";
 import { getT } from "@/lib/i18n-server";
@@ -152,7 +153,7 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
   if (!video.client_id) throw new Error(t("This video has no client.", "Cette vidéo n'a pas de client."));
   if (!video.brief?.trim()) throw new Error(t("Add the brief first: the scriptwriter writes from it.", "Ajoutez d'abord le brief : le scénariste écrit à partir de celui-ci."));
 
-  const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references] = await Promise.all([
+  const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references, inspiration] = await Promise.all([
     db.from("clients").select("name").eq("id", video.client_id).single(),
     db.from("brand_kits").select("style_rules, graphics").eq("client_id", video.client_id).maybeSingle(),
     db.from("scripts").select("*").eq("video_id", videoId).maybeSingle(),
@@ -162,6 +163,7 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
     clientMemory(video.client_id, { except: videoId }, db),
     motionLibrary([video.title, video.brief, notes].filter(Boolean).join(" "), db),
     loadReferences(video.client_id, videoId, db),
+    inspirationFor(video.client_id, admin),
   ]);
   if (script?.status === "approved") throw new Error(t("This script is already approved.", "Ce script est déjà approuvé."));
 
@@ -173,6 +175,7 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
     styleRules: kit?.style_rules ?? null,
     memory: memory.text,
     motion: motion.text,
+    inspiration,
   };
   const draft = await runScriptwriter({
     ...brand,
@@ -230,7 +233,7 @@ export async function reviseWithScriptwriter(videoId: string, { by, asked, useCl
   const { data: video } = await db.from("videos").select("id, client_id, title, format, aspect, brief").eq("id", videoId).maybeSingle();
   if (!video) throw new Error(t("Video not found.", "Vidéo introuvable."));
   if (!video.client_id) throw new Error(t("This video has no client.", "Cette vidéo n'a pas de client."));
-  const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references] = await Promise.all([
+  const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references, inspiration] = await Promise.all([
     db.from("clients").select("name").eq("id", video.client_id).single(),
     db.from("brand_kits").select("style_rules, graphics").eq("client_id", video.client_id).maybeSingle(),
     db.from("scripts").select("*").eq("video_id", videoId).maybeSingle(),
@@ -240,6 +243,7 @@ export async function reviseWithScriptwriter(videoId: string, { by, asked, useCl
     clientMemory(video.client_id, { except: videoId }, db),
     motionLibrary([video.title, video.brief, asked].filter(Boolean).join(" "), db),
     loadReferences(video.client_id, videoId, db),
+    inspirationFor(video.client_id, admin),
   ]);
   if (!script || (!script.body.trim() && !script.edit_prompt?.trim())) throw new Error(t("There's no script yet. Write one first.", "Il n'y a pas encore de script. Écrivez-en un d'abord."));
   const request = useClientNote && script.client_note ? [`The client asked for: ${script.client_note}`, asked].filter(Boolean).join("\n") : asked;
@@ -253,6 +257,7 @@ export async function reviseWithScriptwriter(videoId: string, { by, asked, useCl
     styleRules: kit?.style_rules ?? null,
     memory: memory.text,
     motion: motion.text,
+    inspiration,
   };
   const revised = await reviseScript({
     ...brand,

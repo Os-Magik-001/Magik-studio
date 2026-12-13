@@ -182,10 +182,11 @@ export async function calendarEvents(viewer: Viewer, from: string, to: string) {
   return load(supabase, { id: viewer.id, role: viewer.role, clientId: viewer.clientId }, from, to, { videoIds: null, clientIds: viewer.clientId ? [viewer.clientId] : null, filterEvents: false }, await getLang());
 }
 
-// The same calendar for the feed, read with the server's key and the same rules as RLS
-// (private.can_access_video and can_access_client).
-export async function feedEvents(userId: string, from: string, to: string) {
-  const admin = await agencyDb();
+// The same calendar for the feed (and the copy in Google Calendar), read with the server's key
+// and the same rules as RLS (private.can_access_video and can_access_client). Outside a request
+// (a background copy), the agency is given.
+export async function feedEvents(userId: string, from: string, to: string, options: { agencyId?: string; lang?: Lang } = {}) {
+  const admin = await agencyDb(options.agencyId);
   const { data: p } = await admin.from("profiles").select("id, role, client_id, paused_at").eq("id", userId).maybeSingle();
   if (!p || p.paused_at) return [];
   let videoIds: string[] | null = null;
@@ -210,7 +211,7 @@ export async function feedEvents(userId: string, from: string, to: string) {
     videoIds = [];
     clientIds = [];
   }
-  return load(admin, { id: userId, role: p.role, clientId: p.client_id }, from, to, { videoIds, clientIds, filterEvents: true });
+  return load(admin, { id: userId, role: p.role, clientId: p.client_id }, from, to, { videoIds, clientIds, filterEvents: true }, options.lang);
 }
 
 // The people someone can invite: the studio's team (clients don't invite).

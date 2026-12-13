@@ -767,6 +767,160 @@ export type Database = {
           },
         ]
       }
+      calendar_google: {
+        Row: {
+          agency_id: string
+          calendar_id: string | null
+          created_at: string
+          email: string | null
+          error: string | null
+          google_sub: string
+          scopes: string[]
+          secrets: string
+          show_google: boolean
+          synced_at: string | null
+          user_id: string
+        }
+        Insert: {
+          agency_id?: string
+          calendar_id?: string | null
+          created_at?: string
+          email?: string | null
+          error?: string | null
+          google_sub: string
+          scopes?: string[]
+          secrets: string
+          show_google?: boolean
+          synced_at?: string | null
+          user_id: string
+        }
+        Update: {
+          agency_id?: string
+          calendar_id?: string | null
+          created_at?: string
+          email?: string | null
+          error?: string | null
+          google_sub?: string
+          scopes?: string[]
+          secrets?: string
+          show_google?: boolean
+          synced_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_google_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calendar_google_items: {
+        Row: {
+          agency_id: string
+          digest: string
+          google_id: string
+          item: string
+          starts_at: string
+          user_id: string
+        }
+        Insert: {
+          agency_id?: string
+          digest: string
+          google_id: string
+          item: string
+          starts_at: string
+          user_id: string
+        }
+        Update: {
+          agency_id?: string
+          digest?: string
+          google_id?: string
+          item?: string
+          starts_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_google_items_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "calendar_google"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      client_inspirations: {
+        Row: {
+          agency_id: string
+          client_id: string
+          created_at: string
+          created_by: string | null
+          handle: string | null
+          id: string
+          kind: string
+          name: string | null
+          note: string | null
+          picture_url: string | null
+          platform: string
+          position: number
+          thumbnail_url: string | null
+          title: string | null
+          url: string
+        }
+        Insert: {
+          agency_id?: string
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          handle?: string | null
+          id?: string
+          kind: string
+          name?: string | null
+          note?: string | null
+          picture_url?: string | null
+          platform: string
+          position?: number
+          thumbnail_url?: string | null
+          title?: string | null
+          url: string
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          handle?: string | null
+          id?: string
+          kind?: string
+          name?: string | null
+          note?: string | null
+          picture_url?: string | null
+          platform?: string
+          position?: number
+          thumbnail_url?: string | null
+          title?: string | null
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_inspirations_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_inspirations_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_invites: {
         Row: {
           agency_id: string

@@ -14,8 +14,8 @@ if (!url || !publishable || !secret || !firstEmail || !firstPassword) throw new 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("This test writes rows: it only runs against a local database.");
 
 const TABLES = [
-  "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds",
-  "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
+  "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
+  "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
   "lead_call_comments", "lead_calls", "leads", "motion_prompts", "notifications", "onboardings", "packs", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
 ];
@@ -90,6 +90,11 @@ const aVideo = (await must(service.from("videos").select("id").eq("agency_id", f
 const aProfile = (await must(service.from("profiles").select("id").eq("agency_id", first).eq("role", "editor").limit(1), "a profile"))[0];
 if (!aClient || !aVideo || !aProfile) throw new Error("The first agency needs at least a client, a video and an editor to test against.");
 
+// A client's inspiration in each agency, so reading it has something to leak.
+for (const [agency, client] of [[first, aClient.id], [second, bClient]]) {
+  await must(service.from("client_inspirations").upsert({ agency_id: agency, client_id: client, kind: "creator", platform: "instagram", url: "https://www.instagram.com/walls.test/", handle: "walls.test" }, { onConflict: "client_id,kind,url" }), "an inspiration");
+}
+
 const signIn = async (email, password) => {
   const c = createClient(url, publishable, opts);
   const { error } = await c.auth.signInWithPassword({ email, password });
@@ -133,6 +138,13 @@ check(((await asSecond.from("analytics_apps").upsert({ agency_id: second, meta_a
 check(((await asSecond.from("analytics_accounts").select("id")).data ?? []).some((a) => a.id === bPages.account), "second agency's admin sees their own page");
 check(((await asSecondClient.from("analytics_accounts").select("id")).data ?? []).length === 0, "a client reads the studio's own pages");
 check(((await asSecondClient.from("analytics_days").select("day")).data ?? []).length === 0, "a client reads the studio's own numbers");
+{
+  // A client keeps their own inspiration, and only theirs.
+  const mine = await asSecondClient.from("client_inspirations").insert({ client_id: bClient, kind: "video", platform: "tiktok", url: "https://www.tiktok.com/@walls/video/1234567" }).select("id").single();
+  check(!mine.error && !!mine.data, "a client adds to their own inspiration", mine.error?.message);
+  if (mine.data) await service.from("client_inspirations").delete().eq("id", mine.data.id);
+  check(((await asSecondClient.from("client_inspirations").select("client_id")).data ?? []).every((r) => r.client_id === bClient), "a client reads only their own inspiration");
+}
 
 // ---------------------------------------------------------------- writes aimed across
 
@@ -150,6 +162,7 @@ for (const [what, table, row] of [
   ["a day of numbers on the first agency's page", "analytics_days", { account_id: aPages.account, day: "2026-01-02", metrics: {} }],
   ["a day of numbers on their own page (only the server writes them)", "analytics_days", { account_id: bPages.account, day: "2026-01-02", metrics: {} }],
   ["a page under their own sign-in (only the server does)", "analytics_accounts", { connection_id: bPages.connection, kind: "instagram", external_id: "planted", name: "planted" }],
+  ["a favorite creator on the first agency's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/" }],
 ]) {
   const { data, error } = await asSecond.from(table).insert(row).select("id");
   check(!!error && !data?.length, `second agency's admin inserts ${what}`);
@@ -167,6 +180,7 @@ for (const [what, table, row] of [
   ["a page of the second agency under the first's sign-in", "analytics_accounts", { connection_id: aPages.connection, kind: "instagram", external_id: "planted", name: "planted", agency_id: second }],
   ["a day of the second agency on the first's page", "analytics_days", { account_id: aPages.account, day: "2026-01-03", metrics: {}, agency_id: second }],
   ["a sign-in of the second agency for the first's client", "analytics_connections", { provider: "sample", external_id: "planted", client_id: aClient.id, agency_id: second }],
+  ["an inspiration of the second agency on the first's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/", agency_id: second }],
 ]) {
   const { data, error } = await service.from(table).insert(row).select("id");
   check(!!error && !data?.length, `the server writes ${what}`);

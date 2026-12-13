@@ -71,6 +71,7 @@ export default async function AccountPage() {
             { href: "/account/appearance", label: t("Wallpaper, Dock and windows", "Fond d'écran, Dock et fenêtres") },
             { href: "/account/notifications", label: t("What you're notified about", "Ce dont vous êtes avisé") },
             { href: "/account/calendar", label: t("Sync your calendar with Google or Apple", "Synchroniser votre calendrier avec Google ou Apple") },
+            ...(viewer.role === "client" ? [{ href: "/account/inspiration", label: t("Creators and videos you love", "Les créateurs et vidéos que vous aimez") }] : []),
             { href: "/referrals", label: t("Your referral link and credits", "Votre lien de parrainage et vos crédits") },
           ].map((link) => (
             <Link key={link.href} href={link.href} className="flex items-center justify-between px-4 py-3 text-[13.5px] text-ink hover:bg-white/[0.04]">

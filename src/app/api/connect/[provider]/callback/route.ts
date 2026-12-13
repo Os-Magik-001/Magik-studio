@@ -8,6 +8,31 @@ import { googleDiscover, googleExchange } from "@/lib/analytics/google";
 import { metaExchange } from "@/lib/analytics/meta";
 import { ProviderError } from "@/lib/analytics/http";
 import { readState } from "@/lib/analytics/secrets";
+import { getBrand } from "@/lib/brand-server";
+import { CalendarProblem, connectCalendar, schedulePush } from "@/lib/google-calendar";
+import type { Viewer } from "@/lib/auth";
+
+// A person connecting their own Google Calendar (Settings > Calendar, or the Calendar app). The
+// outcome is told where they came from (?google=...).
+async function calendarAnswer(state: ConnectState, viewer: Viewer, here: string, query: URLSearchParams) {
+  const page = state.b === "/calendar" ? "/calendar" : "/account/calendar";
+  const back = (result: string) => NextResponse.redirect(`${here}${page}?google=${result}`);
+  if (viewer.id !== state.u || viewer.agencyId !== state.a) return back("failed");
+  const code = query.get("code");
+  if (query.get("error") === "access_denied" || (!code && !query.get("error"))) return back("cancelled");
+  if (!code) return back("failed");
+  const app = (await appKeys(viewer.agencyId)).google;
+  if (!app) return back("not-ready");
+  try {
+    await connectCalendar(viewer.agencyId, viewer.id, app, code, answerUrl(here, "google", app.own), (await getBrand()).product);
+  } catch (e) {
+    if (!(e instanceof CalendarProblem)) console.error("[calendar] connect", e);
+    return back(e instanceof CalendarProblem ? e.code : "failed");
+  }
+  // The first copy, once the person is back.
+  schedulePush(viewer.agencyId, [viewer.id]);
+  return back("done");
+}
 
 export const maxDuration = 60;
 
@@ -29,6 +54,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   const viewer = await getViewer();
+  if (state.k === "calendar") return calendarAnswer(state, viewer, here, query);
   const back = (result: string, more = "") => NextResponse.redirect(`${here}/analytics/pages?for=${state.c ?? "studio"}&connect=${result}${more}`);
   // The answer must come back to the person who asked, signed in at the same studio.
   if (viewer.id !== state.u || viewer.agencyId !== state.a) return back("failed");

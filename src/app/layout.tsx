@@ -5,6 +5,7 @@ import { brandVars } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
 import { BrandProvider } from "@/components/brand";
 import { LangProvider } from "@/components/i18n";
+import { Dictation } from "@/components/dictation";
 import { getLang } from "@/lib/i18n-server";
 
 // San Francisco is the system font on Apple devices; Inter stands in everywhere else.
@@ -46,7 +47,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body className={`${inter.variable} ${cormorant.variable} ${geistMono.variable} min-h-dvh antialiased`}>
         <BrandProvider brand={brand}>
-          <LangProvider lang={lang}>{children}</LangProvider>
+          <LangProvider lang={lang}>
+            {children}
+            <Dictation />
+          </LangProvider>
         </BrandProvider>
       </body>
     </html>

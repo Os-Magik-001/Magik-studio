@@ -19,6 +19,8 @@ import {
 } from "./forms";
 import { ResetPasswordButton } from "@/components/password-tools";
 import { ProductionPanel } from "@/components/production/panel";
+import { InspirationBoard } from "@/components/inspiration/board";
+import { loadInspiration } from "@/lib/inspiration/data";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AccessActions, WebsiteForm } from "./access-forms";
 import { getBrand } from "@/lib/brand-server";
@@ -44,7 +46,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
     .maybeSingle();
   if (!client) notFound();
 
-  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }] = await Promise.all([
+  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration] = await Promise.all([
     supabase
       .from("videos")
       .select("id, title, status, format, due_on, editor:profiles!videos_editor_id_fkey(full_name, email)")
@@ -62,6 +64,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
       .is("video_id", null)
       .order("created_at", { ascending: false }),
     supabase.from("onboardings").select("completed_at").eq("client_id", clientId).maybeSingle(),
+    loadInspiration(clientId),
   ]);
 
   const editors = (people ?? []).filter((p) => p.role === "editor");
@@ -152,6 +155,13 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                   <AddReferenceForm clientId={client.id} clientName={client.name} />
                 </div>
               </details>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title={t("Their inspiration", "Son inspiration")} description={t("Creators and videos the client loves.", "Les créateurs et vidéos que le client aime.")} />
+            <div className="p-5">
+              <InspirationBoard clientId={client.id} items={inspiration} variant="card" />
             </div>
           </Card>
 

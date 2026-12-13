@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { schedulePush } from "@/lib/google-calendar";
 import { requireRole } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
 import { notConnected } from "@/lib/brand";
@@ -272,6 +273,7 @@ export async function scheduleShootDay(_: ActionResult, formData: FormData): Pro
   const needs = optionalText(formData, "needs");
   const { error } = await supabase.from("shoots").insert(videos.map((v) => ({ video_id: v.id, starts_at: starts, ends_at: ends, location, needs })));
   if (error) return fail(t("Couldn't schedule the shoot.", "Impossible de planifier le tournage."));
+  schedulePush(viewer.agencyId);
 
   const crew = new Map<string, string[]>();
   for (const v of videos) {
