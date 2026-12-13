@@ -10,6 +10,7 @@ import { getBrand } from "@/lib/brand-server";
 import { bookingCalendar, contactById, crmViewer, sellers } from "@/lib/crm/data";
 import { scriptFacts } from "@/lib/crm/facts";
 import { fullName, outcomeName, stageName } from "@/lib/crm/types";
+import { getT } from "@/lib/i18n-server";
 import { deleteContact } from "@/app/actions/crm";
 import { CallPanel } from "../../call-panel";
 import { FollowUp, StageSelect } from "../../tools";
@@ -24,7 +25,7 @@ const clock = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)}
 
 // One contact: call them, see everything that happened, set the next call, move the deal.
 export default async function ContactPage({ params }: { params: Promise<{ leadId: string }> }) {
-  const [{ viewer, db }, { leadId }] = await Promise.all([crmViewer(), params]);
+  const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
   const [people, { data: calls }, { data: meetings }, calendar, brand] = await Promise.all([
@@ -35,17 +36,17 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
     getBrand(),
   ]);
   const now = nowMs();
-  const script = (await scriptFacts(db, [contact.id], { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now)).get(contact.id) ?? null;
+  const script = (await scriptFacts(db, [contact.id], { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now, t.lang)).get(contact.id) ?? null;
   const name = fullName({ first_name: contact.firstName, last_name: contact.lastName });
-  const who = (id: string | null) => people.find((p) => p.id === id)?.name ?? "Someone";
+  const who = (id: string | null) => people.find((p) => p.id === id)?.name ?? t("Someone", "Quelqu'un");
   // What was said about a call is between the manager and the person who made it.
   const open = (calls ?? []).filter((c) => viewer.role === "admin" || c.seller_id === viewer.id).map((c) => c.id);
   const { data: comments } = open.length ? await db.from("lead_call_comments").select("id, call_id, author_id, body").in("call_id", open).order("created_at") : { data: [] };
-  const said = (callId: string) => (comments ?? []).filter((m) => m.call_id === callId).map((m) => ({ id: m.id, by: m.author_id === viewer.id ? "You" : who(m.author_id), body: m.body }));
+  const said = (callId: string) => (comments ?? []).filter((m) => m.call_id === callId).map((m) => ({ id: m.id, by: m.author_id === viewer.id ? t("You", "Vous") : who(m.author_id), body: m.body }));
   // Calls and meetings, newest first, in one line of time.
   const history = [
-    ...(calls ?? []).map((c) => ({ key: `c${c.id}`, at: c.called_at, kind: "call" as const, title: outcomeName(c.outcome), by: who(c.seller_id), detail: [c.seconds ? clock(c.seconds) : null, c.notes].filter(Boolean).join(" · "), comments: said(c.id) })),
-    ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? "Coming up" : "", comments: [] as ReturnType<typeof said> })),
+    ...(calls ?? []).map((c) => ({ key: `c${c.id}`, at: c.called_at, kind: "call" as const, title: t(outcomeName(c.outcome)), by: who(c.seller_id), detail: [c.seconds ? clock(c.seconds) : null, c.notes].filter(Boolean).join(" · "), comments: said(c.id) })),
+    ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? t("Coming up", "À venir") : "", comments: [] as ReturnType<typeof said> })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const pill = "inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]";
 
@@ -54,21 +55,21 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
       <PageHeader
         eyebrow={<Link href="/crm/contacts">CRM · Contacts</Link>}
         title={name}
-        description={[contact.business !== name ? contact.business : null, contact.fromQuiz ? "From the quiz" : contact.source === "booking" ? "Booked on a link" : null].filter(Boolean).join(" · ") || undefined}
-        actions={<Badge tone={contact.status === "won" ? "success" : contact.status === "new" ? "accent" : "neutral"}>{stageName(contact.status)}</Badge>}
+        description={[contact.business !== name ? contact.business : null, contact.fromQuiz ? t("From the quiz", "Venu du quiz") : contact.source === "booking" ? t("Booked on a link", "Réservé par lien") : null].filter(Boolean).join(" · ") || undefined}
+        actions={<Badge tone={contact.status === "won" ? "success" : contact.status === "new" ? "accent" : "neutral"}>{t(stageName(contact.status))}</Badge>}
       />
 
       <div className="grid gap-5 @min-[62rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           <Card>
-            <CardHeader title="Call" description={contact.lastContactAt ? undefined : "Not reached yet."} />
+            <CardHeader title={t("Call", "Appel")} description={contact.lastContactAt ? undefined : t("Not reached yet.", "Pas encore joint.")} />
             <div className="p-4">
               <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} />
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="What happened" />
+            <CardHeader title={t("What happened", "Historique")} />
             {history.length ? (
               <ul className="divide-y divide-white/[0.06]">
                 {history.map((h) => (
@@ -81,12 +82,12 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
                       {h.detail && <p className="mt-0.5 whitespace-pre-line text-ink-2">{h.detail}</p>}
                       {h.comments.map((m) => (
                         <p key={m.id} className="mt-1.5 rounded-[10px] bg-white/[0.06] px-3 py-1.5 whitespace-pre-line text-ink-2">
-                          <span className="font-medium text-ink">{m.by}:</span> {m.body}
+                          <span className="font-medium text-ink">{m.by}{t(":", " :")}</span> {m.body}
                         </p>
                       ))}
                       {h.comments.length > 0 && (
                         <Link href="/crm/calls?period=30" className="mt-1.5 inline-block text-[12.5px] font-medium text-accent">
-                          Answer in Calls
+                          {t("Answer in Calls", "Répondre dans Appels")}
                         </Link>
                       )}
                     </div>
@@ -97,12 +98,12 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
                 ))}
               </ul>
             ) : (
-              <p className="p-5 text-[13px] text-muted">Nothing yet. The first call shows up here.</p>
+              <p className="p-5 text-[13px] text-muted">{t("Nothing yet. The first call shows up here.", "Rien pour l'instant. Le premier appel s'affichera ici.")}</p>
             )}
           </Card>
 
           <Card>
-            <CardHeader title="Details" />
+            <CardHeader title={t("Details", "Coordonnées")} />
             <div className="p-5">
               <ContactForm
                 sellers={people}
@@ -115,18 +116,18 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
 
         <div className="flex min-w-0 flex-col gap-5">
           <Card>
-            <CardHeader title="Where it stands" />
+            <CardHeader title={t("Where it stands", "Où en est la vente")} />
             <div className="flex flex-col gap-4 p-5">
               <StageSelect leadId={contact.id} stage={contact.status} />
               <div>
-                <p className="mb-1.5 text-[13px] font-medium text-ink-2">Call again on</p>
+                <p className="mb-1.5 text-[13px] font-medium text-ink-2">{t("Call again on", "Rappeler le")}</p>
                 <FollowUp leadId={contact.id} at={contact.followUpAt} />
               </div>
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="Reach them" />
+            <CardHeader title={t("Reach them", "Joindre")} />
             <div className="flex flex-wrap gap-2 p-5">
               {contact.email && (
                 <a href={`mailto:${contact.email}`} className={pill}>
@@ -135,23 +136,23 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
               )}
               {contact.fromQuiz && (
                 <Link href={`/sales/${contact.id}`} className={pill}>
-                  Their quiz answers <ArrowRight size={14} aria-hidden />
+                  {t("Their quiz answers", "Ses réponses au quiz")} <ArrowRight size={14} aria-hidden />
                 </Link>
               )}
-              {!contact.email && !contact.fromQuiz && <p className="text-[13px] text-muted">No email yet.</p>}
+              {!contact.email && !contact.fromQuiz && <p className="text-[13px] text-muted">{t("No email yet.", "Aucun courriel pour l'instant.")}</p>}
             </div>
           </Card>
 
           <Card>
-            <CardHeader title="Make them a client" description="Their details go straight into onboarding." />
+            <CardHeader title={t("Make them a client", "En faire un client")} description={t("Their details go straight into onboarding.", "Ses coordonnées passent directement à l'accueil client.")} />
             <div className="p-5">
               {contact.clientId ? (
                 <LinkButton href={`/onboarding/${contact.clientId}`} variant="secondary">
-                  Open their onboarding <ArrowRight size={15} aria-hidden />
+                  {t("Open their onboarding", "Ouvrir son accueil client")} <ArrowRight size={15} aria-hidden />
                 </LinkButton>
               ) : (
                 <LinkButton href={`/onboarding/new?lead=${contact.id}`} variant="primary">
-                  Start onboarding <ArrowRight size={15} aria-hidden />
+                  {t("Start onboarding", "Commencer l'accueil client")} <ArrowRight size={15} aria-hidden />
                 </LinkButton>
               )}
             </div>
@@ -160,7 +161,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
           {viewer.role === "admin" && (
             <form action={deleteContact} className="px-1">
               <input type="hidden" name="leadId" value={contact.id} />
-              <button className="text-[13px] text-muted hover:text-danger">Delete this contact and its calls</button>
+              <button className="text-[13px] text-muted hover:text-danger">{t("Delete this contact and its calls", "Supprimer ce contact et ses appels")}</button>
             </form>
           )}
         </div>

@@ -6,6 +6,7 @@ import { Button, Textarea, cx } from "@/components/ui";
 import { readScriptFile } from "@/app/actions/script-files";
 import type { ActionResult } from "@/lib/action-result";
 import { SCRIPT_FILE_ACCEPT, SCRIPT_FILE_MAX_BYTES } from "@/lib/workflow";
+import { useT } from "@/components/i18n";
 
 type Note = { tone: "ok" | "error"; text: string; before?: string };
 
@@ -13,6 +14,7 @@ type Note = { tone: "ok" | "error"; text: string; before?: string };
 // file, picked with the button or dropped on the field. The server reads it and its text
 // replaces the field's, to check before saving; Undo puts the old text back.
 export function ScriptField({ className, ...props }: ComponentProps<"textarea">) {
+  const t = useT();
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [reading, startReading] = useTransition();
@@ -21,7 +23,7 @@ export function ScriptField({ className, ...props }: ComponentProps<"textarea">)
 
   function read(file: File) {
     if (file.size > SCRIPT_FILE_MAX_BYTES) {
-      setNote({ tone: "error", text: "This file is over 4 MB. Export the script without pictures, or paste the text." });
+      setNote({ tone: "error", text: t("This file is over 4 MB. Export the script without pictures, or paste the text.", "Ce fichier dépasse 4 Mo. Exportez le script sans images, ou collez le texte.") });
       return;
     }
     const data = new FormData();
@@ -32,12 +34,12 @@ export function ScriptField({ className, ...props }: ComponentProps<"textarea">)
         res = await readScriptFile(data);
       } catch {
         // The request itself failed (connection, expired session, a file over the limit).
-        setNote({ tone: "error", text: "The file couldn't be sent. Reload the page and try again." });
+        setNote({ tone: "error", text: t("The file couldn't be sent. Reload the page and try again.", "Le fichier n'a pas pu être envoyé. Rechargez la page et réessayez.") });
         return;
       }
       const el = area.current;
       if (!el || res.error || !res.data?.text) {
-        setNote({ tone: "error", text: res.error ?? "This file couldn't be read." });
+        setNote({ tone: "error", text: res.error ?? t("This file couldn't be read.", "Ce fichier n'a pas pu être lu.") });
         return;
       }
       const before = el.value;
@@ -45,7 +47,14 @@ export function ScriptField({ className, ...props }: ComponentProps<"textarea">)
       el.focus();
       el.setSelectionRange(0, 0);
       el.scrollTop = 0;
-      setNote({ tone: "ok", text: `Imported from ${file.name}. Check it before saving: tables and columns can come out in a different order.`, before });
+      setNote({
+        tone: "ok",
+        text: t(
+          `Imported from ${file.name}. Check it before saving: tables and columns can come out in a different order.`,
+          `Importé de ${file.name}. Vérifiez-le avant d'enregistrer : les tableaux et les colonnes peuvent sortir dans un autre ordre.`,
+        ),
+        before,
+      });
     });
   }
 
@@ -78,9 +87,9 @@ export function ScriptField({ className, ...props }: ComponentProps<"textarea">)
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Button type="button" size="sm" onClick={() => picker.current?.click()} disabled={reading}>
-          <FileUp size={14} aria-hidden /> {reading ? "Reading the file…" : "Import a file"}
+          <FileUp size={14} aria-hidden /> {reading ? t("Reading the file…", "Lecture du fichier…") : t("Import a file", "Importer un fichier")}
         </Button>
-        <span className="text-xs text-muted">PDF, Word or text, up to 4 MB. You can also drop it on the field.</span>
+        <span className="text-xs text-muted">{t("PDF, Word or text, up to 4 MB. You can also drop it on the field.", "PDF, Word ou texte, jusqu'à 4 Mo. Vous pouvez aussi le déposer dans le champ.")}</span>
         <input
           ref={picker}
           type="file"
@@ -101,7 +110,7 @@ export function ScriptField({ className, ...props }: ComponentProps<"textarea">)
             <>
               {" "}
               <button type="button" onClick={undo} className="font-medium underline underline-offset-2">
-                Undo
+                {t("Undo", "Annuler")}
               </button>
             </>
           )}

@@ -21,12 +21,15 @@ import { ScriptDocument } from "@/components/scripts/script-document";
 import { ScriptPdfLink } from "@/components/scripts/pdf-link";
 import { ScriptStatusBadge } from "@/components/status";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ videoId: string }> }): Promise<Metadata> {
-  return videoTitle((await params).videoId, "Shoot", "Shoot · ");
+  const [{ videoId }, t] = await Promise.all([params, getT()]);
+  return videoTitle(videoId, t("Shoot", "Tournage"), t("Shoot · ", "Tournage · "));
 }
 
 export default async function ShootDetail({ params }: { params: Promise<{ videoId: string }> }) {
+  const t = await getT();
   await requireApp("shoots");
   const { videoId } = await params;
   await requireRole("videographer", "admin");
@@ -52,25 +55,28 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
       <PageHeader
         eyebrow={
           <Link href="/shoots" className="hover:text-ink">
-            Shoot calendar
+            {t("Shoot calendar", "Calendrier des tournages")}
           </Link>
         }
         title={video.title}
-        description={`${client?.name} · ${FORMAT_LABEL[video.format]} · ${video.aspect}`}
+        description={`${client?.name} · ${t(FORMAT_LABEL[video.format])} · ${video.aspect}`}
         actions={director && script ? <FilmItButton videoId={video.id} /> : undefined}
       />
       <div className="grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
           <Card>
-            <CardHeader title="Shot list" description={shots.length ? `${doneCount} of ${shots.length} captured` : undefined} />
+            <CardHeader
+              title={t("Shot list", "Liste de plans")}
+              description={shots.length ? t(`${doneCount} of ${shots.length} captured`, `${doneCount} sur ${shots.length} tourné${doneCount > 1 ? "s" : ""}`) : undefined}
+            />
             {!script ? (
               <div className="p-5">
-                <EmptyState title="The script isn't ready yet">
-                  You&apos;ll see the script, the shot list and the shoot plan here as soon as it goes to the client.
+                <EmptyState title={t("The script isn't ready yet", "Le script n'est pas encore prêt")}>
+                  {t("The script, the shot list and the shoot plan show here once it goes to the client.", "Le script, la liste de plans et le plan de tournage s'affichent ici dès qu'il est envoyé au client.")}
                 </EmptyState>
               </div>
             ) : shots.length === 0 ? (
-              <p className="p-5 text-sm text-muted">No shot list on this script. Follow the script below.</p>
+              <p className="p-5 text-sm text-muted">{t("No shot list on this script. Follow the script below.", "Ce script n'a pas de liste de plans. Suivez le script ci-dessous.")}</p>
             ) : (
               <ul className="divide-y divide-line">
                 {shots.map((s, i) => (
@@ -89,7 +95,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
                           {s.done && <Check size={13} strokeWidth={3} />}
                         </span>
                         <span className={cx("text-sm", s.done ? "text-muted line-through" : "text-ink")}>{s.text}</span>
-                        <span className="sr-only">{s.done ? "Mark as not captured" : "Mark as captured"}</span>
+                        <span className="sr-only">{s.done ? t("Mark as not captured", "Marquer comme non tourné") : t("Mark as captured", "Marquer comme tourné")}</span>
                       </button>
                     </form>
                   </li>
@@ -100,11 +106,11 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
           {script?.body.trim() && (
             <Card>
               <CardHeader
-                title="Script"
-                description={script.status === "approved" ? "Approved: ready to shoot." : "Not approved yet: it can still change."}
+                title={t("Script", "Script")}
+                description={script.status === "approved" ? t("Approved: ready to shoot.", "Approuvé : prêt à tourner.") : t("Not approved yet: it can still change.", "Pas encore approuvé : il peut encore changer.")}
                 actions={
                   <>
-                    <ScriptPdfLink videoId={video.id} label="PDF with the shoot plan" />
+                    <ScriptPdfLink videoId={video.id} label={t("PDF with the shoot plan", "PDF avec le plan de tournage")} />
                     <ScriptStatusBadge status={script.status} />
                   </>
                 }
@@ -116,7 +122,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
           )}
           {plan && (
             <Card>
-              <CardHeader title="Shoot plan" description="Scene by scene: framing, action, lines and what not to forget." />
+              <CardHeader title={t("Shoot plan", "Plan de tournage")} description={t("Scene by scene: framing, action, lines and what not to forget.", "Scène par scène : cadrage, action, répliques et ce qu'il ne faut pas oublier.")} />
               <div className="p-5">
                 <ShootPlanView plan={plan} />
               </div>
@@ -125,7 +131,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
         </div>
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="When & where" />
+            <CardHeader title={t("When & where", "Quand et où")} />
             <div className="flex flex-col gap-3 p-5 text-sm">
               {shoots?.length ? (
                 shoots.map((s) => (
@@ -134,16 +140,20 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
                       <LocalDate value={s.starts_at} preset="full" />
                     </div>
                     {s.location && <div className="text-ink-2">{s.location}</div>}
-                    {s.needs && <div className="mt-1 text-muted">Bring: {s.needs}</div>}
+                    {s.needs && (
+                      <div className="mt-1 text-muted">
+                        {t("Bring:", "À apporter :")} {s.needs}
+                      </div>
+                    )}
                   </div>
                 ))
               ) : (
-                <p className="text-muted">Not scheduled yet.</p>
+                <p className="text-muted">{t("Not scheduled yet.", "Pas encore planifié.")}</p>
               )}
             </div>
           </Card>
           <Card>
-            <CardHeader title="Footage drop" description="Goes straight into the client's project. The editor is told it arrived." />
+            <CardHeader title={t("Footage drop", "Dépôt des images")} description={t("Goes straight into the client's project. The editor is told it arrived.", "Va directement dans le projet du client. Le monteur est averti de son arrivée.")} />
             <div className="flex flex-col gap-3 p-5">
               {footage?.map((f) => (
                 <div key={f.id} className="flex items-center gap-2 text-[13px]">

@@ -12,6 +12,8 @@ import { defaultNote, packLine, readTaxes, totals, type Lang } from "@/lib/invoi
 import { hashToken, newToken, siteOrigin } from "@/lib/invites";
 import { getBrand } from "@/lib/brand-server";
 import { getAgency } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
+import type { T } from "@/lib/i18n";
 
 // The seller's lane of onboarding: client details -> pack -> invoice -> contract -> link.
 // Sellers and studio managers only. Writes go through the secret key after the role check.
@@ -37,10 +39,10 @@ function clientFields(formData: FormData) {
   };
 }
 
-function clientProblem(f: ReturnType<typeof clientFields>) {
-  if (!f.name) return "Give the client's business a name.";
-  if (!f.contact_name) return "Add the name of the person you deal with.";
-  if (!f.email || !EMAIL.test(f.email)) return "Enter the client's email address: the link goes there.";
+function clientProblem(f: ReturnType<typeof clientFields>, t: T) {
+  if (!f.name) return t("Give the client's business a name.", "Donnez un nom à l'entreprise du client.");
+  if (!f.contact_name) return t("Add the name of the person you deal with.", "Ajoutez le nom de votre personne-ressource.");
+  if (!f.email || !EMAIL.test(f.email)) return t("Enter the client's email address: the link goes there.", "Entrez le courriel du client : le lien y sera envoyé.");
   return null;
 }
 
@@ -48,12 +50,13 @@ function clientProblem(f: ReturnType<typeof clientFields>) {
 
 export async function createOnboardingClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "seller");
+  const t = await getT();
   const f = clientFields(formData);
-  const problem = clientProblem(f);
+  const problem = clientProblem(f, t);
   if (problem) return fail(problem);
   const admin = await agencyDb();
   const { data, error } = await admin.from("clients").insert({ ...f, seller_id: viewer.id }).select("id").single();
-  if (error) return fail("Couldn't create the client.");
+  if (error) return fail(t("Couldn't create the client.", "Impossible de créer le client."));
   await Promise.all([admin.from("brand_kits").insert({ client_id: data.id }), admin.from("onboardings").insert({ client_id: data.id })]);
   // Started from a lead in the Sales app: the lead becomes this client.
   const leadId = text(formData, "leadId");
@@ -72,30 +75,33 @@ export async function startOnboarding(formData: FormData) {
 
 export async function saveClientInfos(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "seller");
+  const t = await getT();
   const clientId = text(formData, "clientId");
-  if (!UUID.test(clientId)) return fail("Client not found.");
+  if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
   const f = clientFields(formData);
-  const problem = clientProblem(f);
+  const problem = clientProblem(f, t);
   if (problem) return fail(problem);
   const { error } = await (await agencyDb()).from("clients").update(f).eq("id", clientId);
-  if (error) return fail("Couldn't save the details.");
+  if (error) return fail(t("Couldn't save the details.", "Impossible d'enregistrer les coordonnées."));
   refresh();
-  return done("Saved.");
+  return done(t("Saved.", "Enregistré."));
 }
 
 // ---------------------------------------------------------------- 2. pack
 
 export async function choosePack(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "seller");
+  const t = await getT();
   const clientId = text(formData, "clientId");
   const packId = text(formData, "packId");
-  if (!UUID.test(clientId) || !UUID.test(packId)) return fail("Pick one of the packs.");
+  const pick = t("Pick one of the packs.", "Choisissez l'un des forfaits.");
+  if (!UUID.test(clientId) || !UUID.test(packId)) return fail(pick);
   const admin = await agencyDb();
   const { data: pack } = await admin.from("packs").select("id, revision_rounds, active").eq("id", packId).maybeSingle();
-  if (!pack?.active) return fail("Pick one of the packs.");
+  if (!pack?.active) return fail(pick);
   // The pack's revision rounds become the client's limit (beyond it, changes are billable).
   const { error } = await admin.from("clients").update({ pack_id: pack.id, revision_limit: pack.revision_rounds }).eq("id", clientId);
-  if (error) return fail("Couldn't save the pack.");
+  if (error) return fail(t("Couldn't save the pack.", "Impossible d'enregistrer le forfait."));
   redirect(`/onboarding/${clientId}?step=invoice`);
 }
 
@@ -119,19 +125,20 @@ function packFields(formData: FormData) {
 
 export async function savePack(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
+  const t = await getT();
   const id = optionalText(formData, "packId");
   const f = packFields(formData);
-  if (!f.name) return fail("Give the pack a name.");
-  if (!Number.isFinite(f.price_cents) || f.price_cents < 0) return fail("Enter the price, e.g. 1500 or 1499.99.");
+  if (!f.name) return fail(t("Give the pack a name.", "Donnez un nom au forfait."));
+  if (!Number.isFinite(f.price_cents) || f.price_cents < 0) return fail(t("Enter the price, e.g. 1500 or 1499.99.", "Entrez le prix, p. ex. 1500 ou 1499,99."));
   if (f.videos_per_month !== null && (!Number.isInteger(f.videos_per_month) || f.videos_per_month < 0 || f.videos_per_month > 200)) {
-    return fail("Videos per month must be a whole number.");
+    return fail(t("Videos per month must be a whole number.", "Le nombre de vidéos par mois doit être un nombre entier."));
   }
-  if (!Number.isInteger(f.revision_rounds) || f.revision_rounds < 0 || f.revision_rounds > 20) return fail("Revision rounds must be from 0 to 20.");
+  if (!Number.isInteger(f.revision_rounds) || f.revision_rounds < 0 || f.revision_rounds > 20) return fail(t("Revision rounds must be from 0 to 20.", "Les rondes de modifications vont de 0 à 20."));
   const admin = await agencyDb();
   const { error } = id ? await admin.from("packs").update(f).eq("id", id) : await admin.from("packs").insert({ ...f, active: true });
-  if (error) return fail("Couldn't save the pack.");
+  if (error) return fail(t("Couldn't save the pack.", "Impossible d'enregistrer le forfait."));
   refresh();
-  return done(id ? "Pack saved." : "Pack added.");
+  return done(id ? t("Pack saved.", "Forfait enregistré.") : t("Pack added.", "Forfait ajouté."));
 }
 
 export async function setPackActive(formData: FormData) {
@@ -146,8 +153,9 @@ export async function setPackActive(formData: FormData) {
 
 export async function generateInvoice(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "seller");
+  const tr = await getT();
   const clientId = text(formData, "clientId");
-  if (!UUID.test(clientId)) return fail("Client not found.");
+  if (!UUID.test(clientId)) return fail(tr("Client not found.", "Client introuvable."));
   const admin = await agencyDb();
   const [{ data: client }, { data: settings }] = await Promise.all([
     admin
@@ -157,10 +165,10 @@ export async function generateInvoice(_: ActionResult, formData: FormData): Prom
       .maybeSingle(),
     admin.from("studio_settings").select("*").maybeSingle(),
   ]);
-  if (!client) return fail("Client not found.");
+  if (!client) return fail(tr("Client not found.", "Client introuvable."));
   const pack = client.packs;
-  if (!pack) return fail("Choose the pack first: the invoice bills it.");
-  if (!settings) return fail("The studio's invoice details are missing.");
+  if (!pack) return fail(tr("Choose the pack first: the invoice bills it.", "Choisissez d'abord le forfait : la facture le reprend."));
+  if (!settings) return fail(tr("The studio's invoice details are missing.", "Les détails de facturation du studio sont manquants."));
   const lang: Lang = client.language === "en" ? "en" : "fr";
 
   // Claude words the line and the note in the client's language; the numbers are ours.
@@ -177,7 +185,7 @@ export async function generateInvoice(_: ActionResult, formData: FormData): Prom
   const t = totals(lines, taxes);
 
   const { data: number, error: numberError } = await admin.rpc("take_invoice_number", { agency: (await getAgency()).id });
-  if (numberError || !number) return fail("Couldn't number the invoice.");
+  if (numberError || !number) return fail(tr("Couldn't number the invoice.", "Impossible de numéroter la facture."));
   // An unpaid invoice from before is replaced, not deleted.
   await admin.from("invoices").update({ status: "void" }).eq("client_id", client.id).in("status", ["issued", "sent"]);
 
@@ -209,9 +217,9 @@ export async function generateInvoice(_: ActionResult, formData: FormData): Prom
     written_by_claude: !!wording,
     created_by: viewer.id,
   });
-  if (error) return fail("Couldn't save the invoice.");
+  if (error) return fail(tr("Couldn't save the invoice.", "Impossible d'enregistrer la facture."));
   refresh();
-  return done(`Invoice ${number} is ready.`);
+  return done(tr(`Invoice ${number} is ready.`, `La facture ${number} est prête.`));
 }
 
 export async function setInvoiceStatus(formData: FormData) {
@@ -232,18 +240,19 @@ export async function setInvoiceStatus(formData: FormData) {
 
 export async function saveStudioSettings(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
+  const t = await getT();
   const terms = Number(text(formData, "paymentTerms"));
-  if (!Number.isInteger(terms) || terms < 0 || terms > 120) return fail("Payment terms are a number of days, 0 to 120.");
+  if (!Number.isInteger(terms) || terms < 0 || terms > 120) return fail(t("Payment terms are a number of days, 0 to 120.", "Le délai de paiement est un nombre de jours, de 0 à 120."));
   const prefix = text(formData, "invoicePrefix").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
-  if (!prefix) return fail("Give invoice numbers a prefix, like MGK.");
+  if (!prefix) return fail(t("Give invoice numbers a prefix, like MGK.", "Donnez un préfixe aux numéros de facture, comme MGK."));
   const taxes = [0, 1, 2]
     .map((i) => ({
       name: text(formData, `taxName${i}`).slice(0, 20),
       rate: Number(text(formData, `taxRate${i}`).replace(",", ".")),
       number: text(formData, `taxNumber${i}`).slice(0, 40),
     }))
-    .filter((t) => t.name);
-  if (taxes.some((t) => !Number.isFinite(t.rate) || t.rate < 0 || t.rate > 50)) return fail("Tax rates are percentages, like 5 or 9.975.");
+    .filter((tax) => tax.name);
+  if (taxes.some((tax) => !Number.isFinite(tax.rate) || tax.rate < 0 || tax.rate > 50)) return fail(t("Tax rates are percentages, like 5 or 9.975.", "Les taux de taxe sont des pourcentages, comme 5 ou 9,975."));
   const currency = text(formData, "currency").toUpperCase();
   const { error } = await (await agencyDb())
     .from("studio_settings")
@@ -259,27 +268,28 @@ export async function saveStudioSettings(_: ActionResult, formData: FormData): P
       payment_instructions: optionalText(formData, "paymentInstructions"),
       invoice_prefix: prefix,
     });
-  if (error) return fail("Couldn't save the invoice details.");
+  if (error) return fail(t("Couldn't save the invoice details.", "Impossible d'enregistrer les détails de facturation."));
   refresh();
-  return done("Saved. New invoices use these details.");
+  return done(t("Saved. New invoices use these details.", "Enregistré. Les nouvelles factures utilisent ces détails."));
 }
 
 // ---------------------------------------------------------------- 4. contract
 
 export async function uploadContract(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "seller");
+  const t = await getT();
   const clientId = text(formData, "clientId");
   const file = formData.get("file");
-  if (!UUID.test(clientId)) return fail("Client not found.");
-  if (!(file instanceof File) || !file.size) return fail("Choose the contract (a PDF).");
-  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return fail("The contract must be a PDF.");
-  if (file.size > 4 * 1024 * 1024) return fail("This PDF is over 4 MB. Compress it and try again.");
+  if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
+  if (!(file instanceof File) || !file.size) return fail(t("Choose the contract (a PDF).", "Choisissez le contrat (un PDF)."));
+  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return fail(t("The contract must be a PDF.", "Le contrat doit être un PDF."));
+  if (file.size > 4 * 1024 * 1024) return fail(t("This PDF is over 4 MB. Compress it and try again.", "Ce PDF dépasse 4 Mo. Compressez-le et réessayez."));
   const admin = await agencyDb();
   const { data: client } = await admin.from("clients").select("id").eq("id", clientId).maybeSingle();
-  if (!client) return fail("Client not found.");
+  if (!client) return fail(t("Client not found.", "Client introuvable."));
   const path = `${client.id}/${crypto.randomUUID()}-${safeName(file.name)}`;
   const { error: uploadError } = await admin.storage.from("contracts").upload(path, file, { contentType: "application/pdf", upsert: false });
-  if (uploadError) return fail("Couldn't upload the contract.");
+  if (uploadError) return fail(t("Couldn't upload the contract.", "Impossible de téléverser le contrat."));
   // Signed on paper, or before the link: the client won't be asked to sign in the app.
   const signedOutside = text(formData, "signedOutside") === "1";
   const { error } = await admin.from("contracts").insert({
@@ -291,10 +301,14 @@ export async function uploadContract(_: ActionResult, formData: FormData): Promi
   });
   if (error) {
     await admin.storage.from("contracts").remove([path]);
-    return fail("Couldn't save the contract.");
+    return fail(t("Couldn't save the contract.", "Impossible d'enregistrer le contrat."));
   }
   refresh();
-  return done(signedOutside ? "Contract added, marked as signed." : "Contract added. The client signs it after opening their account.");
+  return done(
+    signedOutside
+      ? t("Contract added, marked as signed.", "Contrat ajouté, marqué comme signé.")
+      : t("Contract added. The client signs it after opening their account.", "Contrat ajouté. Le client le signera après avoir ouvert son compte."),
+  );
 }
 
 export async function markContractSigned(formData: FormData) {
@@ -321,13 +335,14 @@ export async function removeContract(formData: FormData) {
 
 export async function createInviteLink(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "seller");
+  const t = await getT();
   const clientId = text(formData, "clientId");
   const days = Number(text(formData, "days"));
   const valid = (LINK_DAYS as readonly number[]).includes(days) ? days : DEFAULT_LINK_DAYS;
-  if (!UUID.test(clientId)) return fail("Client not found.");
+  if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
   const admin = await agencyDb();
   const { data: client } = await admin.from("clients").select("id, email").eq("id", clientId).maybeSingle();
-  if (!client) return fail("Client not found.");
+  if (!client) return fail(t("Client not found.", "Client introuvable."));
   // A new link replaces any link still open.
   await admin.from("client_invites").update({ revoked_at: now() }).eq("client_id", client.id).is("used_at", null).is("revoked_at", null);
   const token = newToken();
@@ -338,15 +353,16 @@ export async function createInviteLink(_: ActionResult, formData: FormData): Pro
     expires_at: new Date(Date.now() + valid * 86_400_000).toISOString(),
     created_by: viewer.id,
   });
-  if (error) return fail("Couldn't create the link.");
+  if (error) return fail(t("Couldn't create the link.", "Impossible de créer le lien."));
   refresh();
-  return done(`Link ready, valid for ${valid} days.`, { link: `${await siteOrigin()}/join/${token}` });
+  return done(t(`Link ready, valid for ${valid} days.`, `Lien prêt, valide ${valid} jours.`), { link: `${await siteOrigin()}/join/${token}` });
 }
 
 // The seller copied, emailed, texted or shared the link: the seller's lane is done.
 export async function markInviteSent(input: { clientId: string; via: "copy" | "email" | "sms" | "share" }): Promise<ActionResult> {
   await requireRole("admin", "seller");
-  if (!UUID.test(input.clientId) || !["copy", "email", "sms", "share"].includes(input.via)) return fail("Client not found.");
+  const t = await getT();
+  if (!UUID.test(input.clientId) || !["copy", "email", "sms", "share"].includes(input.via)) return fail(t("Client not found.", "Client introuvable."));
   const admin = await agencyDb();
   const { data: invite } = await admin
     .from("client_invites")
@@ -357,7 +373,7 @@ export async function markInviteSent(input: { clientId: string; via: "copy" | "e
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (!invite) return fail("Create a link first.");
+  if (!invite) return fail(t("Create a link first.", "Créez d'abord un lien."));
   if (!invite.sent_at) await admin.from("client_invites").update({ sent_at: now(), sent_via: input.via }).eq("id", invite.id);
   refresh();
   return done();

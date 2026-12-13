@@ -11,19 +11,25 @@ import { SetupFrame } from "@/components/setup/setup-frame";
 import { Button } from "@/components/ui";
 import { BrandStep, ContractStep, DoneStep, QuestionsStep, ReferencesStep } from "./steps";
 import { ShortName } from "@/components/brand";
+import { getT } from "@/lib/i18n-server";
+import type { T } from "@/lib/i18n";
 
 export const instant = false;
 
-export const metadata: Metadata = { title: "Set up your space" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Set up your space", "Configurez votre espace") };
+}
 
 type Step = "contract" | "questions" | "references" | "brand" | "done";
 
 // The client's setup assistant, after they opened their account from the seller's link. It
 // resumes at the first step not done; earlier steps can be reopened with ?step=.
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ step?: string }> }) {
+  const t = await getT();
   const viewer = await getViewer();
   if (viewer.role !== "client") redirect("/");
-  if (!viewer.clientId) return <BeingPrepared name={displayName(viewer)} />;
+  if (!viewer.clientId) return <BeingPrepared name={displayName(viewer)} t={t} />;
   const clientId = viewer.clientId;
   const supabase = await createClient();
   const admin = await agencyDb();
@@ -39,17 +45,17 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     supabase.from("brand_kits").select("logo_path, logo_spec").eq("client_id", clientId).maybeSingle(),
   ]);
   // No onboarding yet: the studio hasn't opened this client's setup. The app waits for it.
-  if (!progress || !client) return <BeingPrepared name={displayName(viewer)} />;
+  if (!progress || !client) return <BeingPrepared name={displayName(viewer)} t={t} />;
   // Finished (the brand step finishes it, so production starts): the desktop, except right
   // after the last step, which shows that they're all set.
   if (progress.completed_at && asked !== "done") redirect("/");
 
   const contract = contracts?.[0] ?? null;
   const steps: { key: Step; label: string; done: boolean }[] = [
-    ...(contract ? [{ key: "contract" as const, label: "Contract", done: contract.status === "signed" }] : []),
-    { key: "questions", label: "Questions", done: !!progress.questions_done_at },
-    { key: "references", label: "References", done: !!progress.references_done_at },
-    { key: "brand", label: "Brand", done: !!progress.brand_done_at },
+    ...(contract ? [{ key: "contract" as const, label: t("Contract", "Contrat"), done: contract.status === "signed" }] : []),
+    { key: "questions", label: t("Questions", "Questions"), done: !!progress.questions_done_at },
+    { key: "references", label: t("References", "Références"), done: !!progress.references_done_at },
+    { key: "brand", label: t("Brand", "Marque"), done: !!progress.brand_done_at },
   ];
   const first = steps.find((s) => !s.done)?.key ?? "done";
   // Reopen a step already done, never skip ahead.
@@ -67,7 +73,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   const contractUrl =
     step === "contract" && contract ? (await admin.storage.from("contracts").createSignedUrl(contract.storage_path, 60 * 60)).data?.signedUrl ?? null : null;
   const answers = readAnswers(form?.answers);
-  const questions = SETUP_QUESTION_KEYS.map((key) => QUESTIONS.find((q) => q.key === key)!).map((q) => ({ key: q.key, label: q.label, hint: q.hint, rows: q.rows }));
+  const questions = SETUP_QUESTION_KEYS.map((key) => QUESTIONS.find((q) => q.key === key)!).map((q) => ({ key: q.key, label: t(q.label), hint: t(q.hint), rows: q.rows }));
 
   return (
     <SetupFrame steps={step === "done" ? undefined : steps} current={step} wide={step === "brand" || step === "references"}>
@@ -86,7 +92,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 }
 
 // A client account the studio hasn't onboarded yet: nothing to use until it's set up.
-function BeingPrepared({ name }: { name: string }) {
+function BeingPrepared({ name, t }: { name: string; t: T }) {
   return (
     <SetupFrame>
       <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
@@ -95,12 +101,22 @@ function BeingPrepared({ name }: { name: string }) {
             ✦
           </span>
         </span>
-        <h1 className="mt-8 font-display text-[32px] leading-tight font-bold tracking-tight text-ink">Your space is being prepared, {name.split(/\s+/)[0]}.</h1>
+        <h1 className="mt-8 font-display text-[32px] leading-tight font-bold tracking-tight text-ink">
+          {t(`Your space is being prepared, ${name.split(/\s+/)[0]}.`, `Votre espace est en préparation, ${name.split(/\s+/)[0]}.`)}
+        </h1>
         <p className="mt-3 max-w-lg text-[15px] text-ink-2">
-          Your <ShortName /> contact is finishing your onboarding. As soon as it&apos;s ready, you&apos;ll find your videos, your brand and your documents here.
+          {t.lang === "fr" ? (
+            <>
+              Votre contact chez <ShortName /> termine votre accueil. Dès que c&apos;est prêt, vous trouverez ici vos vidéos, votre marque et vos documents.
+            </>
+          ) : (
+            <>
+              Your <ShortName /> contact is finishing your onboarding. As soon as it&apos;s ready, you&apos;ll find your videos, your brand and your documents here.
+            </>
+          )}
         </p>
         <form action="/auth/signout" method="post" className="mt-9">
-          <Button variant="secondary">Sign out</Button>
+          <Button variant="secondary">{t("Sign out", "Se déconnecter")}</Button>
         </form>
       </div>
     </SetupFrame>

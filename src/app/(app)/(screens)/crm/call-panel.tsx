@@ -4,19 +4,21 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, ChevronDown, ChevronRight, Copy, Phone } from "lucide-react";
 import { Button, Input, Select, Textarea, cx } from "@/components/ui";
 import { useHydrated } from "@/components/local-date";
+import { useT } from "@/components/i18n";
 import { callScript, type ScriptFacts, type Tongue } from "@/lib/crm/script";
 import { LENGTHS, OUTCOMES, dialable, type Outcome } from "@/lib/crm/types";
+import { l, type L } from "@/lib/i18n";
 import { logCall } from "@/app/actions/crm";
 
 // `script`: what is known about the contact, and the language they speak; the panel writes the
 // script from it.
 export type CallTarget = { id: string; name: string; business: string | null; phone: string | null; script?: { facts: ScriptFacts; tongue: Tongue } | null };
 
-const LATER: { label: string; at: () => Date }[] = [
-  { label: "In 2 hours", at: () => new Date(Date.now() + 2 * 3_600_000) },
-  { label: "Tomorrow", at: () => atNine(1) },
-  { label: "In 3 days", at: () => atNine(3) },
-  { label: "Next week", at: () => atNine(7) },
+const LATER: { label: L; at: () => Date }[] = [
+  { label: l("In 2 hours", "Dans 2 heures"), at: () => new Date(Date.now() + 2 * 3_600_000) },
+  { label: l("Tomorrow", "Demain"), at: () => atNine(1) },
+  { label: l("In 3 days", "Dans 3 jours"), at: () => atNine(3) },
+  { label: l("Next week", "La semaine prochaine"), at: () => atNine(7) },
 ];
 function atNine(days: number) {
   const d = new Date();
@@ -31,6 +33,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 // What to say, in a few lines written for this contact. It can be folded away, and read in
 // English or in French.
 function ScriptCard({ facts, first, voicemail }: { facts: ScriptFacts; first: Tongue; voicemail: boolean }) {
+  const t = useT();
   const [tongue, setTongue] = useState<Tongue>(first);
   const [open, setOpen] = useState(true);
   // Times in it are the caller's own: written once the page runs in their browser.
@@ -38,15 +41,15 @@ function ScriptCard({ facts, first, voicemail }: { facts: ScriptFacts; first: To
   if (!ready) return null;
   const script = callScript(facts, tongue);
   return (
-    <section className="rounded-[14px] bg-white/[0.04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" aria-label="Call script">
+    <section className="rounded-[14px] bg-white/[0.04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" aria-label={t("Call script", "Script d'appel")}>
       <div className="flex items-center gap-2 px-3.5 py-2.5">
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex flex-1 items-center gap-1.5 text-left text-[13px] font-semibold text-ink">
-          {open ? <ChevronDown size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />} Your script
+          {open ? <ChevronDown size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />} {t("Your script", "Votre script")}
         </button>
-        <div className="inline-flex rounded-full bg-white/[0.07] p-[2px]" role="radiogroup" aria-label="Language of the script">
-          {(["en", "fr"] as const).map((t) => (
-            <button key={t} type="button" role="radio" aria-checked={tongue === t} onClick={() => setTongue(t)} className={cx("h-6 rounded-full px-2.5 text-[11.5px] font-semibold uppercase", tongue === t ? "bg-white/[0.18] text-ink" : "text-muted hover:text-ink")}>
-              {t}
+        <div className="inline-flex rounded-full bg-white/[0.07] p-[2px]" role="radiogroup" aria-label={t("Language of the script", "Langue du script")}>
+          {(["en", "fr"] as const).map((code) => (
+            <button key={code} type="button" role="radio" aria-checked={tongue === code} onClick={() => setTongue(code)} className={cx("h-6 rounded-full px-2.5 text-[11.5px] font-semibold uppercase", tongue === code ? "bg-white/[0.18] text-ink" : "text-muted hover:text-ink")}>
+              {code}
             </button>
           ))}
         </div>
@@ -81,6 +84,7 @@ function ScriptCard({ facts, first, voicemail }: { facts: ScriptFacts; first: To
 // timer runs, then say how it went, when to call again, and what was said. Saving writes the
 // call down and moves the contact along.
 export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: () => void }) {
+  const t = useT();
   const number = dialable(target.phone);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -110,7 +114,7 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
   };
   const save = () =>
     start(async () => {
-      if (!outcome) return setError("Pick how the call went.");
+      if (!outcome) return setError(t("Pick how the call went.", "Choisissez comment s'est passé l'appel."));
       const answer = await logCall({
         leadId: target.id,
         outcome,
@@ -127,7 +131,7 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
   if (saved) {
     return (
       <p role="status" className="flex items-center gap-2 rounded-[14px] bg-success-soft px-4 py-3 text-[13.5px] font-medium text-success">
-        <Check size={15} aria-hidden /> Call saved{choice?.again && later !== null ? `. Next call: ${LATER[later].label.toLowerCase()}.` : "."}
+        <Check size={15} aria-hidden /> {choice?.again && later !== null ? t(`Call saved. Next call: ${LATER[later].label.en.toLowerCase()}.`, `Appel enregistré. Prochain appel : ${LATER[later].label.fr.toLowerCase()}.`) : t("Call saved.", "Appel enregistré.")}
       </p>
     );
   }
@@ -144,10 +148,10 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
             }}
             className="inline-flex h-12 items-center gap-2.5 rounded-full bg-success px-6 text-[15.5px] font-semibold text-success-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] hover:brightness-110 active:scale-[0.98]"
           >
-            <Phone size={18} aria-hidden /> Call {target.phone}
+            <Phone size={18} aria-hidden /> {t("Call", "Appeler le")} {target.phone}
           </a>
         ) : (
-          <p className="text-[13.5px] text-warning">No phone number yet. Add one to call.</p>
+          <p className="text-[13.5px] text-warning">{t("No phone number yet. Add one to call.", "Aucun numéro pour l'instant. Ajoutez-en un pour appeler.")}</p>
         )}
         {number && (
           <button
@@ -159,11 +163,11 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
             }}
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 text-[13px] font-medium text-ink-2 hover:bg-white/[0.12]"
           >
-            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? "Copied" : "Copy number"}
+            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? t("Copied", "Copié") : t("Copy number", "Copier le numéro")}
           </button>
         )}
         {startedAt !== null && (
-          <span className="font-mono text-[15px] text-ink tabular-nums" aria-label="Call time">
+          <span className="font-mono text-[15px] text-ink tabular-nums" aria-label={t("Call time", "Durée de l'appel")}>
             {clock(seconds)}
           </span>
         )}
@@ -172,11 +176,11 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
       {target.script && <ScriptCard facts={target.script.facts} first={target.script.tongue} voicemail={outcome === "voicemail" || outcome === "no_answer" || outcome === null} />}
 
       <div>
-        <p className="mb-2 text-[13px] font-medium text-ink-2">How did it go?</p>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="How did it go?">
+        <p className="mb-2 text-[13px] font-medium text-ink-2">{t("How did it go?", "Comment ça s'est passé ?")}</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("How did it go?", "Comment ça s'est passé ?")}>
           {OUTCOMES.map((o) => (
             <button key={o.id} type="button" role="radio" aria-checked={outcome === o.id} onClick={() => pick(o.id)} className={cx("h-9 rounded-full px-4 text-[13.5px] font-medium", outcome === o.id ? "bg-accent text-accent-ink" : "bg-white/[0.07] text-ink-2 hover:bg-white/[0.12]")}>
-              {o.name}
+              {t(o.name)}
             </button>
           ))}
         </div>
@@ -184,15 +188,15 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
 
       {choice?.again && (
         <div>
-          <p className="mb-2 text-[13px] font-medium text-ink-2">Call again</p>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Call again">
-            {LATER.map((l, i) => (
-              <button key={l.label} type="button" role="radio" aria-checked={later === i} onClick={() => setLater(i)} className={cx("h-8 rounded-full px-3.5 text-[13px] font-medium", later === i ? "bg-white/[0.2] text-ink" : "bg-white/[0.06] text-ink-2 hover:bg-white/[0.11]")}>
-                {l.label}
+          <p className="mb-2 text-[13px] font-medium text-ink-2">{t("Call again", "Rappeler")}</p>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("Call again", "Rappeler")}>
+            {LATER.map((option, i) => (
+              <button key={option.label.en} type="button" role="radio" aria-checked={later === i} onClick={() => setLater(i)} className={cx("h-8 rounded-full px-3.5 text-[13px] font-medium", later === i ? "bg-white/[0.2] text-ink" : "bg-white/[0.06] text-ink-2 hover:bg-white/[0.11]")}>
+                {t(option.label)}
               </button>
             ))}
             <button type="button" role="radio" aria-checked={later === null} onClick={() => setLater(null)} className={cx("h-8 rounded-full px-3.5 text-[13px] font-medium", later === null ? "bg-white/[0.2] text-ink" : "bg-white/[0.06] text-ink-2 hover:bg-white/[0.11]")}>
-              No reminder
+              {t("No reminder", "Pas de rappel")}
             </button>
           </div>
         </div>
@@ -201,11 +205,11 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
       {outcome === "booked" && (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-2">
-            Meeting on
+            {t("Meeting on", "Rendez-vous le")}
             <Input type="datetime-local" value={meeting} onChange={(e) => setMeeting(e.target.value)} className="h-10 w-[220px]!" />
           </label>
           <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink-2">
-            For
+            {t("For", "Durée")}
             <Select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="w-[120px]!">
               {LENGTHS.map((m) => (
                 <option key={m} value={m}>
@@ -214,11 +218,11 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
               ))}
             </Select>
           </label>
-          <p className="basis-full text-[12.5px] text-muted">It goes into your calendar.</p>
+          <p className="basis-full text-[12.5px] text-muted">{t("It goes into your calendar.", "Il s'ajoute à votre calendrier.")}</p>
         </div>
       )}
 
-      <Textarea rows={2} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} placeholder="What was said, what comes next." aria-label="Notes on the call" />
+      <Textarea rows={2} value={notes} maxLength={4000} onChange={(e) => setNotes(e.target.value)} placeholder={t("What was said, what comes next.", "Ce qui a été dit, la suite.")} aria-label={t("Notes on the call", "Notes sur l'appel")} />
 
       {error && (
         <p role="alert" className="text-[13px] text-danger">
@@ -227,7 +231,7 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
       )}
       <div>
         <Button variant="primary" disabled={pending || !outcome} onClick={save}>
-          {pending ? "Saving…" : "Save the call"}
+          {pending ? t("Saving…", "Enregistrement…") : t("Save the call", "Enregistrer l'appel")}
         </Button>
       </div>
     </div>

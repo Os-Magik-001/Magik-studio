@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { parseReferenceLink } from "@/lib/reference-links";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
+import { getT } from "@/lib/i18n-server";
 
 // The studio's reference library: videos new clients pick from in their setup ("videos to
 // match"). Managers and editors curate it.
@@ -33,10 +34,11 @@ async function tiktokCover(url: string): Promise<{ bytes: ArrayBuffer; type: str
 
 export async function addLibraryItem(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const link = parseReferenceLink(text(formData, "link"));
-  if ("error" in link) return fail(link.error);
+  if ("error" in link) return fail(t(link.error));
   const title = text(formData, "title").slice(0, 120);
-  if (!title) return fail("Give it a title clients will understand, like “Fast cuts, bold captions”.");
+  if (!title) return fail(t("Give it a title clients will understand, like “Fast cuts, bold captions”.", "Donnez-lui un titre clair pour les clients, comme « Coupes rapides, sous-titres audacieux »."));
   const admin = await agencyDb();
   const id = crypto.randomUUID();
 
@@ -44,8 +46,8 @@ export async function addLibraryItem(_: ActionResult, formData: FormData): Promi
   const file = formData.get("cover");
   const upload = file instanceof File && file.size ? { bytes: await file.arrayBuffer(), type: file.type } : link.platform === "tiktok" ? await tiktokCover(link.url) : null;
   if (upload) {
-    if (!IMAGE[upload.type]) return fail("The cover must be a PNG, JPG or WebP image.");
-    if (upload.bytes.byteLength > 4 * 1024 * 1024) return fail("The cover is over 4 MB.");
+    if (!IMAGE[upload.type]) return fail(t("The cover must be a PNG, JPG or WebP image.", "La couverture doit être une image PNG, JPG ou WebP."));
+    if (upload.bytes.byteLength > 4 * 1024 * 1024) return fail(t("The cover is over 4 MB.", "La couverture dépasse 4 Mo."));
     coverPath = `library/${id}.${IMAGE[upload.type]}`;
     const { error } = await admin.storage.from("references").upload(coverPath, upload.bytes, { contentType: upload.type, upsert: true });
     if (error) coverPath = null;
@@ -63,25 +65,26 @@ export async function addLibraryItem(_: ActionResult, formData: FormData): Promi
   });
   if (error) {
     if (coverPath) await admin.storage.from("references").remove([coverPath]);
-    return fail(error.code === "23505" ? "This video is already in the library." : "Couldn't add the video.");
+    return fail(error.code === "23505" ? t("This video is already in the library.", "Cette vidéo est déjà dans la bibliothèque.") : t("Couldn't add the video.", "Impossible d'ajouter la vidéo."));
   }
   refresh();
-  return done("Added. New clients can pick it in their setup.");
+  return done(t("Added. New clients can pick it in their setup.", "Ajoutée. Les nouveaux clients peuvent la choisir à la configuration."));
 }
 
 export async function updateLibraryItem(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
+  const t = await getT();
   const id = text(formData, "id");
-  if (!UUID.test(id)) return fail("Video not found.");
+  if (!UUID.test(id)) return fail(t("Video not found.", "Vidéo introuvable."));
   const title = text(formData, "title").slice(0, 120);
-  if (!title) return fail("Give it a title.");
+  if (!title) return fail(t("Give it a title.", "Donnez-lui un titre."));
   const { error } = await (await agencyDb())
     .from("reference_library")
     .update({ title, note: optionalText(formData, "note")?.slice(0, 600) ?? null, tags: tagList(text(formData, "tags")) })
     .eq("id", id);
-  if (error) return fail("Couldn't save.");
+  if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
   refresh();
-  return done("Saved.");
+  return done(t("Saved.", "Enregistré."));
 }
 
 export async function setLibraryItemActive(formData: FormData) {

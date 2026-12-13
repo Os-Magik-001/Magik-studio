@@ -17,11 +17,36 @@ import { AgentHud, type HudEvent, type HudLink, type HudNode, type NodeId, type 
 import { DesignBriefView, FindingsView, ShootPlanView, SoundView, StrategyView } from "@/components/agents/views";
 import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
+import { l, plural, type L } from "@/lib/i18n";
+import { VERSION_STATUS_LABEL } from "@/lib/workflow";
 
-export const metadata: Metadata = { title: "Agents" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Agents", "Agents") };
+}
 
 const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// The names in the comm log, in capitals.
+const WHO: Record<string, L> = {
+  client: l("CLIENT", "CLIENT"),
+  studio: l("STUDIO", "STUDIO"),
+  strategist: l("STRATEGIST", "STRATÈGE"),
+  brandStrategist: l("BRAND STRATEGIST", "STRATÈGE DE MARQUE"),
+  researcher: l("RESEARCHER", "CHERCHEUR"),
+  planner: l("PLANNER", "PLANIFICATEUR"),
+  contentPlanner: l("CONTENT PLANNER", "PLANIFICATEUR"),
+  scriptwriter: l("SCRIPTWRITER", "SCÉNARISTE"),
+  references: l("REFERENCES", "RÉFÉRENCES"),
+  motion: l("MOTION DIRECTOR", "DIRECTEUR MOTION"),
+  engine: l("ENGINE", "MOTEUR"),
+  editEngine: l("EDIT ENGINE", "MOTEUR DE MONTAGE"),
+  videographer: l("VIDEOGRAPHER", "VIDÉASTE"),
+  sound: l("SOUND DESIGNER", "CONCEPTEUR SONORE"),
+  video: l("VIDEO", "VIDÉO"),
+};
+const JOB_SOURCE: Record<string, L> = { launch: l("Edit", "Montage"), editor_fix: l("Editor fixes", "Corrections du monteur"), client_changes: l("Client changes", "Changements du client") };
+const JOB_STATUS: Record<string, L> = { queued: l("queued", "en file"), running: l("editing", "en montage"), done: l("done", "terminé"), failed: l("failed", "échoué"), cancelled: l("cancelled", "annulé") };
 // Something that happened in the last two minutes fires a burst on its track.
 const isFresh = (iso: string) => Date.now() - Date.parse(iso) < 120_000;
 const busy = (status?: string | null) => status === "queued" || status === "running";
@@ -29,16 +54,25 @@ const busy = (status?: string | null) => status === "queued" || status === "runn
 // Mission control: the agents, the references, the videographer and the edit engine for one
 // client (and one of their videos), read live from the database.
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ client?: string; video?: string }> }) {
+  const t = await getT();
   await requireApp("agents");
   await requireRole("admin", "editor");
+  // "3 ideas" / "3 idées", in the viewer's language.
+  const count = (n: number, one: L, many: L) => `${n} ${plural(t.lang, n, one, many)}`;
+  const who = (...names: (keyof typeof WHO)[]) => names.map((k) => t(WHO[k])).join(" → ");
+  const oops = (e: string | null | undefined) => friendlyError(e, t.lang) ?? t("unknown error", "erreur inconnue");
+  const platform = (p: string) => (PLATFORM_LABEL[p as ReferencePlatform] ? t(PLATFORM_LABEL[p as ReferencePlatform]) : p);
+  // ": " in English, " : " in French.
+  const sep = t(": ", " : ");
+  const madeBy = (m: string) => (m === "claude" ? t("edit engine", "moteur de montage") : t("editor", "monteur"));
   const { client: clientParam, video: videoParam } = await searchParams;
   const supabase = await createClient();
   const { data: clients } = await supabase.from("clients").select("id, name").order("name");
   if (!clients?.length) {
     return (
       <WindowPage>
-        <PageHeader title="Agents" />
-        <EmptyState title="No clients yet">Add a client to see their agents at work.</EmptyState>
+        <PageHeader title={t("Agents", "Agents")} />
+        <EmptyState title={t("No clients yet", "Aucun client")}>{t("Add a client to see their agents at work.", "Ajoutez un client pour voir ses agents au travail.")}</EmptyState>
       </WindowPage>
     );
   }
@@ -114,205 +148,219 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
 
   const st = (working: boolean, done: boolean, failed = false): NodeState => (working ? "busy" : failed ? "failed" : done ? "done" : "idle");
   const nodes: HudNode[] = [
-    { id: "client", kind: "Input", title: "Client", role: "The brand questionnaire, answered during onboarding.", meta: `${answered} of ${QUESTIONS.length} answers`, state: st(false, answered >= 4) },
+    { id: "client", kind: t("Input", "Entrée"), title: t("Client", "Client"), role: t("The brand questionnaire, answered during onboarding.", "Le questionnaire de marque, rempli à l'accueil client."), meta: t(`${answered} of ${QUESTIONS.length} answers`, `${answered} réponses sur ${QUESTIONS.length}`), state: st(false, answered >= 4) },
     {
       id: "refs",
-      kind: "Input",
-      title: "References",
-      role: "Reels and videos the studio picked: the look to match.",
-      meta: refs.length ? `${plural(refs.length, "reference")} · ${refsDone.filter((r) => r.watched).length} watched` : "none yet",
+      kind: t("Input", "Entrée"),
+      title: t("References", "Références"),
+      role: t("Reels and videos the studio picked: the look to match.", "Reels et vidéos choisis par le studio : le style à suivre."),
+      meta: refs.length ? `${count(refs.length, l("reference", "référence"), l("references", "références"))} · ${count(refsDone.filter((r) => r.watched).length, l("watched", "regardée"), l("watched", "regardées"))}` : t("none yet", "aucune"),
       state: st(refsPending.length > 0, refsDone.length > 0, refs.length > 0 && refs.every((r) => r.status === "failed")),
-      progress: refsPending.find((r) => r.status === "running")?.progress ?? (refsPending.length ? "Waiting for the edit engine" : null),
+      progress: refsPending.find((r) => r.status === "running")?.progress ?? (refsPending.length ? t("Waiting for the edit engine", "En attente du moteur de montage") : null),
     },
     {
       id: "strategist",
       kind: "Agent 01",
-      title: ROSTER.strategist.name,
-      role: ROSTER.strategist.does,
-      meta: strategy ? (strategy.niche ?? "strategy ready") : answered >= 4 ? "ready to start" : "waiting for the answers",
+      title: t(ROSTER.strategist.name),
+      role: t(ROSTER.strategist.does),
+      meta: strategy ? (strategy.niche ?? t("strategy ready", "stratégie prête")) : answered >= 4 ? t("ready to start", "prêt à commencer") : t("waiting for the answers", "en attente des réponses"),
       state: st(busy(strategistRun?.status), !!strategy, !strategy && strategistRun?.status === "failed"),
-      progress: busy(strategistRun?.status) ? (strategistRun?.progress ?? "Starting") : null,
+      progress: busy(strategistRun?.status) ? (strategistRun?.progress ?? t("Starting", "Démarrage")) : null,
       skills: skills("strategist"),
     },
     {
       id: "researcher",
       kind: "Agent 02",
-      title: ROSTER.researcher.name,
-      role: ROSTER.researcher.does,
-      meta: doneReport ? `${plural(reels.length, "reel")} · ${compact(plays)} plays` : strategy ? "ready to search" : "waiting for the strategy",
+      title: t(ROSTER.researcher.name),
+      role: t(ROSTER.researcher.does),
+      meta: doneReport ? `${count(reels.length, l("reel", "reel"), l("reels", "reels"))} · ${compact(plays)} ${t("plays", "vues")}` : strategy ? t("ready to search", "prêt à chercher") : t("waiting for the strategy", "en attente de la stratégie"),
       state: st(researching, !!doneReport, latestReport?.status === "failed"),
-      progress: researching ? (latestReport?.progress ?? "Waiting for the edit engine") : null,
+      progress: researching ? (latestReport?.progress ?? t("Waiting for the edit engine", "En attente du moteur de montage")) : null,
       skills: skills("researcher"),
     },
     {
       id: "planner",
       kind: "Agent 03",
-      title: ROSTER.planner.name,
-      role: ROSTER.planner.does,
-      meta: monthPlan ? `${plural(monthPlan.ideas.length, "idea")} · ${plural(created, "video")} made` : strategy ? "ready to plan" : "waiting for the strategy",
+      title: t(ROSTER.planner.name),
+      role: t(ROSTER.planner.does),
+      meta: monthPlan ? `${count(monthPlan.ideas.length, l("idea", "idée"), l("ideas", "idées"))} · ${count(created, l("video made", "vidéo créée"), l("videos made", "vidéos créées"))}` : strategy ? t("ready to plan", "prêt à planifier") : t("waiting for the strategy", "en attente de la stratégie"),
       state: st(busy(plannerRun?.status), !!monthPlan, !monthPlan && plannerRun?.status === "failed"),
-      progress: busy(plannerRun?.status) ? (plannerRun?.progress ?? "Starting") : null,
+      progress: busy(plannerRun?.status) ? (plannerRun?.progress ?? t("Starting", "Démarrage")) : null,
       skills: skills("planner"),
     },
     {
       id: "scriptwriter",
       kind: "Agent 04",
-      title: ROSTER.scriptwriter.name,
-      role: ROSTER.scriptwriter.does,
-      meta: shootPlan ? `${plural(shootPlan.scenes.length, "scene")} · ${Math.round(shootPlan.length_seconds)} s` : script?.body.trim() ? "script only" : "waiting for a brief",
+      title: t(ROSTER.scriptwriter.name),
+      role: t(ROSTER.scriptwriter.does),
+      meta: shootPlan ? `${count(shootPlan.scenes.length, l("scene", "scène"), l("scenes", "scènes"))} · ${Math.round(shootPlan.length_seconds)} s` : script?.body.trim() ? t("script only", "script seulement") : t("waiting for a brief", "en attente d'un brief"),
       state: st(writing.length > 0, !!script?.edit_prompt, !writing.length && lastWrite?.status === "failed"),
-      progress: writing.length ? `${writingNow?.progress ?? "Writing"}: ${plural(writing.length, "script")} to go` : null,
+      progress: writing.length ? `${writingNow?.progress ?? t("Writing", "Écriture")}${sep}${count(writing.length, l("script to go", "script restant"), l("scripts to go", "scripts restants"))}` : null,
       skills: skills("scriptwriter"),
     },
     {
       id: "motion",
       kind: "Agent 05",
-      title: ROSTER.motion.name,
-      role: ROSTER.motion.does,
-      meta: designBrief ? `${plural(designBrief.scenes.length, "scene")} designed` : designed ? "waiting for the script" : "engine templates",
+      title: t(ROSTER.motion.name),
+      role: t(ROSTER.motion.does),
+      meta: designBrief ? count(designBrief.scenes.length, l("scene designed", "scène conçue"), l("scenes designed", "scènes conçues")) : designed ? t("waiting for the script", "en attente du script") : t("engine templates", "modèles du moteur"),
       state: st(drawing, !!designBrief),
       progress: drawing ? (openJob?.progress ?? null) : null,
       skills: skills("motion"),
     },
     {
       id: "shoot",
-      kind: "Human",
-      title: "Videographer",
-      role: "Shoots from the shoot plan and drops the footage.",
-      meta: footage?.length ? plural(footage.length, "file") : `${plural(shots.length, "shot")} to get`,
+      kind: t("Human", "Humain"),
+      title: t("Videographer", "Vidéaste"),
+      role: t("Shoots from the shoot plan and drops the footage.", "Tourne selon le plan de tournage et dépose les images."),
+      meta: footage?.length ? count(footage.length, l("file", "fichier"), l("files", "fichiers")) : count(shots.length, l("shot to get", "plan à tourner"), l("shots to get", "plans à tourner")),
       state: st(!!footage?.length && !video?.footage_complete_at, !!video?.footage_complete_at),
     },
     {
       id: "engine",
-      kind: "Engine",
-      title: ROSTER.engine.name,
-      role: ROSTER.engine.does,
-      meta: openJob ? "editing" : versions?.length ? `v${versions.at(-1)!.number} rendered` : "waiting for footage",
+      kind: t("Engine", "Moteur"),
+      title: t(ROSTER.engine.name),
+      role: t(ROSTER.engine.does),
+      meta: openJob ? t("editing", "en montage") : versions?.length ? t(`v${versions.at(-1)!.number} rendered`, `v${versions.at(-1)!.number} exportée`) : t("waiting for footage", "en attente des images"),
       state: st(!!openJob, !!versions?.length, !openJob && lastJob?.status === "failed"),
-      progress: openJob ? (openJob.progress ?? "Queued") : null,
+      progress: openJob ? (openJob.progress ?? t("Queued", "En file")) : null,
       skills: skills("editor"),
     },
     {
       id: "sound",
       kind: "Agent 06",
-      title: ROSTER.sound.name,
-      role: `${ROSTER.sound.does} It also reads the research's trending sounds.`,
-      meta: sound ? (sound.track ? sound.track.title : "dialogue only") : trendAudio.length ? `${plural(trendAudio.length, "trending sound")} in` : "waiting for a cut",
+      title: t(ROSTER.sound.name),
+      role: `${t(ROSTER.sound.does)} ${t("It also reads the research's trending sounds.", "Il lit aussi les sons tendance de la recherche.")}`,
+      meta: sound ? (sound.track ? sound.track.title : t("dialogue only", "dialogue seulement")) : trendAudio.length ? count(trendAudio.length, l("trending sound in", "son tendance reçu"), l("trending sounds in", "sons tendance reçus")) : t("waiting for a cut", "en attente d'un montage"),
       state: st(scoring, !!sound),
       progress: scoring ? (openJob?.progress ?? null) : null,
       skills: skills("sound"),
     },
     {
       id: "video",
-      kind: "Output",
-      title: "Video",
-      role: video?.title ?? "No video yet",
-      meta: versions?.length ? `v${versions.at(-1)!.number} · ${versions.at(-1)!.status.replace("_", " ")}` : video ? video.title : "—",
+      kind: t("Output", "Sortie"),
+      title: t("Video", "Vidéo"),
+      role: video?.title ?? t("No video yet", "Aucune vidéo"),
+      meta: versions?.length ? `v${versions.at(-1)!.number} · ${t(VERSION_STATUS_LABEL[versions.at(-1)!.status])}` : video ? video.title : "—",
       state: st(false, !!versions?.length),
     },
   ];
   const links: HudLink[] = [
-    { id: "client-strategist", label: "questionnaire", active: answered > 0 },
-    { id: "strategist-researcher", label: strategy ? strategy.keywords.slice(0, 2).map((k) => `#${k}`).join(" ") || "hashtags" : "hashtags", active: !!latestReport },
-    { id: "strategist-planner", label: "pillars + goals", active: !!strategy && !!monthPlan },
-    { id: "researcher-planner", label: findings ? `${plural(findings.ideas.length, "idea")} that work` : "what works", hot: true, active: !!findings && !!monthPlan },
-    { id: "researcher-scriptwriter", label: findings ? plural(findings.hooks.length, "hook") : "hooks + structures", hot: true, active: !!findings && !!script?.body.trim() },
-    { id: "planner-scriptwriter", label: created ? plural(created, "brief") : "briefs", active: created > 0 },
-    { id: "refs-scriptwriter", label: refsDone.length ? plural(refsDone.length, "breakdown") : "breakdowns", hot: true, active: refsDone.length > 0 && !!script?.body.trim() },
-    { id: "refs-motion", label: "look to match", active: refsDone.length > 0 && !!designBrief },
-    { id: "scriptwriter-motion", label: "script", active: !!designBrief },
-    { id: "scriptwriter-shoot", label: "shoot plan", active: !!shootPlan },
-    { id: "scriptwriter-engine", label: "edit prompt", hot: true, active: !!script?.edit_prompt },
-    { id: "motion-engine", label: designBrief ? plural(designBrief.scenes.length, "design prompt") : "design prompts", hot: true, active: !!designBrief },
-    { id: "shoot-engine", label: "footage", active: !!footage?.length },
-    { id: "sound-engine", label: "music + effects", hot: true, active: !!sound },
-    { id: "engine-video", label: "render", active: !!versions?.length },
+    { id: "client-strategist", label: t("questionnaire", "questionnaire"), active: answered > 0 },
+    { id: "strategist-researcher", label: strategy ? strategy.keywords.slice(0, 2).map((k) => `#${k}`).join(" ") || t("hashtags", "mots-clics") : t("hashtags", "mots-clics"), active: !!latestReport },
+    { id: "strategist-planner", label: t("pillars + goals", "piliers + objectifs"), active: !!strategy && !!monthPlan },
+    { id: "researcher-planner", label: findings ? count(findings.ideas.length, l("idea that works", "idée qui fonctionne"), l("ideas that work", "idées qui fonctionnent")) : t("what works", "ce qui fonctionne"), hot: true, active: !!findings && !!monthPlan },
+    { id: "researcher-scriptwriter", label: findings ? count(findings.hooks.length, l("hook", "accroche"), l("hooks", "accroches")) : t("hooks + structures", "accroches + structures"), hot: true, active: !!findings && !!script?.body.trim() },
+    { id: "planner-scriptwriter", label: created ? count(created, l("brief", "brief"), l("briefs", "briefs")) : t("briefs", "briefs"), active: created > 0 },
+    { id: "refs-scriptwriter", label: refsDone.length ? count(refsDone.length, l("breakdown", "analyse"), l("breakdowns", "analyses")) : t("breakdowns", "analyses"), hot: true, active: refsDone.length > 0 && !!script?.body.trim() },
+    { id: "refs-motion", label: t("look to match", "style à suivre"), active: refsDone.length > 0 && !!designBrief },
+    { id: "scriptwriter-motion", label: t("script", "script"), active: !!designBrief },
+    { id: "scriptwriter-shoot", label: t("shoot plan", "plan de tournage"), active: !!shootPlan },
+    { id: "scriptwriter-engine", label: t("edit prompt", "prompt de montage"), hot: true, active: !!script?.edit_prompt },
+    { id: "motion-engine", label: designBrief ? count(designBrief.scenes.length, l("design prompt", "prompt de design"), l("design prompts", "prompts de design")) : t("design prompts", "prompts de design"), hot: true, active: !!designBrief },
+    { id: "shoot-engine", label: t("footage", "images"), active: !!footage?.length },
+    { id: "sound-engine", label: t("music + effects", "musique + effets"), hot: true, active: !!sound },
+    { id: "engine-video", label: t("render", "rendu"), active: !!versions?.length },
   ];
 
   // ------------------------------------------------------------ the comm log, from timestamps
-  const short = (t: string | null, n = 160) => ((t ?? "").length > n ? `${t!.slice(0, n - 1)}…` : (t ?? ""));
+  const short = (s: string | null, n = 160) => ((s ?? "").length > n ? `${s!.slice(0, n - 1)}…` : (s ?? ""));
   const events: HudEvent[] = [];
-  if (form) events.push({ at: form.updated_at, who: "CLIENT → STRATEGIST", msg: `${answered} questionnaire answers`, link: "client-strategist" });
+  const failed = (e: string | null | undefined) => `${t("Failed", "Échec")}${sep}${oops(e)}`;
+  if (form) events.push({ at: form.updated_at, who: who("client", "strategist"), msg: count(answered, l("questionnaire answer", "réponse au questionnaire"), l("questionnaire answers", "réponses au questionnaire")), link: "client-strategist" });
   for (const r of [...runsOf("strategist")].reverse()) {
-    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: "BRAND STRATEGIST", msg: `Failed: ${friendlyError(r.error) ?? "unknown error"}`, tone: "bad" });
+    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: who("brandStrategist"), msg: failed(r.error), tone: "bad" });
   }
   if (strategy) {
-    events.push({ at: strategy.updated_at, who: "STRATEGIST → RESEARCHER", msg: `Niche: ${strategy.niche}`, link: "strategist-researcher" });
-    events.push({ at: strategy.updated_at, who: "STRATEGIST → PLANNER", msg: `Charte graphique + ${plural(asPillars(strategy.pillars).length, "content pillar")}`, link: "strategist-planner" });
+    events.push({ at: strategy.updated_at, who: who("strategist", "researcher"), msg: `${t("Niche", "Niche")}${sep}${strategy.niche}`, link: "strategist-researcher" });
+    events.push({ at: strategy.updated_at, who: who("strategist", "planner"), msg: `${t("Charte graphique", "Charte graphique")} + ${count(asPillars(strategy.pillars).length, l("content pillar", "pilier de contenu"), l("content pillars", "piliers de contenu"))}`, link: "strategist-planner" });
   }
   for (const r of [...(reports ?? [])].reverse()) {
     const q = [...r.hashtags.map((h) => `#${h}`), ...r.accounts.map((a) => `@${a}`)].join(" ");
-    events.push({ at: r.created_at, who: "STUDIO → RESEARCHER", msg: `Research requested: ${q}` });
-    if (r.started_at) events.push({ at: r.started_at, who: "RESEARCHER", msg: `Searching Instagram: ${q}`, link: "strategist-researcher" });
+    events.push({ at: r.created_at, who: who("studio", "researcher"), msg: `${t("Research requested", "Recherche demandée")}${sep}${q}` });
+    if (r.started_at) events.push({ at: r.started_at, who: who("researcher"), msg: `${t("Searching Instagram", "Recherche sur Instagram")}${sep}${q}`, link: "strategist-researcher" });
     if (r.status === "done" && r.finished_at) {
       const f = asFindings(r.findings);
-      events.push({ at: r.finished_at, who: "RESEARCHER", msg: `${plural(asReels(r.reels).length, "top reel")} watched` });
-      if (f) events.push({ at: r.finished_at, who: "RESEARCHER → SCRIPTWRITER", msg: `${plural(f.hooks.length, "hook")}, ${plural(f.structures.length, "structure")}, ${plural(f.ideas.length, "idea")}`, link: "researcher-scriptwriter" });
+      events.push({ at: r.finished_at, who: who("researcher"), msg: count(asReels(r.reels).length, l("top reel watched", "meilleur reel regardé"), l("top reels watched", "meilleurs reels regardés")) });
+      if (f)
+        events.push({
+          at: r.finished_at,
+          who: who("researcher", "scriptwriter"),
+          msg: `${count(f.hooks.length, l("hook", "accroche"), l("hooks", "accroches"))}, ${count(f.structures.length, l("structure", "structure"), l("structures", "structures"))}, ${count(f.ideas.length, l("idea", "idée"), l("ideas", "idées"))}`,
+          link: "researcher-scriptwriter",
+        });
     }
-    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: "RESEARCHER", msg: `Failed: ${friendlyError(r.error) ?? "unknown error"}`, tone: "bad" });
+    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: who("researcher"), msg: failed(r.error), tone: "bad" });
   }
   for (const r of [...runsOf("planner")].reverse()) {
     const p = asPlan(r.output);
-    if (r.status === "done" && r.finished_at && p) events.push({ at: r.finished_at, who: "PLANNER → STUDIO", msg: `${plural(p.ideas.length, "video idea")} for ${p.month}`, link: "researcher-planner" });
-    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: "CONTENT PLANNER", msg: `Failed: ${friendlyError(r.error) ?? "unknown error"}`, tone: "bad" });
+    if (r.status === "done" && r.finished_at && p) events.push({ at: r.finished_at, who: who("planner", "studio"), msg: `${count(p.ideas.length, l("video idea", "idée de vidéo"), l("video ideas", "idées de vidéos"))} ${t("for", "pour")} ${p.month}`, link: "researcher-planner" });
+    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: who("contentPlanner"), msg: failed(r.error), tone: "bad" });
   }
   const titleOf = new Map((videos ?? []).map((v) => [v.id, v.title]));
   for (const r of [...writers].reverse()) {
-    const t = titleOf.get(r.video_id ?? "") ?? "a video";
-    if (r.status === "done" && r.finished_at) events.push({ at: r.finished_at, who: "SCRIPTWRITER", msg: `Script ready: ${t}`, link: "planner-scriptwriter" });
-    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: "SCRIPTWRITER", msg: `Couldn't write ${t}: ${friendlyError(r.error) ?? "unknown error"}`, tone: "bad" });
+    const title = titleOf.get(r.video_id ?? "") ?? t("a video", "une vidéo");
+    if (r.status === "done" && r.finished_at) events.push({ at: r.finished_at, who: who("scriptwriter"), msg: `${t("Script ready", "Script prêt")}${sep}${title}`, link: "planner-scriptwriter" });
+    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: who("scriptwriter"), msg: `${t(`Couldn't write ${title}`, `Impossible d'écrire ${title}`)}${sep}${oops(r.error)}`, tone: "bad" });
   }
   for (const r of refs) {
-    const name = [PLATFORM_LABEL[r.platform as ReferencePlatform] ?? r.platform, r.owner].filter(Boolean).join(" ");
-    events.push({ at: r.created_at, who: "STUDIO → REFERENCES", msg: `${name}${r.note ? `: ${short(r.note, 90)}` : ""}` });
+    const name = [platform(r.platform), r.owner].filter(Boolean).join(" ");
+    events.push({ at: r.created_at, who: who("studio", "references"), msg: `${name}${r.note ? `${sep}${short(r.note, 90)}` : ""}` });
     if (r.status === "done" && r.finished_at) {
       const b = asReferenceBreakdown(r.analysis);
-      events.push({ at: r.finished_at, who: "REFERENCES → SCRIPTWRITER", msg: b ? `${name} broken down: ${short(b.summary, 120)}` : `${name}: ${friendlyError(r.error) ?? "link only"}`, link: "refs-scriptwriter" });
+      events.push({ at: r.finished_at, who: who("references", "scriptwriter"), msg: b ? `${t(`${name} broken down`, `${name} analysé`)}${sep}${short(b.summary, 120)}` : `${name}${sep}${friendlyError(r.error, t.lang) ?? t("link only", "lien seulement")}`, link: "refs-scriptwriter" });
     }
-    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: "REFERENCES", msg: `Couldn't watch ${name}: ${friendlyError(r.error) ?? "unknown error"}`, tone: "bad" });
+    if (r.status === "failed" && r.finished_at) events.push({ at: r.finished_at, who: who("references"), msg: `${t(`Couldn't watch ${name}`, `Impossible de regarder ${name}`)}${sep}${oops(r.error)}`, tone: "bad" });
   }
-  if (designBrief) events.push({ at: designBrief.written_at, who: "MOTION DIRECTOR → ENGINE", msg: `${plural(designBrief.scenes.length, "design prompt")}: ${designBrief.concept}`, link: "motion-engine" });
+  if (designBrief) events.push({ at: designBrief.written_at, who: who("motion", "engine"), msg: `${count(designBrief.scenes.length, l("design prompt", "prompt de design"), l("design prompts", "prompts de design"))}${sep}${designBrief.concept}`, link: "motion-engine" });
   if (script?.edit_prompt) {
-    events.push({ at: script.updated_at, who: "SCRIPTWRITER → VIDEOGRAPHER", msg: shootPlan ? `${plural(shootPlan.scenes.length, "scene")}, ${plural(shots.length, "shot")}` : plural(shots.length, "shot"), link: "scriptwriter-shoot" });
-    events.push({ at: script.updated_at, who: "SCRIPTWRITER → ENGINE", msg: `Edit prompt (${script.edit_prompt.split(/\s+/).length} words)`, link: "scriptwriter-engine" });
+    const shotCount = count(shots.length, l("shot", "plan"), l("shots", "plans"));
+    events.push({ at: script.updated_at, who: who("scriptwriter", "videographer"), msg: shootPlan ? `${count(shootPlan.scenes.length, l("scene", "scène"), l("scenes", "scènes"))}, ${shotCount}` : shotCount, link: "scriptwriter-shoot" });
+    events.push({ at: script.updated_at, who: who("scriptwriter", "engine"), msg: t(`Edit prompt (${script.edit_prompt.split(/\s+/).length} words)`, `Prompt de montage (${script.edit_prompt.split(/\s+/).length} mots)`), link: "scriptwriter-engine" });
   }
   for (const a of asks ?? []) {
-    if (a.kind === "client") events.push({ at: a.created_at, who: "CLIENT → SCRIPTWRITER", msg: `Changes asked: ${short(a.request)}` });
+    if (a.kind === "client") events.push({ at: a.created_at, who: who("client", "scriptwriter"), msg: `${t("Changes asked", "Changements demandés")}${sep}${short(a.request)}` });
     else {
-      events.push({ at: a.created_at, who: "STUDIO → SCRIPTWRITER", msg: `Change request: ${short(a.request)}` });
-      if (a.reply) events.push({ at: a.created_at, who: "SCRIPTWRITER", msg: short(a.reply) });
+      events.push({ at: a.created_at, who: who("studio", "scriptwriter"), msg: `${t("Change request", "Demande de changement")}${sep}${short(a.request)}` });
+      if (a.reply) events.push({ at: a.created_at, who: who("scriptwriter"), msg: short(a.reply) });
     }
   }
-  if (footage?.length) events.push({ at: footage[0].created_at, who: "VIDEOGRAPHER → ENGINE", msg: `Footage: ${plural(footage.length, "file")} (first: ${footage[0].file_name})`, link: "shoot-engine" });
-  if (video?.footage_complete_at) events.push({ at: video.footage_complete_at, who: "VIDEOGRAPHER → ENGINE", msg: "All footage is in: start the edit", link: "shoot-engine" });
+  if (footage?.length) events.push({ at: footage[0].created_at, who: who("videographer", "engine"), msg: `${t("Footage", "Images")}${sep}${count(footage.length, l("file", "fichier"), l("files", "fichiers"))} (${t("first", "premier")}${sep}${footage[0].file_name})`, link: "shoot-engine" });
+  if (video?.footage_complete_at) events.push({ at: video.footage_complete_at, who: who("videographer", "engine"), msg: t("All footage is in: start the edit", "Toutes les images sont là : début du montage"), link: "shoot-engine" });
   for (const j of jobs ?? []) {
-    events.push({ at: j.created_at, who: "EDIT ENGINE", msg: `${j.source === "launch" ? "Edit" : j.source === "editor_fix" ? "Editor fixes" : "Client changes"} queued` });
-    if (j.started_at) events.push({ at: j.started_at, who: "EDIT ENGINE", msg: "Editing" });
-    if (j.finished_at && j.status === "failed") events.push({ at: j.finished_at, who: "EDIT ENGINE", msg: `Failed: ${friendlyError(j.error) ?? ""}`, tone: "bad" });
+    events.push({ at: j.created_at, who: who("editEngine"), msg: t(`${t(JOB_SOURCE[j.source] ?? JOB_SOURCE.client_changes)} queued`, `${t(JOB_SOURCE[j.source] ?? JOB_SOURCE.client_changes)} en file`) });
+    if (j.started_at) events.push({ at: j.started_at, who: who("editEngine"), msg: t("Editing", "Montage en cours") });
+    if (j.finished_at && j.status === "failed") events.push({ at: j.finished_at, who: who("editEngine"), msg: `${t("Failed", "Échec")}${sep}${friendlyError(j.error, t.lang) ?? ""}`, tone: "bad" });
   }
   for (const v of versions ?? []) {
     const s = asSoundReport(v.sound);
-    if (s) events.push({ at: v.created_at, who: "SOUND DESIGNER → ENGINE", msg: `${s.track ? `"${s.track.title}" (${s.track.library})` : "No music"}, ${plural(s.sfx.length, "effect")}${s.trend ? `, post with "${s.trend.title}"` : ""}`, link: "sound-engine" });
-    events.push({ at: v.created_at, who: "ENGINE → VIDEO", msg: `v${v.number} ready (${v.made_by === "claude" ? "edit engine" : "editor"})`, link: "engine-video" });
+    if (s)
+      events.push({
+        at: v.created_at,
+        who: who("sound", "engine"),
+        msg: `${s.track ? `${t(`"${s.track.title}"`, `« ${s.track.title} »`)} (${s.track.library})` : t("No music", "Aucune musique")}, ${count(s.sfx.length, l("effect", "effet"), l("effects", "effets"))}${s.trend ? t(`, post with "${s.trend.title}"`, `, à publier avec « ${s.trend.title} »`) : ""}`,
+        link: "sound-engine",
+      });
+    events.push({ at: v.created_at, who: who("engine", "video"), msg: t(`v${v.number} ready (${madeBy(v.made_by)})`, `v${v.number} prête (${madeBy(v.made_by)})`), link: "engine-video" });
   }
   events.sort((a, b) => a.at.localeCompare(b.at));
   for (const e of events) e.fresh = isFresh(e.at);
 
   // ------------------------------------------------------------ now, or what's next
-  const now = nodes.filter((n) => n.state === "busy").map((n) => ({ who: n.title, text: `${n.progress ?? "working"}…`, busy: true }));
+  const now = nodes.filter((n) => n.state === "busy").map((n) => ({ who: n.title, text: `${n.progress ?? t("working", "au travail")}…`, busy: true }));
   if (!now.length) {
     const next = !strategy
       ? answered >= 4
-        ? "Start production on the client's page: the strategist, then the research."
-        : "Waiting for the client's answers to the questionnaire."
+        ? t("Start production on the client's page.", "Lancez la production sur la page du client.")
+        : t("Waiting for the client's answers.", "En attente des réponses du client.")
       : !monthPlan && !(videos ?? []).length
-        ? "Plan the month on the client's Production panel."
+        ? t("Plan the month on the client's Production panel.", "Planifiez le mois dans le panneau Production du client.")
         : !script?.body.trim()
-          ? "Write the scripts on the client's Production panel."
+          ? t("Write the scripts on the client's Production panel.", "Écrivez les scripts dans le panneau Production du client.")
           : !versions?.length
-            ? "Shoot, then the edit starts by itself when the footage is complete."
-            : "All quiet. Every agent is waiting for its next job.";
-    now.push({ who: "Next", text: next, busy: false });
+            ? t("Shoot: the edit starts once the footage is complete.", "Tournez : le montage démarre quand les images sont complètes.")
+            : t("All quiet. Every agent is waiting for its next job.", "Tout est calme. Chaque agent attend sa prochaine tâche.");
+    now.push({ who: t("Next", "Ensuite"), text: next, busy: false });
   }
 
   // ------------------------------------------------------------ panels
@@ -339,60 +387,73 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             return (
               <li key={r.id} className="rounded-xl border border-line p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-ink">{[PLATFORM_LABEL[r.platform as ReferencePlatform] ?? r.platform, r.owner].filter(Boolean).join(" · ")}</span>
-                  <span className="text-xs text-muted">{r.video_id ? "this video" : "all videos"}</span>
+                  <span className="font-medium text-ink">{[platform(r.platform), r.owner].filter(Boolean).join(" · ")}</span>
+                  <span className="text-xs text-muted">{r.video_id ? t("this video", "cette vidéo") : t("all videos", "toutes les vidéos")}</span>
                   <a href={r.url} target="_blank" rel="noreferrer" className="ml-auto text-xs text-accent hover:underline">
-                    Open
+                    {t("Open", "Ouvrir")}
                   </a>
                 </div>
                 {r.note && <p className="mt-1 text-xs text-ink-2">{r.note}</p>}
                 <p className={cx("mt-1 text-xs", r.status === "failed" ? "text-danger" : r.status === "done" ? "text-muted" : "text-accent")}>
-                  {r.status === "queued" ? "Waiting for the engine" : r.status === "running" ? `${r.progress ?? "Watching it"}…` : r.status === "failed" ? friendlyError(r.error) : b ? b.summary : (friendlyError(r.error) ?? "Link only")}
+                  {r.status === "queued"
+                    ? t("Waiting for the engine", "En attente du moteur")
+                    : r.status === "running"
+                      ? `${r.progress ?? t("Watching it", "Visionnage")}…`
+                      : r.status === "failed"
+                        ? friendlyError(r.error, t.lang)
+                        : b
+                          ? b.summary
+                          : (friendlyError(r.error, t.lang) ?? t("Link only", "Lien seulement"))}
                 </p>
               </li>
             );
           })}
         </ul>
-        <p className="text-xs text-muted">The scriptwriter and the motion director read each breakdown; the edit engine and the sound designer also look at its frames.</p>
+        <p className="text-xs text-muted">{t("The scriptwriter and the motion director read each breakdown.", "Le scénariste et le directeur motion lisent chaque analyse.")}</p>
         {video && (
           <LinkButton href={`/videos/${video.id}#brief`} size="sm">
-            Add a reference
+            {t("Add a reference", "Ajouter une référence")}
           </LinkButton>
         )}
       </div>
     ) : (
-      empty("No references yet", "Add reels or videos the studio wants this one to feel like: on the video page, or for every video on the client page.", video ? `/videos/${video.id}#brief` : `/clients/${client.id}`, "Add one")
+      empty(t("No references yet", "Aucune référence"), t("Add reels this video should feel like, on the video or client page.", "Ajoutez des reels dont cette vidéo doit s'inspirer, sur la page de la vidéo ou du client."), video ? `/videos/${video.id}#brief` : `/clients/${client.id}`, t("Add one", "En ajouter une"))
     ),
     client: answered ? (
       <dl className="flex flex-col gap-2 text-sm">
         {QUESTIONS.filter((q) => answers[q.key]).map((q) => (
           <div key={q.key}>
-            <dt className="text-xs text-muted">{q.label}</dt>
+            <dt className="text-xs text-muted">{t(q.label)}</dt>
             <dd className="text-ink-2">{answers[q.key]}</dd>
           </div>
         ))}
       </dl>
     ) : (
-      empty("No answers yet", "The client answers during onboarding, or you can.", brandLink, "Open the questionnaire")
+      empty(t("No answers yet", "Aucune réponse"), t("The client answers during onboarding, or you can.", "Le client répond à l'accueil client, ou vous pouvez le faire."), brandLink, t("Open the questionnaire", "Ouvrir le questionnaire"))
     ),
     strategist: strategy ? (
       <StrategyView niche={strategy.niche} keywords={strategy.keywords} accounts={strategy.reference_accounts} business={strategy.business} audience={strategy.audience} needs={strategy.needs} pillars={asPillars(strategy.pillars)} charte={charte} />
     ) : (
-      empty("Not run yet", answered >= 4 ? "The questionnaire is ready." : "It needs at least 4 answers first.", productionLink, "Start production")
+      empty(t("Not run yet", "Pas encore lancé"), answered >= 4 ? t("The questionnaire is ready.", "Le questionnaire est prêt.") : t("It needs at least 4 answers first.", "Il faut d'abord au moins 4 réponses."), productionLink, t("Start production", "Lancer la production"))
     ),
     researcher: findings ? (
       <div className="flex flex-col gap-4">
         {latestReport && (
           <p className="text-[13px] text-muted">
-            Searched {[...latestReport.hashtags.map((h) => `#${h}`), ...latestReport.accounts.map((a) => `@${a}`)].join(" ")} on Instagram, kept the top 10 reels by reach (3 per account at most) and watched them.
+            {t("Searched on Instagram, top 10 reels by reach:", "Recherche sur Instagram, 10 meilleurs reels par portée :")} {[...latestReport.hashtags.map((h) => `#${h}`), ...latestReport.accounts.map((a) => `@${a}`)].join(" ")}
           </p>
         )}
         <FindingsView findings={findings} reels={reels} audio={trendAudio} />
       </div>
     ) : researching ? (
-      <p className="text-sm text-ink-2">{latestReport?.progress ?? "Waiting for the edit engine."}</p>
+      <p className="text-sm text-ink-2">{latestReport?.progress ?? t("Waiting for the edit engine.", "En attente du moteur de montage.")}</p>
     ) : (
-      empty(latestReport?.status === "failed" ? "The last run failed" : "No research yet", latestReport?.error ?? "It starts by itself after the strategy, or from the client's Production panel.", productionLink, "Open")
+      empty(
+        latestReport?.status === "failed" ? t("The last run failed", "La dernière recherche a échoué") : t("No research yet", "Aucune recherche"),
+        friendlyError(latestReport?.error, t.lang) ?? t("It starts by itself after the strategy.", "Elle démarre d'elle-même après la stratégie."),
+        productionLink,
+        t("Open", "Ouvrir"),
+      )
     ),
     planner: monthPlan ? (
       <div className="flex flex-col gap-3 text-sm">
@@ -407,44 +468,52 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                 </span>
                 {idea.video_id && (
                   <Link href={`/videos/${idea.video_id}`} className="ml-auto text-xs text-accent hover:underline">
-                    Open the video
+                    {t("Open the video", "Ouvrir la vidéo")}
                   </Link>
                 )}
               </div>
-              <p className="mt-1 text-xs text-ink-2">Hook: {idea.hook}</p>
+              <p className="mt-1 text-xs text-ink-2">
+                {t("Hook: ", "Accroche : ")}
+                {idea.hook}
+              </p>
             </li>
           ))}
         </ol>
         <LinkButton href={productionLink} size="sm">
-          Turn ideas into videos
+          {t("Turn ideas into videos", "Transformer les idées en vidéos")}
         </LinkButton>
       </div>
     ) : busy(plannerRun?.status) ? (
-      <p className="text-sm text-ink-2">{plannerRun?.progress ?? "Planning"}…</p>
+      <p className="text-sm text-ink-2">{plannerRun?.progress ?? t("Planning", "Planification")}…</p>
     ) : (
-      empty(plannerRun?.status === "failed" ? "The last plan failed" : "No plan yet", plannerRun?.error ?? "It plans the month from the strategy and the research.", productionLink, "Plan the month")
+      empty(
+        plannerRun?.status === "failed" ? t("The last plan failed", "Le dernier plan a échoué") : t("No plan yet", "Aucun plan"),
+        friendlyError(plannerRun?.error, t.lang) ?? t("It plans the month from the strategy and the research.", "Il planifie le mois à partir de la stratégie et de la recherche."),
+        productionLink,
+        t("Plan the month", "Planifier le mois"),
+      )
     ),
     scriptwriter:
       script?.body.trim() && video ? (
         <div className="flex flex-col gap-4">
-          {writing.length > 0 && <p className="text-sm text-accent">{plural(writing.length, "script")} in progress for this client.</p>}
+          {writing.length > 0 && <p className="text-sm text-accent">{count(writing.length, l("script in progress", "script en cours"), l("scripts in progress", "scripts en cours"))} {t("for this client.", "pour ce client.")}</p>}
           {shootPlan && <ShootPlanView plan={shootPlan} />}
           {script.edit_prompt && (
             <div>
-              <div className="kicker mb-2">Edit prompt → engine</div>
+              <div className="kicker mb-2">{t("Edit prompt → engine", "Prompt de montage → moteur")}</div>
               <pre className="rounded-xl bg-black/40 p-3 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#c6f0ff]">{script.edit_prompt}</pre>
             </div>
           )}
           <LinkButton href={`/videos/${video.id}#script`} size="sm">
-            Read the script
+            {t("Read the script", "Lire le script")}
           </LinkButton>
         </div>
       ) : (
         empty(
-          writing.length ? `${plural(writing.length, "script")} in progress` : "No script yet",
-          video ? "Write the scripts from the client's Production panel, or one at a time on the video page." : "Create the videos first: plan the month on the client's page.",
+          writing.length ? count(writing.length, l("script in progress", "script en cours"), l("scripts in progress", "scripts en cours")) : t("No script yet", "Aucun script"),
+          video ? t("Write the scripts from the client's Production panel or the video page.", "Écrivez les scripts depuis le panneau Production du client ou la page de la vidéo.") : t("Create the videos first: plan the month on the client's page.", "Créez d'abord les vidéos : planifiez le mois sur la page du client."),
           video ? productionLink : `/clients/${client.id}`,
-          "Open",
+          t("Open", "Ouvrir"),
         )
       ),
     sound: sound ? (
@@ -453,21 +522,26 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <SoundView sound={sound} />
       </div>
     ) : (
-      empty("No cut scored yet", "After the editor locks each cut, the sound designer picks the music from every library, lines it up, adds the effects and the trending sound to post with.", soundOn ? "/sounds" : undefined, "See the libraries")
+      empty(
+        t("No cut scored yet", "Aucun montage habillé"),
+        t("Once a cut is locked, the sound designer adds the music, the effects and a trending sound.", "Une fois le montage figé, le concepteur sonore ajoute la musique, les effets et un son tendance."),
+        soundOn ? "/sounds" : undefined,
+        t("See the libraries", "Voir les bibliothèques"),
+      )
     ),
     motion: designBrief ? (
       <DesignBriefView brief={designBrief} chosen={script?.design_templates ?? []} />
     ) : (
       empty(
-        designed ? "No design brief yet" : "Using the engine's templates",
-        designed ? "The motion director designs the scenes as soon as the scriptwriter writes the script, or press Design the motion on the video." : "Choose design templates on a video, or make designed graphics the client's default in its brand kit.",
+        designed ? t("No design brief yet", "Aucun brief de design") : t("Using the engine's templates", "Modèles du moteur utilisés"),
+        designed ? t("The motion director designs the scenes once the script is written.", "Le directeur motion conçoit les scènes dès que le script est écrit.") : t("Choose design templates on a video, or in the client's brand kit.", "Choisissez des modèles de design sur une vidéo ou dans l'identité de marque du client."),
         video ? `/videos/${video.id}` : `/clients/${client.id}`,
-        "Open",
+        t("Open", "Ouvrir"),
       )
     ),
     shoot: (
       <div className="flex flex-col gap-3 text-sm">
-        <div className="kicker">Footage</div>
+        <div className="kicker">{t("Footage", "Images")}</div>
         {footage?.length ? (
           <ul className="flex flex-col gap-1 text-ink-2">
             {footage.map((f, i) => (
@@ -475,12 +549,12 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             ))}
           </ul>
         ) : (
-          <p className="text-muted">Nothing uploaded yet.</p>
+          <p className="text-muted">{t("Nothing uploaded yet.", "Rien de téléversé pour l'instant.")}</p>
         )}
-        <p className={cx(video?.footage_complete_at ? "text-success" : "text-muted")}>{video?.footage_complete_at ? "Marked complete: the edit started." : "Not marked complete yet."}</p>
+        <p className={cx(video?.footage_complete_at ? "text-success" : "text-muted")}>{video?.footage_complete_at ? t("Marked complete: the edit started.", "Marquées complètes : le montage a démarré.") : t("Not marked complete yet.", "Pas encore marquées complètes.")}</p>
         {shots.length > 0 && (
           <>
-            <div className="kicker">Shot list</div>
+            <div className="kicker">{t("Shot list", "Liste des plans")}</div>
             <ul className="flex list-disc flex-col gap-1 pl-5 text-ink-2">
               {shots.map((s, i) => (
                 <li key={i} className={s.done ? "text-muted line-through" : ""}>
@@ -499,19 +573,19 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
             {[...(jobs ?? [])].reverse().map((j) => (
               <li key={j.id} className="rounded-xl border border-line p-2.5">
                 <div className="font-medium text-ink">
-                  {j.source.replace("_", " ")} · {j.status}
+                  {t(JOB_SOURCE[j.source] ?? l(j.source, j.source))} · {t(JOB_STATUS[j.status] ?? l(j.status, j.status))}
                 </div>
                 {j.progress && <div className="text-muted">{j.progress}</div>}
-                {j.error && <div className="text-danger">{friendlyError(j.error)}</div>}
+                {j.error && <div className="text-danger">{friendlyError(j.error, t.lang)}</div>}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-muted">No edit yet. It starts when the videographer marks the footage complete.</p>
+          <p className="text-muted">{t("No edit yet. It starts once the footage is marked complete.", "Aucun montage. Il démarre quand les images sont marquées complètes.")}</p>
         )}
         {kit?.style_rules && (
           <>
-            <div className="kicker">Brand rules it follows</div>
+            <div className="kicker">{t("Brand rules it follows", "Règles de marque suivies")}</div>
             <p className="text-ink-2">{kit.style_rules}</p>
           </>
         )}
@@ -522,44 +596,44 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <ul className="flex flex-col gap-1 text-ink-2">
           {(versions ?? []).map((v) => (
             <li key={v.number}>
-              v{v.number} · {v.status.replace("_", " ")} · {v.made_by === "claude" ? "edit engine" : "editor"}
+              v{v.number} · {t(VERSION_STATUS_LABEL[v.status])} · {madeBy(v.made_by)}
             </li>
           ))}
         </ul>
         <LinkButton href={`/videos/${video.id}`} size="sm">
-          Open the video
+          {t("Open the video", "Ouvrir la vidéo")}
         </LinkButton>
       </div>
     ) : (
-      empty("No video yet", "Plan the month on the client's page.", productionLink, "Open the client")
+      empty(t("No video yet", "Aucune vidéo"), t("Plan the month on the client's page.", "Planifiez le mois sur la page du client."), productionLink, t("Open the client", "Ouvrir le client"))
     ),
   };
 
   const meters = [
-    { label: "Questionnaire", value: `${answered}/${QUESTIONS.length}`, fill: answered / QUESTIONS.length },
-    { label: "Reels studied", value: String(reels.length), fill: reels.length / 10 },
-    { label: "Ideas planned", value: String(monthPlan?.ideas.length ?? 0), fill: (monthPlan?.ideas.length ?? 0) / 8 },
-    { label: "Hooks found", value: String(findings?.hooks.length ?? 0), fill: (findings?.hooks.length ?? 0) / 8 },
-    { label: "Scenes planned", value: String(shootPlan?.scenes.length ?? 0), fill: (shootPlan?.scenes.length ?? 0) / 8 },
-    { label: "Versions", value: String(versions?.length ?? 0), fill: Math.min(1, (versions?.length ?? 0) / 3) },
+    { label: t("Questionnaire", "Questionnaire"), value: `${answered}/${QUESTIONS.length}`, fill: answered / QUESTIONS.length },
+    { label: t("Reels studied", "Reels étudiés"), value: String(reels.length), fill: reels.length / 10 },
+    { label: t("Ideas planned", "Idées planifiées"), value: String(monthPlan?.ideas.length ?? 0), fill: (monthPlan?.ideas.length ?? 0) / 8 },
+    { label: t("Hooks found", "Accroches trouvées"), value: String(findings?.hooks.length ?? 0), fill: (findings?.hooks.length ?? 0) / 8 },
+    { label: t("Scenes planned", "Scènes planifiées"), value: String(shootPlan?.scenes.length ?? 0), fill: (shootPlan?.scenes.length ?? 0) / 8 },
+    { label: t("Versions", "Versions"), value: String(versions?.length ?? 0), fill: Math.min(1, (versions?.length ?? 0) / 3) },
   ];
   const live = nodes.some((n) => n.state === "busy");
 
   return (
     <WindowPage>
       <PageHeader
-        eyebrow="Mission control"
-        title="Agents"
-        description="Who does what for one client, from the brief to the video, read left to right. Click a card to see what it gets, what it hands over, its skills and what it made."
+        eyebrow={t("Mission control", "Centre de contrôle")}
+        title={t("Agents", "Agents")}
+        description={t("Who does what for one client, from brief to video. Click a card for details.", "Qui fait quoi pour un client, du brief à la vidéo. Cliquez sur une carte pour les détails.")}
         actions={
           <>
-            <LinkButton href={productionLink}>Production</LinkButton>
-            <LinkButton href={brandLink}>Brand & strategy</LinkButton>
+            <LinkButton href={productionLink}>{t("Production", "Production")}</LinkButton>
+            <LinkButton href={brandLink}>{t("Brand & strategy", "Marque et stratégie")}</LinkButton>
           </>
         }
       />
       {live && <AutoRefresh seconds={5} />}
-      <nav aria-label="Client" className="mb-3 flex flex-wrap gap-2">
+      <nav aria-label={t("Client", "Client")} className="mb-3 flex flex-wrap gap-2">
         {clients.map((c) => (
           <Link key={c.id} href={`/agents?client=${c.id}`} className={cx("rounded-full px-3 py-1 text-[13px]", c.id === client.id ? "bg-accent text-accent-ink" : "bg-white/8 text-ink-2 hover:text-ink")}>
             {c.name}
@@ -567,7 +641,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         ))}
       </nav>
       {(videos ?? []).length > 1 && (
-        <nav aria-label="Video" className="mb-4 flex flex-wrap gap-2">
+        <nav aria-label={t("Video", "Vidéo")} className="mb-4 flex flex-wrap gap-2">
           {(videos ?? []).map((v) => (
             <Link key={v.id} href={`/agents?client=${client.id}&video=${v.id}`} className={cx("rounded-full border px-3 py-1 text-xs", v.id === video?.id ? "border-accent text-accent" : "border-line text-muted hover:text-ink")}>
               {v.title}

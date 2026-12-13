@@ -6,6 +6,8 @@ import { Check, Clapperboard, Download, Play, X } from "lucide-react";
 import type { ClientVideo } from "@/lib/client-videos";
 import { FORMAT_LABEL } from "@/lib/workflow";
 import { cx } from "@/components/ui";
+import { useT } from "@/components/i18n";
+import { l, type L } from "@/lib/i18n";
 
 // "Your videos" as a wall of frames: each video's latest cut as a vertical thumbnail, its length,
 // its name, a download and its status, like files in Finder's gallery. Hover plays it silently;
@@ -20,12 +22,23 @@ const TONE: Record<string, string> = {
   shoot: "bg-white/10 text-ink-2",
 };
 
-const statusLabel = (v: ClientVideo) =>
-  v.needsYou === "cut" ? "To review" : v.needsYou === "script" ? "Script to approve" : v.stage === "posted" ? "Delivered" : v.stage === "approved" ? "Approved" : v.stage === "review" ? "In review" : "In production";
+const statusLabel = (v: ClientVideo): L =>
+  v.needsYou === "cut"
+    ? l("To review", "À réviser")
+    : v.needsYou === "script"
+      ? l("Script to approve", "Script à approuver")
+      : v.stage === "posted"
+        ? l("Delivered", "Livrée")
+        : v.stage === "approved"
+          ? l("Approved", "Approuvée")
+          : v.stage === "review"
+            ? l("In review", "En révision")
+            : l("In production", "En production");
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export function VideoGallery({ videos, client }: { videos: ClientVideo[]; client: string | null }) {
+  const t = useT();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const toggle = (id: string) =>
     setPicked((p) => {
@@ -55,9 +68,9 @@ export function VideoGallery({ videos, client }: { videos: ClientVideo[]; client
     <>
       {picked.size > 0 && (
         <div className="glass sticky top-2 z-10 mb-4 flex items-center gap-3 rounded-full py-1.5 pr-1.5 pl-4">
-          <span className="text-[13px] font-medium text-ink">{picked.size} selected</span>
+          <span className="text-[13px] font-medium text-ink">{t(`${picked.size} selected`, `${picked.size} sélectionnée${picked.size > 1 ? "s" : ""}`)}</span>
           <button type="button" onClick={() => setPicked(new Set())} className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[12.5px] text-muted hover:bg-white/10 hover:text-ink">
-            <X size={13} aria-hidden /> Clear
+            <X size={13} aria-hidden /> {t("Clear", "Effacer")}
           </button>
           <button
             type="button"
@@ -65,7 +78,7 @@ export function VideoGallery({ videos, client }: { videos: ClientVideo[]; client
             disabled={!downloadable.length}
             className="glass-tint ml-auto flex h-8 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold disabled:opacity-40"
           >
-            <Download size={14} aria-hidden /> Download {downloadable.length || ""}
+            <Download size={14} aria-hidden /> {t("Download", "Télécharger")} {downloadable.length || ""}
           </button>
         </div>
       )}
@@ -79,6 +92,7 @@ export function VideoGallery({ videos, client }: { videos: ClientVideo[]; client
 }
 
 function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: string | null; picked: boolean; onPick: () => void }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
@@ -112,7 +126,7 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
   return (
     <li className={cx("group frost flex flex-col overflow-hidden rounded-[16px] transition-shadow", picked ? "shadow-[0_0_0_2px_var(--accent)]" : "hover:shadow-[0_0_0_1px_rgba(255,255,255,0.25)]")}>
       <div ref={box} className="relative p-2 pb-0" onMouseEnter={play} onMouseLeave={stop}>
-        <Link href={href} aria-label={`Open ${v.title}`} className="relative block aspect-[9/16] overflow-hidden rounded-[11px] bg-black">
+        <Link href={href} aria-label={t(`Open ${v.title}`, `Ouvrir ${v.title}`)} className="relative block aspect-[9/16] overflow-hidden rounded-[11px] bg-black">
           {v.preview && near ? (
             <video
               ref={video}
@@ -140,13 +154,13 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
           {duration !== null && Number.isFinite(duration) && (
             <span className="absolute right-1.5 bottom-1.5 rounded-[6px] bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">{clock(duration)}</span>
           )}
-          {v.needsYou && <span className="absolute top-1.5 right-1.5 rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-bold text-black">For you</span>}
+          {v.needsYou && <span className="absolute top-1.5 right-1.5 rounded-full bg-accent px-2 py-0.5 text-[10.5px] font-bold text-black">{t("For you", "Pour vous")}</span>}
         </Link>
         <button
           type="button"
           role="checkbox"
           aria-checked={picked}
-          aria-label={`Select ${v.title}`}
+          aria-label={t(`Select ${v.title}`, `Sélectionner ${v.title}`)}
           onClick={onPick}
           className={cx(
             "absolute top-3.5 left-3.5 flex h-5 w-5 items-center justify-center rounded-[6px] border transition-opacity",
@@ -161,18 +175,18 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
           <Link href={href} className="min-w-0 flex-1">
             <p className="truncate text-[13px] font-semibold text-ink">{v.title}</p>
             <p className="truncate text-[11.5px] text-muted">
-              {client ?? FORMAT_LABEL[v.format]}
+              {client ?? t(FORMAT_LABEL[v.format])}
               {v.version ? ` · v${v.version.number}` : ""}
             </p>
           </Link>
           {v.download ? (
-            <a href={v.download} download aria-label={`Download ${v.title}`} title="Download" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+            <a href={v.download} download aria-label={t(`Download ${v.title}`, `Télécharger ${v.title}`)} title={t("Download", "Télécharger")} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
               <Download size={15} aria-hidden />
             </a>
           ) : null}
         </div>
         <Link href={href} className={cx("mt-auto flex h-7 items-center justify-center rounded-[8px] text-[12px] font-semibold", TONE[v.needsYou ? "review" : v.stage] ?? "bg-white/10 text-ink-2")}>
-          {statusLabel(v)}
+          {t(statusLabel(v))}
         </Link>
       </div>
     </li>

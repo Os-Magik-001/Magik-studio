@@ -11,10 +11,15 @@ import { SegmentedNav } from "@/components/segmented";
 import { startOnboarding } from "@/app/actions/onboarding";
 import { LaneProgress, OnboardingTabs } from "./progress";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Onboarding" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Onboarding", "Accueil client") };
+}
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const t = await getT();
   await requireRole("admin", "seller");
   const { show } = await searchParams;
   const admin = await agencyDb();
@@ -38,12 +43,12 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   return (
     <WindowPage>
       <PageHeader
-        eyebrow="Sales"
-        title="Onboarding"
-        description="Set a new client up (details, pack, invoice, contract), then send one link. They open their account and finish with their brand."
+        eyebrow={t("Sales", "Ventes")}
+        title={t("Onboarding", "Accueil client")}
+        description={t("Set the client up, then send one link: they finish with their brand.", "Préparez le client, puis envoyez un lien : il termine avec sa marque.")}
         actions={
           <LinkButton href="/onboarding/new" variant="primary">
-            <Plus size={16} aria-hidden /> New client
+            <Plus size={16} aria-hidden /> {t("New client", "Nouveau client")}
           </LinkButton>
         }
       />
@@ -53,16 +58,16 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
           <SegmentedNav
             active={show === "done" ? "done" : "open"}
             items={[
-              { key: "open", label: "In progress", href: "/onboarding", count: open.length },
-              { key: "done", label: "Finished", href: "/onboarding?show=done", count: finished.length },
+              { key: "open", label: t("In progress", "En cours"), href: "/onboarding", count: open.length },
+              { key: "done", label: t("Finished", "Terminés"), href: "/onboarding?show=done", count: finished.length },
             ]}
           />
         </div>
       </div>
 
       {list.length === 0 ? (
-        <EmptyState title={show === "done" ? "No finished onboarding yet" : "Nobody to onboard right now"}>
-          {show === "done" ? "Clients appear here once they've set up their brand." : "Start with New client: it takes two minutes."}
+        <EmptyState title={show === "done" ? t("No finished onboarding yet", "Aucun accueil terminé pour l'instant") : t("Nobody to onboard right now", "Aucun client à accueillir pour l'instant")}>
+          {show === "done" ? t("Clients appear here once they've set up their brand.", "Les clients apparaissent ici une fois leur marque configurée.") : t("Start with New client: it takes two minutes.", "Commencez par Nouveau client : c'est l'affaire de deux minutes.")}
         </EmptyState>
       ) : (
         <ul className="flex flex-col gap-2.5">
@@ -81,15 +86,15 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
                       {packName(o.client.pack_id) && <Badge>{packName(o.client.pack_id)}</Badge>}
                     </div>
                     <p className="mt-0.5 truncate text-[12.5px] text-muted">
-                      {o.client.contact_name ?? "No contact yet"}
+                      {o.client.contact_name ?? t("No contact yet", "Aucun contact pour l'instant")}
                       {o.client.email && ` · ${o.client.email}`}
-                      {sellerName(o.client.seller_id) && ` · sold by ${sellerName(o.client.seller_id)}`}
+                      {sellerName(o.client.seller_id) && t(` · sold by ${sellerName(o.client.seller_id)}`, ` · vendu par ${sellerName(o.client.seller_id)}`)}
                     </p>
                   </div>
                   <div className="hidden flex-col items-end gap-1.5 @min-[40rem]:flex">
                     <LaneProgress facts={o.facts} current={o.step} />
                     <span className={cx("text-[12px]", step?.lane === "seller" ? "text-accent" : "text-muted")}>
-                      {step ? (step.lane === "seller" ? `Your turn: ${step.label}` : `The client: ${step.label}`) : <LocalDate value={o.createdAt} preset="date" prefix="Started " />}
+                      {step ? (step.lane === "seller" ? t(`Your turn: ${step.label.en}`, `À vous : ${step.label.fr}`) : t(`The client: ${step.label.en}`, `Le client : ${step.label.fr}`)) : <LocalDate value={o.createdAt} preset="date" prefix={t("Started ", "Commencé le ")} />}
                     </span>
                   </div>
                   <ChevronRight size={18} className="text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
@@ -102,11 +107,11 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
 
       {legacy.length > 0 && (
         <Card className="mt-8">
-          <CardHeader title="An existing client" description="Take a client from before onboarding through it: pick the pack, invoice, contract and send them their link." />
+          <CardHeader title={t("An existing client", "Un client existant")} description={t("Take an earlier client through onboarding.", "Faites passer un client existant par l'accueil.")} />
           <form action={startOnboarding} className="flex flex-wrap items-center gap-3 px-5 py-4">
             <Select name="clientId" required defaultValue="" className="max-w-xs">
               <option value="" disabled>
-                Choose a client…
+                {t("Choose a client…", "Choisir un client…")}
               </option>
               {legacy.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -114,7 +119,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
                 </option>
               ))}
             </Select>
-            <button className="h-9 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">Start onboarding</button>
+            <button className="h-9 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">{t("Start onboarding", "Commencer l'accueil")}</button>
           </form>
         </Card>
       )}

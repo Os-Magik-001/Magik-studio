@@ -5,18 +5,21 @@ import { Input, Select } from "@/components/ui";
 import { Field } from "@/components/field";
 import { ASPECTS, FORMAT_LABEL } from "@/lib/workflow";
 import { startMadeVideo } from "@/app/actions/make";
+import { useT } from "@/components/i18n";
+import { l, type L } from "@/lib/i18n";
 
-const SHAPE: Record<(typeof ASPECTS)[number], string> = { "9:16": "Vertical 9:16", "1:1": "Square 1:1", "16:9": "Wide 16:9" };
+const SHAPE: Record<(typeof ASPECTS)[number], L> = { "9:16": l("Vertical 9:16", "Vertical 9:16"), "1:1": l("Square 1:1", "Carré 1:1"), "16:9": l("Wide 16:9", "Horizontal 16:9") };
 
 export function NewVideoForm({ clients }: { clients: { id: string; name: string }[] }) {
+  const t = useT();
   return (
     <ActionForm action={startMadeVideo} className="flex flex-col gap-4">
-      <Field label="Name">
-        <Input name="title" required maxLength={160} placeholder="Mercedes B: the dealership" />
+      <Field label={t("Name", "Nom")}>
+        <Input name="title" required maxLength={160} placeholder={t("Mercedes B: the dealership", "Mercedes B : la concession")} />
       </Field>
-      <Field label="For" hint="A client's brand kit styles it. Clients never see these videos.">
+      <Field label={t("For", "Pour")} hint={t("A client's brand kit styles it. Clients never see these videos.", "L'identité de marque du client lui donne son style. Les clients ne voient jamais ces vidéos.")}>
         <Select name="clientId" defaultValue="">
-          <option value="">The studio (no client)</option>
+          <option value="">{t("The studio (no client)", "Le studio (sans client)")}</option>
           {clients.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -25,27 +28,27 @@ export function NewVideoForm({ clients }: { clients: { id: string; name: string 
         </Select>
       </Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Format">
+        <Field label={t("Format", "Format")}>
           <Select name="format" defaultValue="social_short">
             {Object.entries(FORMAT_LABEL).map(([v, label]) => (
               <option key={v} value={v}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Shape">
+        <Field label={t("Shape", "Forme")}>
           <Select name="aspect" defaultValue="9:16">
             {ASPECTS.map((a) => (
               <option key={a} value={a}>
-                {SHAPE[a]}
+                {t(SHAPE[a])}
               </option>
             ))}
           </Select>
         </Field>
       </div>
-      <SubmitButton pendingText="Starting…" className="self-start">
-        Start
+      <SubmitButton pendingText={t("Starting…", "Création…")} className="self-start">
+        {t("Start", "Commencer")}
       </SubmitButton>
     </ActionForm>
   );

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge, EmptyState, Input, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
+import { useT } from "@/components/i18n";
 import { STAGES, stageName } from "@/lib/crm/types";
 
 export type ContactLine = { id: string; name: string; business: string | null; email: string | null; phone: string | null; stage: string; owner: string | null; mine: boolean; followUpAt: string | null; lastContactAt: string | null; source: string; createdAt: string };
@@ -12,6 +13,7 @@ const TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = { new
 
 // The contacts, searched as you type and narrowed by stage and by owner.
 export function ContactTable({ lines }: { lines: ContactLine[] }) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("all");
   const [who, setWho] = useState<"mine" | "all">("all");
@@ -23,22 +25,22 @@ export function ContactTable({ lines }: { lines: ContactLine[] }) {
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a name, a business, a number" aria-label="Search contacts" className="h-9 w-[260px]! text-[13px]" />
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search a name, a business, a number", "Chercher un nom, une entreprise, un numéro")} aria-label={t("Search contacts", "Chercher des contacts")} className="h-9 w-[260px]! text-[13px]" />
         <button type="button" className={chip(stage === "all")} onClick={() => setStage("all")}>
-          All <span className="text-muted tabular-nums">{lines.length}</span>
+          {t("All", "Tous")} <span className="text-muted tabular-nums">{lines.length}</span>
         </button>
         {STAGES.map((s) => (
           <button key={s.id} type="button" className={chip(stage === s.id)} onClick={() => setStage(s.id)}>
-            {s.name} <span className="text-muted tabular-nums">{lines.filter((l) => l.stage === s.id).length}</span>
+            {t(s.name)} <span className="text-muted tabular-nums">{lines.filter((l) => l.stage === s.id).length}</span>
           </button>
         ))}
         <span className="flex-1" />
         <button type="button" className={chip(who === "mine")} onClick={() => setWho(who === "mine" ? "all" : "mine")} aria-pressed={who === "mine"}>
-          Only mine
+          {t("Only mine", "Les miens seulement")}
         </button>
       </div>
       {!shown.length ? (
-        <EmptyState title={lines.length ? "Nobody matches" : "No contacts yet"}>{lines.length ? "Try another search or stage." : "Add one, or share your booking link: people who book show up here."}</EmptyState>
+        <EmptyState title={lines.length ? t("Nobody matches", "Aucun résultat") : t("No contacts yet", "Aucun contact pour l'instant")}>{lines.length ? t("Try another search or stage.", "Essayez une autre recherche ou étape.") : t("Add one, or share your booking link: people who book show up here.", "Ajoutez-en un, ou partagez votre lien de réservation : ceux qui réservent s'affichent ici.")}</EmptyState>
       ) : (
         <ul className="flex flex-col gap-2">
           {shown.slice(0, 300).map((l) => (
@@ -52,11 +54,11 @@ export function ContactTable({ lines }: { lines: ContactLine[] }) {
                 </div>
                 {l.followUpAt && (
                   <span className="text-[12.5px] text-ink-2">
-                    Call <LocalDate value={l.followUpAt} preset="short" />
+                    {t("Call", "Appeler")} <LocalDate value={l.followUpAt} preset="short" />
                   </span>
                 )}
-                <span className="w-[110px] truncate text-[12.5px] text-muted">{l.owner ?? "Nobody yet"}</span>
-                <Badge tone={TONE[l.stage] ?? "neutral"}>{stageName(l.stage)}</Badge>
+                <span className="w-[110px] truncate text-[12.5px] text-muted">{l.owner ?? t("Nobody yet", "Personne encore")}</span>
+                <Badge tone={TONE[l.stage] ?? "neutral"}>{t(stageName(l.stage))}</Badge>
               </Link>
             </li>
           ))}

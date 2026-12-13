@@ -6,10 +6,23 @@ import { ArrowUpRight, CalendarDays, Clock, MapPin, Pencil, Trash2, Users, X } f
 import { COLOR_HEX, EVENT_COLORS, POST_PLATFORMS, SOURCES, type CalEvent, type EventColor, type Person } from "@/lib/calendar";
 import { Button, Input, Textarea, cx } from "@/components/ui";
 import { Switch } from "@/components/switch";
+import { useT } from "@/components/i18n";
+import { l, type L } from "@/lib/i18n";
 import { deleteEvent, saveEvent, setPostDate } from "@/app/actions/calendar";
 import { addDays, dayKey, fromKey, localInput, rangeLabel } from "@/components/calendar/dates";
 
 // The event card that opens on a click, and the editor for a new or existing event.
+
+const COLOR_NAME: Record<EventColor, L> = {
+  gold: l("gold", "or"),
+  blue: l("blue", "bleu"),
+  green: l("green", "vert"),
+  red: l("red", "rouge"),
+  purple: l("purple", "violet"),
+  orange: l("orange", "orange"),
+  pink: l("pink", "rose"),
+  graphite: l("graphite", "graphite"),
+};
 
 export type Draft = {
   id?: string;
@@ -70,6 +83,7 @@ export function EventCard({
   onOpen: (href: string) => void;
   canEditPosts: boolean;
 }) {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +115,7 @@ export function EventCard({
           <h3 className="text-[16px] leading-snug font-semibold">{event.title}</h3>
           <p className="mt-1 flex items-start gap-1.5 text-[13px] text-ink-2">
             <Clock size={14} className="mt-[2px] shrink-0 text-muted" aria-hidden />
-            {rangeLabel(event)}
+            {rangeLabel(event, t.lang)}
           </p>
           {event.location && (
             <p className="mt-1 flex items-start gap-1.5 text-[13px] text-ink-2">
@@ -118,10 +132,10 @@ export function EventCard({
           {event.client?.name && <p className="mt-1 text-[12.5px] text-muted">{event.client.name}</p>}
           {event.description && <p className="mt-2 text-[13px] whitespace-pre-line text-ink-2">{event.description}</p>}
           <p className="mt-2 flex items-center gap-1.5 text-[12px] text-muted">
-            <CalendarDays size={13} aria-hidden /> {source?.label ?? "Calendar"}
+            <CalendarDays size={13} aria-hidden /> {source ? t(source.label) : t("Calendar", "Calendrier")}
           </p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="-mt-1 -mr-1 flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={t("Close", "Fermer")} className="-mt-1 -mr-1 flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
           <X size={15} aria-hidden />
         </button>
       </div>
@@ -129,7 +143,7 @@ export function EventCard({
       {event.source === "post" && canEditPosts && (
         <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
           <label className="text-[12.5px] font-medium text-ink-2" htmlFor="post-at">
-            Posting date
+            {t("Posting date", "Date de publication")}
           </label>
           <Input id="post-at" type="datetime-local" value={postAt} onChange={(e) => setPostAt(e.target.value)} />
           <div className="flex flex-wrap gap-1.5">
@@ -158,7 +172,7 @@ export function EventCard({
                 })
               }
             >
-              Save
+              {t("Save", "Enregistrer")}
             </Button>
             <Button
               size="sm"
@@ -172,7 +186,7 @@ export function EventCard({
                 })
               }
             >
-              Remove the date
+              {t("Remove the date", "Retirer la date")}
             </Button>
           </div>
         </div>
@@ -182,13 +196,13 @@ export function EventCard({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {event.href && (
           <Button size="sm" variant="secondary" onClick={() => onOpen(event.href!)}>
-            Open <ArrowUpRight size={13} aria-hidden />
+            {t("Open", "Ouvrir")} <ArrowUpRight size={13} aria-hidden />
           </Button>
         )}
         {event.source === "event" && event.editable && (
           <>
             <Button size="sm" variant="secondary" onClick={onEdit}>
-              <Pencil size={13} aria-hidden /> Edit
+              <Pencil size={13} aria-hidden /> {t("Edit", "Modifier")}
             </Button>
             <Button
               size="sm"
@@ -203,7 +217,7 @@ export function EventCard({
                 })
               }
             >
-              <Trash2 size={13} aria-hidden /> Delete
+              <Trash2 size={13} aria-hidden /> {t("Delete", "Supprimer")}
             </Button>
           </>
         )}
@@ -229,6 +243,7 @@ export function EventEditor({
   onClose: () => void;
   onSaved: (date: string) => void;
 }) {
+  const t = useT();
   const [d, setD] = useState<Draft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -247,14 +262,14 @@ export function EventEditor({
     let start: string;
     let end: string;
     if (d.allDay) {
-      if (!d.start) return setError("Pick a day.");
+      if (!d.start) return setError(t("Pick a day.", "Choisissez un jour."));
       const last = d.end && d.end >= d.start ? d.end : d.start;
       start = `${d.start}T00:00:00.000Z`;
       end = `${dayKey(addDays(fromKey(last), 1))}T00:00:00.000Z`;
     } else {
       const s = new Date(d.start);
       const e = new Date(d.end);
-      if (!Number.isFinite(s.getTime())) return setError("Pick when it starts.");
+      if (!Number.isFinite(s.getTime())) return setError(t("Pick when it starts.", "Choisissez quand ça commence."));
       start = s.toISOString();
       end = (Number.isFinite(e.getTime()) && e >= s ? e : new Date(s.getTime() + 3600_000)).toISOString();
     }
@@ -267,7 +282,7 @@ export function EventEditor({
 
   return createPortal(
     <div className="fixed inset-0 z-[9400] flex items-start justify-center bg-black/40 px-4 pt-[10vh]" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-label={d.id ? "Edit event" : "New event"} className="glass-pop animate-pop-in w-full max-w-[520px] rounded-[22px] p-5 text-ink">
+      <div role="dialog" aria-label={d.id ? t("Edit event", "Modifier l'événement") : t("New event", "Nouvel événement")} className="glass-pop animate-pop-in w-full max-w-[520px] rounded-[22px] p-5 text-ink">
         <div className="flex items-center gap-3">
           <span className="h-3.5 w-3.5 rounded-[5px]" style={{ background: COLOR_HEX[d.color] }} aria-hidden />
           <input
@@ -275,21 +290,21 @@ export function EventEditor({
             value={d.title}
             onChange={(e) => set({ title: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && save()}
-            placeholder="Add a title"
-            aria-label="Title"
+            placeholder={t("Add a title", "Ajouter un titre")}
+            aria-label={t("Title", "Titre")}
             maxLength={200}
             className="min-w-0 flex-1 bg-transparent text-[20px] font-semibold text-ink placeholder:text-muted/70 focus:outline-none"
           />
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+          <button type="button" onClick={onClose} aria-label={t("Close", "Fermer")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
             <X size={16} aria-hidden />
           </button>
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-[13.5px] text-ink-2">All day</span>
+            <span className="text-[13.5px] text-ink-2">{t("All day", "Toute la journée")}</span>
             <Switch
-              label="All day"
+              label={t("All day", "Toute la journée")}
               checked={d.allDay}
               onChange={(allDay) => {
                 if (allDay) set({ allDay, start: d.start.slice(0, 10), end: d.end.slice(0, 10) });
@@ -303,7 +318,7 @@ export function EventEditor({
           </div>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Starts
+              {t("Starts", "Début")}
               <Input
                 type={d.allDay ? "date" : "datetime-local"}
                 value={d.start}
@@ -320,21 +335,21 @@ export function EventEditor({
               />
             </label>
             <label className="flex flex-col gap-1 text-[12px] text-muted">
-              Ends
+              {t("Ends", "Fin")}
               <Input type={d.allDay ? "date" : "datetime-local"} value={d.end} min={d.allDay ? d.start : undefined} onChange={(e) => set({ end: e.target.value })} />
             </label>
           </div>
-          <Input value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder="Add a place or a video call link" aria-label="Place" maxLength={300} />
-          <Textarea value={d.description} onChange={(e) => set({ description: e.target.value })} rows={3} placeholder="Add a note" aria-label="Note" maxLength={4000} />
+          <Input value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder={t("Add a place or a video call link", "Ajouter un lieu ou un lien de visioconférence")} aria-label={t("Place", "Lieu")} maxLength={300} />
+          <Textarea value={d.description} onChange={(e) => set({ description: e.target.value })} rows={3} placeholder={t("Add a note", "Ajouter une note")} aria-label={t("Note", "Note")} maxLength={4000} />
 
-          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Color">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label={t("Color", "Couleur")}>
             {EVENT_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
                 role="radio"
                 aria-checked={d.color === c}
-                aria-label={c}
+                aria-label={t(COLOR_NAME[c])}
                 onClick={() => set({ color: c })}
                 className={cx("h-6 w-6 rounded-full transition-transform", d.color === c ? "scale-110 shadow-[0_0_0_2px_rgba(28,28,31,1),0_0_0_4px_rgba(255,255,255,0.8)]" : "hover:scale-110")}
                 style={{ background: COLOR_HEX[c] }}
@@ -345,7 +360,8 @@ export function EventEditor({
           {!isClient && people.length > 0 && (
             <details className="rounded-[12px] bg-white/[0.04] px-3 py-2" open={d.attendees.length > 0}>
               <summary className="cursor-pointer text-[13px] text-ink-2">
-                Invite the team{d.attendees.length ? ` · ${d.attendees.length}` : ""}
+                {t("Invite the team", "Inviter l'équipe")}
+                {d.attendees.length ? ` · ${d.attendees.length}` : ""}
               </summary>
               <div className="mt-2 grid max-h-40 grid-cols-2 gap-1 overflow-y-auto">
                 {people.map((p) => (
@@ -365,19 +381,19 @@ export function EventEditor({
 
           {isClient ? (
             <label className="flex items-center justify-between gap-3 text-[13.5px] text-ink-2">
-              Share with the studio
-              <Switch label="Share with the studio" checked={!!d.clientId} onChange={(on) => set({ clientId: on ? "self" : null })} />
+              {t("Share with the studio", "Partager avec le studio")}
+              <Switch label={t("Share with the studio", "Partager avec le studio")} checked={!!d.clientId} onChange={(on) => set({ clientId: on ? "self" : null })} />
             </label>
           ) : (
             clients.length > 0 && (
               <label className="flex flex-col gap-1 text-[12px] text-muted">
-                Share with a client (they see it in their calendar)
+                {t("Share with a client (they see it in their calendar)", "Partager avec un client (il le voit dans son calendrier)")}
                 <select
                   value={d.clientId ?? ""}
                   onChange={(e) => set({ clientId: e.target.value || null })}
                   className="h-9 rounded-[10px] border border-white/10 bg-white/[0.055] px-3 text-[14px] text-ink"
                 >
-                  <option value="">Only the people invited</option>
+                  <option value="">{t("Only the people invited", "Seulement les personnes invitées")}</option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -392,10 +408,10 @@ export function EventEditor({
         {error && <p className="mt-3 text-[13px] text-danger">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t("Cancel", "Annuler")}
           </Button>
           <Button variant="primary" onClick={save} disabled={pending}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? t("Saving…", "Enregistrement…") : t("Save", "Enregistrer")}
           </Button>
         </div>
       </div>

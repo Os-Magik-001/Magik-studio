@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { requireRole, type Viewer } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
@@ -17,6 +17,8 @@ import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
+import { LANG_COOKIE, isLang, translator } from "@/lib/i18n";
 
 // The client's lane of onboarding: the link -> an account -> the contract -> the questions ->
 // references -> the brand. Everything here acts for the signed-in client's own company only.
@@ -46,25 +48,30 @@ export async function markInviteOpened(token: string) {
 }
 
 export async function createAccountFromInvite(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  // The language the join page was shown in (it follows the client's until they pick one).
+  const shown = text(formData, "lang");
+  const t = isLang(shown) ? translator(shown) : await getT();
   const invite = await inviteByToken(text(formData, "token"));
   const { short } = await getBrand();
-  if (!invite) return fail(`This link isn't valid. Ask your contact at ${short} for a new one.`);
-  if (invite.state === "used") return fail("This link has already been used to open an account. Sign in instead.");
-  if (invite.state !== "active") return fail(`This link has expired. Ask your contact at ${short} for a new one.`);
+  const usedLink = t("This link has already been used to open an account. Sign in instead.", "Ce lien a déjà servi à ouvrir un compte. Connectez-vous plutôt.");
+  if (!invite) return fail(t(`This link isn't valid. Ask your contact at ${short} for a new one.`, `Ce lien n'est pas valide. Demandez-en un nouveau à votre contact chez ${short}.`));
+  if (invite.state === "used") return fail(usedLink);
+  if (invite.state !== "active") return fail(t(`This link has expired. Ask your contact at ${short} for a new one.`, `Ce lien a expiré. Demandez-en un nouveau à votre contact chez ${short}.`));
 
   const fullName = text(formData, "fullName").slice(0, 120);
   const email = text(formData, "email").toLowerCase();
   const password = formData.get("password");
-  if (!fullName) return fail("Enter your name.");
-  if (!EMAIL.test(email)) return fail("Enter a valid email address.");
-  const weak = passwordProblem(password);
+  if (!fullName) return fail(t("Enter your name.", "Entrez votre nom."));
+  if (!EMAIL.test(email)) return fail(t("Enter a valid email address.", "Entrez une adresse courriel valide."));
+  const weak = passwordProblem(password, t.lang);
   if (weak) return fail(weak);
-  if (password !== formData.get("confirm")) return fail("The two passwords don't match.");
+  if (password !== formData.get("confirm")) return fail(t("The two passwords don't match.", "Les deux mots de passe ne correspondent pas."));
+  const retry = t("Couldn't open your account. Try again.", "Impossible d'ouvrir votre compte. Réessayez.");
 
   const admin = await agencyDb();
   // Claim the link first, so one link can't open two accounts.
   const { data: claimed } = await admin.from("client_invites").update({ used_at: now() }).eq("id", invite.id).is("used_at", null).select("id").maybeSingle();
-  if (!claimed) return fail("This link has already been used to open an account. Sign in instead.");
+  if (!claimed) return fail(usedLink);
   const release = () => admin.from("client_invites").update({ used_at: null }).eq("id", invite.id);
 
   const { data: created, error } = await admin.auth.admin.createUser({
@@ -77,10 +84,10 @@ export async function createAccountFromInvite(_: ActionResult, formData: FormDat
     await release();
     return fail(
       error?.code === "email_exists"
-        ? "This email already has an account. Sign in with it, or use another email."
+        ? t("This email already has an account. Sign in with it, or use another email.", "Ce courriel a déjà un compte. Connectez-vous avec lui, ou utilisez un autre courriel.")
         : error?.code === "weak_password"
-          ? "That password is too weak. Pick a longer one."
-          : "Couldn't open your account. Try again.",
+          ? t("That password is too weak. Pick a longer one.", "Ce mot de passe est trop faible. Choisissez-en un plus long.")
+          : retry,
     );
   }
   const { error: profileError } = await admin
@@ -89,7 +96,7 @@ export async function createAccountFromInvite(_: ActionResult, formData: FormDat
   if (profileError) {
     await admin.auth.admin.deleteUser(created.user.id);
     await release();
-    return fail("Couldn't open your account. Try again.");
+    return fail(retry);
   }
   await admin.from("client_invites").update({ used_by: created.user.id, opened_at: invite.opened_at ?? now() }).eq("id", invite.id);
   // A client set up before onboarding existed still goes through the setup assistant.
@@ -97,6 +104,9 @@ export async function createAccountFromInvite(_: ActionResult, formData: FormDat
 
   const supabase = await createClient();
   await supabase.auth.signInWithPassword({ email, password: password as string });
+  // The setup assistant goes on in the language they joined in.
+  const jar = await cookies();
+  if (!isLang(jar.get(LANG_COOKIE)?.value)) jar.set(LANG_COOKIE, t.lang, { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" });
   await notifySales(invite.client_id, {
     kind: "onboarding_account",
     title: `${invite.client.name} opened their account`,
@@ -109,12 +119,13 @@ export async function createAccountFromInvite(_: ActionResult, formData: FormDat
 
 export async function signContract(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await setupClient();
+  const t = await getT();
   const signature = text(formData, "signature").slice(0, 120);
-  if (text(formData, "agree") !== "1") return fail("Tick the box to confirm you've read and accept the contract.");
-  if (signature.length < 3) return fail("Type your full name to sign.");
+  if (text(formData, "agree") !== "1") return fail(t("Tick the box to confirm you've read and accept the contract.", "Cochez la case pour confirmer que vous avez lu et accepté le contrat."));
+  if (signature.length < 3) return fail(t("Type your full name to sign.", "Tapez votre nom complet pour signer."));
   const admin = await agencyDb();
   const { data: contract } = await admin.from("contracts").select("id, client_id, status").eq("id", text(formData, "contractId")).maybeSingle();
-  if (!contract || contract.client_id !== viewer.clientId) return fail("Contract not found.");
+  if (!contract || contract.client_id !== viewer.clientId) return fail(t("Contract not found.", "Contrat introuvable."));
   if (contract.status !== "signed") {
     const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
     await admin
@@ -135,7 +146,8 @@ export async function signContract(_: ActionResult, formData: FormData): Promise
 // Saved one at a time, as the client answers, so nothing is lost if they leave.
 export async function saveSetupAnswer(input: { key: string; value: string }): Promise<ActionResult> {
   const viewer = await setupClient();
-  if (!(SETUP_QUESTION_KEYS as readonly string[]).includes(input.key)) return fail("Unknown question.");
+  const t = await getT();
+  if (!(SETUP_QUESTION_KEYS as readonly string[]).includes(input.key)) return fail(t("Unknown question.", "Question inconnue."));
   const supabase = await createClient();
   const { data: row } = await supabase.from("brand_questionnaires").select("answers").eq("client_id", viewer.clientId).maybeSingle();
   const answers: Record<string, string> = { ...readAnswers(row?.answers) };
@@ -143,7 +155,7 @@ export async function saveSetupAnswer(input: { key: string; value: string }): Pr
   if (value) answers[input.key] = value;
   else delete answers[input.key];
   const { error } = await supabase.from("brand_questionnaires").upsert({ client_id: viewer.clientId, answers, submitted_by: viewer.id });
-  if (error) return fail("Couldn't save your answer. Check your connection and try again.");
+  if (error) return fail(t("Couldn't save your answer. Check your connection and try again.", "Impossible d'enregistrer votre réponse. Vérifiez votre connexion et réessayez."));
   return done();
 }
 
@@ -153,7 +165,10 @@ export async function finishQuestions(): Promise<ActionResult> {
   const { data: row } = await supabase.from("brand_questionnaires").select("answers").eq("client_id", viewer.clientId).maybeSingle();
   const answers = readAnswers(row?.answers);
   const missing = SETUP_QUESTION_KEYS.slice(0, REQUIRED_SETUP_QUESTIONS).filter((k) => !answers[k]);
-  if (missing.length) return fail("Answer the first questions before going on: we need them to get started.");
+  if (missing.length) {
+    const t = await getT();
+    return fail(t("Answer the first questions before going on: we need them to get started.", "Répondez aux premières questions avant de continuer : nous en avons besoin pour commencer."));
+  }
   await (await agencyDb()).from("onboardings").update({ questions_done_at: now() }).eq("client_id", viewer.clientId);
   return done();
 }
@@ -162,21 +177,22 @@ export async function finishQuestions(): Promise<ActionResult> {
 
 export async function addSetupReference(input: { link?: string; note?: string; libraryId?: string }): Promise<ActionResult> {
   const viewer = await setupClient();
+  const t = await getT();
   const admin = await agencyDb();
   let url = String(input.link ?? "");
   let libraryId: string | null = null;
   let title: string | null = null;
   if (input.libraryId) {
     const { data: item } = await admin.from("reference_library").select("id, url, title, active").eq("id", input.libraryId).maybeSingle();
-    if (!item?.active) return fail("This video isn't in the library anymore.");
+    if (!item?.active) return fail(t("This video isn't in the library anymore.", "Cette vidéo n'est plus dans la bibliothèque."));
     url = item.url;
     libraryId = item.id;
     title = item.title;
   }
   const link = parseReferenceLink(url);
-  if ("error" in link) return fail(link.error);
+  if ("error" in link) return fail(t(link.error));
   const { count } = await admin.from("reference_videos").select("id", { count: "exact", head: true }).eq("client_id", viewer.clientId).is("video_id", null);
-  if ((count ?? 0) >= 12) return fail("That's plenty: 12 videos at most. Remove one to add another.");
+  if ((count ?? 0) >= 12) return fail(t("That's plenty: 12 videos at most. Remove one to add another.", "C'est bien assez : 12 vidéos au maximum. Retirez-en une pour en ajouter une autre."));
   const { data, error } = await admin
     .from("reference_videos")
     .insert({
@@ -192,7 +208,7 @@ export async function addSetupReference(input: { link?: string; note?: string; l
     })
     .select("id")
     .single();
-  if (error) return fail(error.code === "23505" ? "You've already added this video." : "Couldn't add the video.");
+  if (error) return fail(error.code === "23505" ? t("You've already added this video.", "Vous avez déjà ajouté cette vidéo.") : t("Couldn't add the video.", "Impossible d'ajouter la vidéo."));
   return done(undefined, { id: data.id });
 }
 
@@ -240,11 +256,12 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // "Yes, I have a brand": their own logo, and their colors and fonts if they know them.
 export async function uploadBrandLogo(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await setupClient();
+  const t = await getT();
   const file = formData.get("logo");
-  if (!(file instanceof File) || !file.size) return fail("Choose your logo file.");
+  if (!(file instanceof File) || !file.size) return fail(t("Choose your logo file.", "Choisissez le fichier de votre logo."));
   const ext = LOGO_TYPES[file.type];
-  if (!ext) return fail("Your logo must be a PNG, JPG, WebP or SVG file.");
-  if (file.size > 4 * 1024 * 1024) return fail("This file is over 4 MB. Export a smaller PNG and try again.");
+  if (!ext) return fail(t("Your logo must be a PNG, JPG, WebP or SVG file.", "Votre logo doit être un fichier PNG, JPG, WebP ou SVG."));
+  if (file.size > 4 * 1024 * 1024) return fail(t("This file is over 4 MB. Export a smaller PNG and try again.", "Ce fichier dépasse 4 Mo. Exportez un PNG plus léger et réessayez."));
   const colors = formData
     .getAll("colors")
     .map(String)
@@ -260,7 +277,7 @@ export async function uploadBrandLogo(_: ActionResult, formData: FormData): Prom
   const admin = await agencyDb();
   const path = `${viewer.clientId}/${crypto.randomUUID()}-${safeName(file.name.replace(/\.[^.]+$/, ""))}.${ext}`;
   const { error } = await admin.storage.from("brand").upload(path, file, { contentType: file.type, upsert: false });
-  if (error) return fail("Couldn't upload your logo. Try again.");
+  if (error) return fail(t("Couldn't upload your logo. Try again.", "Impossible de téléverser votre logo. Réessayez."));
   const saved = await replaceLogo(viewer.clientId, path, {
     logo_source: "uploaded",
     logo_spec: null,
@@ -269,7 +286,7 @@ export async function uploadBrandLogo(_: ActionResult, formData: FormData): Prom
   });
   if (!saved) {
     await admin.storage.from("brand").remove([path]);
-    return fail("Couldn't save your logo. Try again.");
+    return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   }
   await finishBrand(viewer, true, "They uploaded their logo.");
   redirect("/setup?step=done");
@@ -278,19 +295,21 @@ export async function uploadBrandLogo(_: ActionResult, formData: FormData): Prom
 // "No, create one": the logo they built in the creator, as a transparent PNG.
 export async function saveCreatedLogo(formData: FormData): Promise<ActionResult> {
   const viewer = await setupClient();
+  const t = await getT();
+  const unreadable = t("Couldn't read the logo. Try again.", "Impossible de lire le logo. Réessayez.");
   const file = formData.get("logo");
-  if (!(file instanceof File) || file.type !== "image/png" || !file.size) return fail("Couldn't read the logo. Try again.");
-  if (file.size > 4 * 1024 * 1024) return fail("The logo came out too large. Try again.");
+  if (!(file instanceof File) || file.type !== "image/png" || !file.size) return fail(unreadable);
+  if (file.size > 4 * 1024 * 1024) return fail(t("The logo came out too large. Try again.", "Le logo est trop lourd. Réessayez."));
   let spec: LogoSpec;
   try {
     spec = cleanSpec(JSON.parse(text(formData, "spec")), await clientName(viewer.clientId));
   } catch {
-    return fail("Couldn't read the logo. Try again.");
+    return fail(unreadable);
   }
   const admin = await agencyDb();
   const path = `${viewer.clientId}/${crypto.randomUUID()}-logo.png`;
   const { error } = await admin.storage.from("brand").upload(path, file, { contentType: "image/png", upsert: false });
-  if (error) return fail("Couldn't save your logo. Try again.");
+  if (error) return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   const saved = await replaceLogo(viewer.clientId, path, {
     logo_source: "created",
     logo_spec: spec,
@@ -299,7 +318,7 @@ export async function saveCreatedLogo(formData: FormData): Promise<ActionResult>
   });
   if (!saved) {
     await admin.storage.from("brand").remove([path]);
-    return fail("Couldn't save your logo. Try again.");
+    return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   }
   await finishBrand(viewer, false, "They created their logo in the setup.");
   return done();

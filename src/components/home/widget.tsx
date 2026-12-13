@@ -6,6 +6,8 @@ import { cx } from "@/components/ui";
 import { useStoredValue } from "@/components/use-now";
 import { useDesktop } from "@/components/desktop/context";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
+import type { L } from "@/lib/i18n";
 
 // Home's panels are widgets: red hides one, yellow folds it to its title, green opens its app.
 // What's hidden or folded is kept in this browser, per person.
@@ -55,17 +57,18 @@ export function PanelLights({ id, href, title }: { id: string; href?: string; ti
   const brand = useBrand();
   const { layout, save } = useLayout();
   const folded = layout.folded.includes(id);
-  // The simple look has plain cards: a panel's title opens its app, and that is all.
-  if (brand.look === "simple") return null;
+  const t = useT();
+  // The simple and glass looks have plain cards: a panel's title opens its app, and that is all.
+  if (brand.look !== "classic") return null;
   return (
     <span className="traffic-group flex items-center gap-1.5">
-      <button type="button" aria-label={`Hide ${title}`} title="Hide" onClick={() => save({ ...layout, hidden: toggle(layout.hidden, id) })} className="traffic traffic-close traffic-sm">
+      <button type="button" aria-label={t(`Hide ${title}`, `Masquer ${title}`)} title={t("Hide", "Masquer")} onClick={() => save({ ...layout, hidden: toggle(layout.hidden, id) })} className="traffic traffic-close traffic-sm">
         <X size={7} strokeWidth={3} aria-hidden />
       </button>
       <button
         type="button"
-        aria-label={folded ? `Unfold ${title}` : `Fold ${title}`}
-        title={folded ? "Unfold" : "Fold"}
+        aria-label={folded ? t(`Unfold ${title}`, `Déplier ${title}`) : t(`Fold ${title}`, `Replier ${title}`)}
+        title={folded ? t("Unfold", "Déplier") : t("Fold", "Replier")}
         aria-pressed={folded}
         onClick={() => save({ ...layout, folded: toggle(layout.folded, id) })}
         className="traffic traffic-min traffic-sm"
@@ -74,8 +77,8 @@ export function PanelLights({ id, href, title }: { id: string; href?: string; ti
       </button>
       <button
         type="button"
-        aria-label={href ? `Open ${title}` : `${title}: nothing to open`}
-        title={href ? "Open" : undefined}
+        aria-label={href ? t(`Open ${title}`, `Ouvrir ${title}`) : t(`${title}: nothing to open`, `${title} : rien à ouvrir`)}
+        title={href ? t("Open", "Ouvrir") : undefined}
         disabled={!href}
         onClick={() => href && d.open(href)}
         className="traffic traffic-zoom traffic-sm"
@@ -87,8 +90,9 @@ export function PanelLights({ id, href, title }: { id: string; href?: string; ti
 }
 
 // Under the panels: the hidden ones can come back.
-export function HiddenWidgets({ names }: { names: Record<string, string> }) {
+export function HiddenWidgets({ names }: { names: Record<string, L> }) {
   const { layout, save, ready } = useLayout();
+  const t = useT();
   const hidden = layout.hidden.filter((id) => names[id]);
   if (!ready || !hidden.length) return null;
   return (
@@ -99,7 +103,7 @@ export function HiddenWidgets({ names }: { names: Record<string, string> }) {
         className="glass flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium text-ink"
       >
         <Eye size={15} aria-hidden />
-        Show {hidden.length === 1 ? names[hidden[0]] : `${hidden.length} hidden panels`}
+        {hidden.length === 1 ? t(`Show ${t(names[hidden[0]])}`, `Afficher ${t(names[hidden[0]])}`) : t(`Show ${hidden.length} hidden panels`, `Afficher ${hidden.length} panneaux masqués`)}
       </button>
     </div>
   );

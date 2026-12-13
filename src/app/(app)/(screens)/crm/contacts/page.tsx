@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { WindowPage } from "@/components/desktop/window-page";
 import { crmViewer, listContacts, sellers } from "@/lib/crm/data";
 import { fullName } from "@/lib/crm/types";
+import { getT } from "@/lib/i18n-server";
 import { CrmShell } from "../shell";
 import { ContactTable, type ContactLine } from "./table";
 
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "Contacts" };
 // contacts the sellers add themselves.
 export default async function ContactsPage() {
   const { viewer, db } = await crmViewer();
-  const [contacts, people] = await Promise.all([listContacts(db), sellers(db)]);
+  const [contacts, people, t] = await Promise.all([listContacts(db), sellers(db), getT()]);
   const lines: ContactLine[] = contacts.map((c) => ({
     id: c.id,
     name: fullName({ first_name: c.firstName, last_name: c.lastName }),
@@ -23,7 +24,7 @@ export default async function ContactsPage() {
     mine: !c.ownerId || c.ownerId === viewer.id,
     followUpAt: c.followUpAt,
     lastContactAt: c.lastContactAt,
-    source: c.fromQuiz ? "Quiz" : c.source === "booking" ? "Booking link" : c.source === "manual" ? "Added by hand" : (c.source ?? ""),
+    source: c.fromQuiz ? t("Quiz", "Quiz") : c.source === "booking" ? t("Booking link", "Lien de réservation") : c.source === "manual" ? t("Added by hand", "Ajouté à la main") : (c.source ?? ""),
     createdAt: c.createdAt,
   }));
   return (

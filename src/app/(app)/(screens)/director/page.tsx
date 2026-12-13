@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Clapperboard, Plus } from "lucide-react";
 import { requireApp } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, EmptyState, LinkButton, PageHeader } from "@/components/ui";
@@ -9,9 +10,13 @@ import { FilmItButton } from "@/components/director/film-button";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { filmViewer, planOf } from "@/lib/director/access";
+import { localStory, placeName } from "@/lib/director/scenes";
 import type { Plan } from "@/lib/director/types";
 
-export const metadata: Metadata = { title: "Director" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Director", "Réalisateur") };
+}
 
 const NONE = "00000000-0000-0000-0000-000000000000";
 // A shoot counts as coming up until half a day after it started.
@@ -22,6 +27,7 @@ const recent = () => Date.now() - 12 * 3600_000;
 // take, and sorts the clips for the edit. A videographer sees the videos they shoot.
 export default async function DirectorPage() {
   await requireApp("director");
+  const t = await getT();
   const viewer = await filmViewer();
   const db = await agencyDb();
   const staff = viewer.role !== "client";
@@ -58,17 +64,17 @@ export default async function DirectorPage() {
   return (
     <WindowPage>
       <PageHeader
-        title="Director"
-        description="It tells you what to film, checks every take, and sorts your clips for the edit."
+        title={t("Director", "Réalisateur")}
+        description={t("It tells you what to film, checks every take, and sorts your clips.", "Il vous dit quoi filmer, vérifie chaque prise et classe vos clips.")}
         actions={
           <LinkButton href="/director/new" variant="primary">
-            <Plus size={16} aria-hidden /> New film
+            <Plus size={16} aria-hidden /> {t("New film", "Nouveau tournage")}
           </LinkButton>
         }
       />
       {toShoot.length > 0 && (
         <section className="mb-7">
-          <h2 className="kicker mb-2.5">To shoot</h2>
+          <h2 className="kicker mb-2.5">{t("To shoot", "À tourner")}</h2>
           <ul className="flex flex-col gap-2.5">
             {toShoot.map((v) => (
               <li key={v.id} className="frost flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] px-4 py-3.5">
@@ -76,7 +82,7 @@ export default async function DirectorPage() {
                 <div className="min-w-0 flex-1 basis-[220px]">
                   <p className="truncate text-[14.5px] font-semibold text-ink">{v.title}</p>
                   <p className="truncate text-[12.5px] text-muted">
-                    {[v.client, `${v.shots} shots from the script`, v.approved ? null : "script not approved yet"].filter(Boolean).join(" · ")}
+                    {[v.client, t(`${v.shots} shots from the script`, `${v.shots} ${v.shots <= 1 ? "plan tiré" : "plans tirés"} du script`), v.approved ? null : t("script not approved yet", "script pas encore approuvé")].filter(Boolean).join(" · ")}
                   </p>
                 </div>
                 {v.next && (
@@ -84,21 +90,21 @@ export default async function DirectorPage() {
                     <LocalDate value={new Date(v.next).toISOString()} preset="short" />
                   </span>
                 )}
-                <FilmItButton videoId={v.id} size="sm" variant={v.film ? "secondary" : "primary"} label={v.film ? "Continue filming" : "Film it"} />
+                <FilmItButton videoId={v.id} size="sm" variant={v.film ? "secondary" : "primary"} label={v.film ? t("Continue filming", "Continuer le tournage") : t("Film it", "Filmer")} />
               </li>
             ))}
           </ul>
         </section>
       )}
-      {toShoot.length > 0 && sessions?.length ? <h2 className="kicker mb-2.5">Films</h2> : null}
+      {toShoot.length > 0 && sessions?.length ? <h2 className="kicker mb-2.5">{t("Films", "Tournages")}</h2> : null}
       {!sessions?.length ? (
         <>
-          <EmptyState title="No film yet">Start one: you only need your phone.</EmptyState>
+          <EmptyState title={t("No film yet", "Aucun tournage")}>{t("Start one: you only need your phone.", "Commencez-en un : il ne vous faut que votre téléphone.")}</EmptyState>
           <ol className="mx-auto mt-6 grid max-w-[760px] gap-3 @min-[44rem]:grid-cols-3">
             {[
-              ["1", "Pick a story and your places", "Nine shots are planned for you."],
-              ["2", "Film one shot at a time", "Each take is checked: framing, light, steadiness."],
-              ["3", "Your clips are sorted", "By beat and by place, named for the edit."],
+              ["1", t("Pick a story and your places", "Choisissez une histoire et vos lieux"), t("Nine shots are planned for you.", "Neuf plans sont prévus pour vous.")],
+              ["2", t("Film one shot at a time", "Filmez un plan à la fois"), t("Each take is checked: framing, light, steadiness.", "Chaque prise est vérifiée : cadrage, lumière, stabilité.")],
+              ["3", t("Your clips are sorted", "Vos clips sont classés"), t("By beat and by place, named for the edit.", "Par étape et par lieu, nommés pour le montage.")],
             ].map(([n, title, text]) => (
               <li key={n} className="frost rounded-[18px] p-4">
                 <span className="text-[13px] font-semibold text-accent">{n}</span>
@@ -119,7 +125,7 @@ export default async function DirectorPage() {
                 <Link href={`/director/${s.id}`} className="frost flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] px-4 py-3.5">
                   <div className="min-w-0 flex-1 basis-[220px]">
                     <p className="truncate text-[14.5px] font-semibold text-ink">{s.title}</p>
-                    <p className="truncate text-[12.5px] text-muted">{[viewer.role !== "client" ? (s.clients?.name ?? "The studio") : null, plan.source === "script" ? "From the script" : plan.story?.name, plan.places?.join(", ")].filter(Boolean).join(" · ")}</p>
+                    <p className="truncate text-[12.5px] text-muted">{[viewer.role !== "client" ? (s.clients?.name ?? t("The studio", "Le studio")) : null, plan.source === "script" ? t("From the script", "Tiré du script") : plan.story && localStory(plan.story, t.lang).name, plan.places?.map((p) => placeName(p, t.lang)).join(", ")].filter(Boolean).join(" · ")}</p>
                   </div>
                   <span className="flex w-[120px] items-center gap-2">
                     <span className="h-[5px] flex-1 rounded-full bg-white/[0.08]">
@@ -129,7 +135,7 @@ export default async function DirectorPage() {
                       {Math.min(kept, total)}/{total}
                     </span>
                   </span>
-                  <Badge tone={s.status === "done" ? "success" : "accent"}>{s.status === "done" ? "Footage ready" : "Filming"}</Badge>
+                  <Badge tone={s.status === "done" ? "success" : "accent"}>{s.status === "done" ? t("Footage ready", "Images prêtes") : t("Filming", "En tournage")}</Badge>
                   <span className="w-[92px] text-right text-[12.5px] text-muted">
                     <LocalDate value={s.created_at} preset="short" />
                   </span>

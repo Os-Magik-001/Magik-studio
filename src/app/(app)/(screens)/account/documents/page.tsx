@@ -10,12 +10,17 @@ import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { SettingsShell } from "@/components/settings/settings-shell";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Documents" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Documents", "Documents") };
+}
 
 // The client's invoices and contract, in Settings.
 export default async function DocumentsPage() {
   const viewer = await requireRole("client");
+  const t = await getT();
   const supabase = await createClient();
   const [{ data: invoices }, { data: contracts }] = await Promise.all([
     supabase.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on").neq("status", "void").order("created_at", { ascending: false }),
@@ -30,9 +35,9 @@ export default async function DocumentsPage() {
 
   return (
     <WindowPage>
-      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="documents" title="Documents" description={`Your invoices and your contract with ${(await getBrand()).short}.`}>
+      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="documents" title={t("Documents", "Documents")} description={t(`Your invoices and your contract with ${(await getBrand()).short}.`, `Vos factures et votre contrat avec ${(await getBrand()).short}.`)}>
         <Card>
-          <CardHeader title="Invoices" />
+          <CardHeader title={t("Invoices", "Factures")} />
           {invoices?.length ? (
             <ul className="divide-y divide-white/[0.07]">
               {invoices.map((i) => (
@@ -43,26 +48,26 @@ export default async function DocumentsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-ink">{i.number}</p>
                     <p className="text-[12.5px] text-muted">
-                      {formatCalendarDate(i.issued_on, "date")}
-                      {i.due_on && i.status !== "paid" && ` · due ${formatCalendarDate(i.due_on, "date")}`}
+                      {formatCalendarDate(i.issued_on, "date", t.lang)}
+                      {i.due_on && i.status !== "paid" && ` · ${t("due", "échéance le")} ${formatCalendarDate(i.due_on, "date", t.lang)}`}
                     </p>
                   </div>
-                  <span className="text-[14px] font-semibold text-ink tabular-nums">{formatMoney(i.total_cents, i.currency)}</span>
-                  <Badge tone={i.status === "paid" ? "success" : "neutral"}>{i.status === "paid" ? "Paid" : "To pay"}</Badge>
+                  <span className="text-[14px] font-semibold text-ink tabular-nums">{formatMoney(i.total_cents, i.currency, t.lang)}</span>
+                  <Badge tone={i.status === "paid" ? "success" : "neutral"}>{i.status === "paid" ? t("Paid", "Payée") : t("To pay", "À payer")}</Badge>
                   <a href={`/invoices/${i.id}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.13]">
-                    Open <ExternalLink size={13} aria-hidden />
+                    {t("Open", "Ouvrir")} <ExternalLink size={13} aria-hidden />
                   </a>
                 </li>
               ))}
             </ul>
           ) : (
             <div className="p-5">
-              <EmptyState title="No invoices yet" />
+              <EmptyState title={t("No invoices yet", "Aucune facture pour l'instant")} />
             </div>
           )}
         </Card>
         <Card>
-          <CardHeader title="Contract" />
+          <CardHeader title={t("Contract", "Contrat")} />
           {contracts?.length ? (
             <ul className="divide-y divide-white/[0.07]">
               {contracts.map((c) => (
@@ -75,19 +80,19 @@ export default async function DocumentsPage() {
                     <p className="text-[12.5px] text-muted">
                       {c.status === "signed" ? (
                         c.signed_at ? (
-                          <LocalDate value={c.signed_at} preset="date" prefix={c.signed_name ? `Signed by ${c.signed_name}, ` : "Signed "} />
+                          <LocalDate value={c.signed_at} preset="date" prefix={c.signed_name ? t(`Signed by ${c.signed_name}, `, `Signé par ${c.signed_name}, le `) : t("Signed ", "Signé le ")} />
                         ) : (
-                          "Signed"
+                          t("Signed", "Signé")
                         )
                       ) : (
-                        "Waiting for your signature"
+                        t("Waiting for your signature", "En attente de votre signature")
                       )}
                     </p>
                   </div>
-                  <Badge tone={c.status === "signed" ? "success" : "warning"}>{c.status === "signed" ? "Signed" : "To sign"}</Badge>
+                  <Badge tone={c.status === "signed" ? "success" : "warning"}>{c.status === "signed" ? t("Signed", "Signé") : t("To sign", "À signer")}</Badge>
                   {urls.get(c.id) && (
                     <a href={urls.get(c.id)} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.08] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.13]">
-                      Open <ExternalLink size={13} aria-hidden />
+                      {t("Open", "Ouvrir")} <ExternalLink size={13} aria-hidden />
                     </a>
                   )}
                 </li>
@@ -95,7 +100,7 @@ export default async function DocumentsPage() {
             </ul>
           ) : (
             <div className="p-5">
-              <EmptyState title="No contract yet" />
+              <EmptyState title={t("No contract yet", "Aucun contrat pour l'instant")} />
             </div>
           )}
         </Card>

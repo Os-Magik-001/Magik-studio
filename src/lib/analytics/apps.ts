@@ -1,4 +1,5 @@
 import "server-only";
+import { l, type L } from "@/lib/i18n";
 import { scopedClient } from "@/lib/supabase/agency";
 import { call, form, providerUrl } from "./http";
 import { seal, unseal } from "./secrets";
@@ -39,28 +40,29 @@ export async function removeApp(agencyId: string, provider: "meta" | "google", b
   await scopedClient(agencyId).from("analytics_apps").update({ ...cleared, updated_by: by }).eq("agency_id", agencyId);
 }
 
-// Does Meta know this App ID and secret together? Null when it does, else what to fix.
-export async function checkMetaApp(id: string, secret: string): Promise<string | null> {
-  if (!/^\d{8,20}$/.test(id)) return "The App ID is only digits (about 15 or 16 of them).";
-  if (!/^[0-9a-f]{32}$/i.test(secret)) return "The App secret is 32 letters and digits. Press Show in Meta, then copy all of it.";
+// Does Meta know this App ID and secret together? Null when it does, else what to fix (in
+// English and French).
+export async function checkMetaApp(id: string, secret: string): Promise<L | null> {
+  if (!/^\d{8,20}$/.test(id)) return l("The App ID is only digits (about 15 or 16 of them).", "L'App ID ne contient que des chiffres (15 ou 16 environ).");
+  if (!/^[0-9a-f]{32}$/i.test(secret)) return l("The App secret is 32 letters and digits. Press Show in Meta, then copy all of it.", "L'App secret compte 32 lettres et chiffres. Appuyez sur Show (Afficher) chez Meta, puis copiez-le en entier.");
   try {
     const res = await call<{ access_token?: string }>(providerUrl("graph.facebook.com", `/oauth/access_token?${new URLSearchParams({ client_id: id, client_secret: secret, grant_type: "client_credentials" })}`), { timeout: 15_000 });
-    return res.ok && res.body?.access_token ? null : "Meta doesn't know this App ID and secret together. Copy both again from the same app.";
+    return res.ok && res.body?.access_token ? null : l("Meta doesn't know this App ID and secret together. Copy both again from the same app.", "Meta ne reconnaît pas cet App ID avec ce secret. Recopiez les deux depuis la même app.");
   } catch {
-    return "Couldn't reach Meta to check. Try again in a minute.";
+    return l("Couldn't reach Meta to check. Try again in a minute.", "Impossible de joindre Meta pour vérifier. Réessayez dans une minute.");
   }
 }
 
 // The same for Google. It has no call that only checks a client, so a sign-in code that can't
 // be right is sent: Google answers "invalid_client" for a wrong pair, and complains about the
 // code for a right one.
-export async function checkGoogleApp(id: string, secret: string): Promise<string | null> {
-  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return "The Client ID ends with .apps.googleusercontent.com.";
-  if (secret.length < 12 || /\s/.test(secret)) return "The Client secret looks cut short. Copy all of it.";
+export async function checkGoogleApp(id: string, secret: string): Promise<L | null> {
+  if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) return l("The Client ID ends with .apps.googleusercontent.com.", "Le Client ID se termine par .apps.googleusercontent.com.");
+  if (secret.length < 12 || /\s/.test(secret)) return l("The Client secret looks cut short. Copy all of it.", "Le Client secret semble coupé. Copiez-le en entier.");
   try {
     const res = await call<{ error?: string }>(providerUrl("oauth2.googleapis.com", "/token"), { ...form({ code: "check", client_id: id, client_secret: secret, redirect_uri: "https://localhost", grant_type: "authorization_code" }), timeout: 15_000 });
-    return res.body?.error === "invalid_client" || res.body?.error === "unauthorized_client" ? "Google doesn't know this Client ID and secret together. Copy both again from the same client." : null;
+    return res.body?.error === "invalid_client" || res.body?.error === "unauthorized_client" ? l("Google doesn't know this Client ID and secret together. Copy both again from the same client.", "Google ne reconnaît pas ce Client ID avec ce secret. Recopiez les deux depuis le même client.") : null;
   } catch {
-    return "Couldn't reach Google to check. Try again in a minute.";
+    return l("Couldn't reach Google to check. Try again in a minute.", "Impossible de joindre Google pour vérifier. Réessayez dans une minute.");
   }
 }

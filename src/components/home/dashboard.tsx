@@ -2,6 +2,8 @@ import { Clapperboard } from "lucide-react";
 import { displayName, type Role, type Viewer } from "@/lib/auth";
 import { MAGIK } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
+import { l, type L } from "@/lib/i18n";
 import { homeData } from "@/lib/home";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { Greeting } from "@/components/home/greeting";
@@ -19,34 +21,34 @@ import {
   VideoList,
 } from "@/components/home/panels";
 
-const LINE: Record<Role, [string, string]> = {
-  admin: ["Your entire business.", "One command center."],
-  editor: ["Every edit, every client.", "One place."],
-  seller: ["Every client, from the first call", "to their first video."],
-  videographer: ["Your shoots and your footage.", "One place."],
-  client: ["Your videos, your brand.", "All in one place."],
+const LINE: Record<Role, [L, L]> = {
+  admin: [l("Your entire business.", "Toute votre entreprise."), l("One command center.", "Un seul centre de commande.")],
+  editor: [l("Every edit, every client.", "Chaque montage, chaque client."), l("One place.", "Un seul endroit.")],
+  seller: [l("Every client, from the first call", "Chaque client, du premier appel"), l("to their first video.", "à sa première vidéo.")],
+  videographer: [l("Your shoots and your footage.", "Vos tournages et vos images."), l("One place.", "Un seul endroit.")],
+  client: [l("Your videos, your brand.", "Vos vidéos, votre marque."), l("All in one place.", "Tout au même endroit.")],
 };
 
-const NAMES: Record<string, string> = {
-  today: "Today",
-  overview: "Studio overview",
-  production: "Production",
-  onboarding: "Onboarding",
-  invoices: "Invoices",
-  activity: "Recent activity",
-  videos: "Your videos",
-  brand: "Your brand",
-  documents: "Documents",
+const NAMES: Record<string, L> = {
+  today: l("Today", "Aujourd'hui"),
+  overview: l("Studio overview", "Aperçu du studio"),
+  production: l("Production", "Production"),
+  onboarding: l("Onboarding", "Accueil client"),
+  invoices: l("Invoices", "Factures"),
+  activity: l("Recent activity", "Activité récente"),
+  videos: l("Your videos", "Vos vidéos"),
+  brand: l("Your brand", "Votre marque"),
+  documents: l("Documents", "Documents"),
 };
 
 // Home, the desktop under the windows: the greeting and the day on top, then the panels that
 // matter for the role, each opening its app.
 export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
-  const [data, brand] = await Promise.all([homeData(viewer), getBrand(), ensureWebsiteNotice(viewer)]);
+  const [data, brand, t] = await Promise.all([homeData(viewer), getBrand(), getT(), ensureWebsiteNotice(viewer)]);
   const role = viewer.role;
   // The line signed under the greeting. "Magic" is Magik's own pun: another studio's clients
   // get a plain one.
-  const signature = role !== "client" ? "Make it happen." : brand.slug === MAGIK.slug ? "Let's make magic." : "Let's make it happen.";
+  const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
 
   const panels: { id: string; node: React.ReactNode }[] = [];
   if (data.client) {
@@ -54,8 +56,8 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       {
         id: "videos",
         node: (
-          <Panel id="videos" href="/review" title={data.client.toReview ? `Your videos · ${data.client.toReview} to review` : "Your videos"} icon={<Clapperboard size={16} className="text-accent" aria-hidden />}>
-            <VideoList rows={data.client.videos} empty="Your first videos are on their way." />
+          <Panel id="videos" href="/review" title={data.client.toReview ? t(`Your videos · ${data.client.toReview} to review`, `Vos vidéos · ${data.client.toReview} à réviser`) : t("Your videos", "Vos vidéos")} icon={<Clapperboard size={16} className="text-accent" aria-hidden />}>
+            <VideoList rows={data.client.videos} empty={t("Your first videos are on their way.", "Vos premières vidéos s'en viennent.")} />
           </Panel>
         ),
       },

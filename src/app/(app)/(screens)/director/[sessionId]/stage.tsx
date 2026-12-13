@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, CircleAlert, Loader, RefreshCw, Shuffle, Video, Volume2, VolumeX } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, cx } from "@/components/ui";
+import { useT } from "@/components/i18n";
 import { lookAt, type Look } from "@/lib/director/check";
-import { judge, TEXT_ROOM } from "@/lib/director/judge";
+import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
 import { hush, speak } from "@/lib/director/voice";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
@@ -13,6 +14,7 @@ import { Framing, Orb, Trays, beatOf } from "../parts";
 import { LiveCamera, canFilmLive } from "./live";
 
 const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+const COUNT_FR = ["", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"];
 type Saving = "saving" | "saved" | "failed";
 type Checked = { shot: Shot; file: File; look: Look; verdict: Verdict; takeNumber: number };
 
@@ -23,6 +25,8 @@ const quietAfter = (text: string) => performance.now() + Math.min(9000, 900 + te
 // clip back, the take is checked right here on the device, and the director says to keep it or
 // what to fix. Kept clips are saved in the background while the next shot is given.
 export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: string; plan: Plan; takes: Take[]; done: boolean }) {
+  const t = useT();
+  const lang = t.lang;
   const [takes, setTakes] = useState<Take[]>(initial);
   const [started, setStarted] = useState(false);
   const [sound, setSound] = useState(true);
@@ -70,9 +74,11 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   const say = (text: string) => {
     setHoldUntil(quietAfter(text));
     if (!sound) return;
-    speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) });
+    speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) }, lang);
   };
-  const lineFor = (s: Shot, i: number) => `${i === 0 ? "First shot." : i === shots.length - 1 ? "Last shot." : "Next shot."} ${s.direction}`;
+  const lineFor = (s: Shot, i: number) => `${i === 0 ? t("First shot.", "Premier plan.") : i === shots.length - 1 ? t("Last shot.", "Dernier plan.") : t("Next shot.", "Plan suivant.")} ${s.direction}`;
+  // "Two more." after a kept take.
+  const more = (n: number) => (n === 0 ? t("That was the last one.", "C'était le dernier.") : t(`${COUNT[n] ?? n} more.`, n === 1 ? "Plus qu'un." : `Plus que ${COUNT_FR[n] ?? n}.`));
 
   useEffect(() => () => hush(), []);
 
@@ -92,7 +98,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   const keep = async (c: Checked, forced: boolean) => {
     const verdict = forced ? { ...c.verdict, good: true, badge: "kept anyway", note: c.verdict.badge } : c.verdict;
     const answer = await recordTake(sessionId, c.shot.id, { good: verdict.good, badge: verdict.badge, note: verdict.note, findings: verdict.findings, seconds: c.look.measures.seconds, thumb: c.look.thumb, fileName: c.file.name, size: c.file.size, type: c.file.type });
-    if (!answer.takeId) return void setProblem(answer.error ?? "That take couldn't be noted.");
+    if (!answer.takeId) return void setProblem(answer.error ?? t("That take couldn't be noted.", "Impossible de noter cette prise."));
     const take: Take = { id: answer.takeId, shotId: c.shot.id, number: c.takeNumber, good: verdict.good, badge: verdict.badge, seconds: c.look.measures.seconds, thumb: c.look.thumb, uploaded: false, path: verdict.good ? "pending" : null, note: verdict.note, createdAt: new Date().toISOString() };
     setTakes((list) => [...list, take]);
     if (!verdict.good) return;
@@ -106,11 +112,11 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   // Through the live camera, a good take moves on to the next shot by itself.
   const judgeTake = async (file: File, look: Look) => {
     const number = takes.filter((t) => t.shotId === shot.id).length + 1;
-    const verdict = judge(look.measures, shot, number, plan.aspect ?? "9:16");
+    const verdict = judge(look.measures, shot, number, plan.aspect ?? "9:16", lang);
     const result: Checked = { shot, file, look, verdict, takeNumber: number };
     setChecked(result);
     const remaining = left - (verdict.good && !kept.has(shot.id) ? 1 : 0);
-    say(verdict.good ? `${verdict.say} ${remaining === 0 ? "That was the last one." : `${COUNT[remaining] ?? remaining} more.`}` : verdict.say);
+    say(verdict.good ? `${verdict.say} ${more(remaining)}` : verdict.say);
     await keep(result, false);
     if (camera && verdict.good && remaining > 0) {
       // The next shot still to film (the one just kept isn't in `kept` yet), announced aloud.
@@ -125,13 +131,13 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     if (!file || checking) return;
     setProblem(null);
     setChecked(null);
-    if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) return void setProblem("That isn't a video. Film the shot, then choose the clip.");
+    if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) return void setProblem(t("That isn't a video. Film the shot, then choose the clip.", "Ce n'est pas une vidéo. Filmez le plan, puis choisissez le clip."));
     setChecking(true);
     hush();
     try {
       await judgeTake(file, await lookAt(file));
     } catch {
-      setProblem("I couldn't open that clip on this device. Film it again and choose the new clip.");
+      setProblem(t("I couldn't open that clip on this device. Film it again and choose the new clip.", "Je n'arrive pas à ouvrir ce clip sur cet appareil. Refaites la prise et choisissez le nouveau clip."));
       setChecked(null);
     } finally {
       setChecking(false);
@@ -172,20 +178,21 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
 
   const retry = async (takeId: string) => {
     const file = files.current.get(takeId);
-    if (!file) return void setProblem("Film that shot again: the clip is no longer on this page.");
+    if (!file) return void setProblem(t("Film that shot again: the clip is no longer on this page.", "Refaites ce plan : le clip n'est plus sur cette page."));
     const pass = await retryClip(takeId);
     if (pass.upload) void upload(takeId, file, pass.upload);
-    else setProblem(pass.error ?? "The clip can't be saved right now.");
+    else setProblem(pass.error ?? t("The clip can't be saved right now.", "Impossible d'enregistrer le clip pour le moment."));
   };
 
   const finish = () =>
     startFinish(async () => {
-      say("Done. Everything is sorted. Your footage is ready.");
+      say(t("Done. Everything is sorted. Your footage is ready.", "Terminé. Tout est classé. Vos images sont prêtes."));
       const answer = await finishSession(sessionId);
       if (answer.error) setProblem(answer.error);
     });
 
   const verdict = checked?.verdict ?? null;
+  const footage = shots.reduce((total, s) => total + s.hold, 0);
   const face = checked?.look.face ?? null;
   const room = checked?.look.measures.headroom ?? null;
 
@@ -205,10 +212,10 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
       }}
     >
       <div className="flex items-center gap-3">
-        <ol className="flex flex-1 items-center gap-1.5" aria-label="Shots">
+        <ol className="flex flex-1 items-center gap-1.5" aria-label={t("Shots", "Plans")}>
           {shots.map((s, i) => (
             <li key={s.id}>
-              <button type="button" onClick={() => goTo(s)} aria-label={`Shot ${i + 1}: ${s.title}${kept.has(s.id) ? ", kept" : ""}`} aria-current={s.id === shot.id ? "step" : undefined} className={cx("block h-2.5 rounded-full transition-all", s.id === shot.id ? "w-6 bg-accent" : kept.has(s.id) ? "w-2.5 bg-accent/70" : "w-2.5 bg-white/20 hover:bg-white/40")} />
+              <button type="button" onClick={() => goTo(s)} aria-label={t(`Shot ${i + 1}: ${s.title}${kept.has(s.id) ? ", kept" : ""}`, `Plan ${i + 1} : ${s.title}${kept.has(s.id) ? ", gardé" : ""}`)} aria-current={s.id === shot.id ? "step" : undefined} className={cx("block h-2.5 rounded-full transition-all", s.id === shot.id ? "w-6 bg-accent" : kept.has(s.id) ? "w-2.5 bg-accent/70" : "w-2.5 bg-white/20 hover:bg-white/40")} />
             </li>
           ))}
         </ol>
@@ -219,7 +226,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
             setSound(!sound);
           }}
           aria-pressed={!sound}
-          aria-label={sound ? "Turn the voice off" : "Turn the voice on"}
+          aria-label={sound ? t("Turn the voice off", "Couper la voix") : t("Turn the voice on", "Activer la voix")}
           className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.07] text-ink-2 hover:bg-white/[0.12] hover:text-ink"
         >
           {sound ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
@@ -233,9 +240,19 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           <div className={cx(filmingLive && "hidden @min-[60rem]:block")}>
             <Orb state={checking ? "checking" : speaking ? "speaking" : "idle"} />
           </div>
-          <p className="kicker">{checking ? "Checking" : "Director"}</p>
+          <p className="kicker">{checking ? t("Checking", "Vérification") : t("Director", "Réalisateur")}</p>
           <p className="max-w-[520px] font-display text-[23px] leading-[1.28] font-medium tracking-[-0.012em] text-ink @min-[60rem]:text-[27px]" aria-live="polite">
-            {checking ? "Checking your shot." : verdict ? verdict.say : allKept && !picked ? (done ? "Done. Everything is sorted. Your footage is ready." : "That's every shot. Let me sort your footage.") : !started ? `${shots.length} shots, about ${shots.reduce((t, s) => t + s.hold, 0)} seconds of footage. I'll give you one at a time and check each take.` : lineFor(shot, index)}
+            {checking
+              ? t("Checking your shot.", "Je vérifie votre plan.")
+              : verdict
+                ? verdict.say
+                : allKept && !picked
+                  ? done
+                    ? t("Done. Everything is sorted. Your footage is ready.", "Terminé. Tout est classé. Vos images sont prêtes.")
+                    : t("That's every shot. Let me sort your footage.", "Tous les plans sont faits. Je classe vos images.")
+                  : !started
+                    ? t(`${shots.length} shots, about ${footage} seconds of footage. I'll give you one at a time and check each take.`, `${shots.length} plans, environ ${footage} secondes d'images. Je vous les donne un à la fois et je vérifie chaque prise.`)
+                    : lineFor(shot, index)}
           </p>
           {problem && (
             <p role="alert" className="flex max-w-[520px] gap-2 text-[13.5px] text-warning">
@@ -247,34 +264,34 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           <div className="flex flex-wrap items-center gap-2.5">
             {!started && !allKept ? (
               <Button variant="primary" onClick={start} className="h-12 px-7 text-[15px]">
-                Start
+                {t("Start", "Commencer")}
               </Button>
             ) : allKept && !picked && !checked ? (
               !done && (
                 <Button variant="primary" onClick={finish} disabled={finishing || unsaved.some((t) => saving[t.id] === "saving")} className="h-12 px-7 text-[15px]">
-                  {finishing ? "Sorting…" : "Sort my footage"}
+                  {finishing ? t("Sorting…", "Classement…") : t("Sort my footage", "Classer mes images")}
                 </Button>
               )
             ) : verdict?.good ? (
               <Button variant="primary" onClick={() => goTo(null)} className="h-12 px-7 text-[15px]">
-                {left ? "Next shot" : "Finish"}
+                {left ? t("Next shot", "Plan suivant") : t("Finish", "Terminer")}
               </Button>
             ) : filmingLive ? (
               verdict &&
               !verdict.good &&
               checked && (
-                <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: "Kept." } }))}>
-                  Keep it anyway
+                <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: t("Kept.", "Gardée.") } }))}>
+                  {t("Keep it anyway", "La garder quand même")}
                 </Button>
               )
             ) : (
               <>
                 <Button variant="primary" disabled={checking} onClick={() => input.current?.click()} className="h-12 px-7 text-[15px]">
-                  {checking ? <Loader size={17} className="animate-spin" aria-hidden /> : <Video size={17} aria-hidden />} {checking ? "Checking…" : verdict ? "Film it again" : kept.has(shot.id) ? "Film it again" : "Film this shot"}
+                  {checking ? <Loader size={17} className="animate-spin" aria-hidden /> : <Video size={17} aria-hidden />} {checking ? t("Checking…", "Vérification…") : verdict || kept.has(shot.id) ? t("Film it again", "Refaire la prise") : t("Film this shot", "Filmer ce plan")}
                 </Button>
                 {verdict && !verdict.good && checked && (
-                  <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: "Kept." } }))}>
-                    Keep it anyway
+                  <Button variant="ghost" onClick={() => void keep(checked, true).then(() => setChecked({ ...checked, verdict: { ...checked.verdict, good: true, badge: "kept anyway", say: t("Kept.", "Gardée.") } }))}>
+                    {t("Keep it anyway", "La garder quand même")}
                   </Button>
                 )}
               </>
@@ -282,10 +299,10 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           </div>
           {started && !filmingLive && !verdict && !checking && !allKept && (
             <p className="text-[12.5px] text-muted">
-              <span className="hidden @min-[60rem]:inline">Film on your phone, then choose the clip here, or drop it on this window. </span>
+              <span className="hidden @min-[60rem]:inline">{t("Film on your phone, then choose the clip here, or drop it on this window.", "Filmez avec votre téléphone, puis choisissez le clip ici ou déposez-le dans cette fenêtre.")} </span>
               {canFilmLive() && (
                 <button type="button" onClick={() => setCamera(true)} className="font-medium text-accent">
-                  Film here with the live camera
+                  {t("Film here with the live camera", "Filmer ici avec la caméra en direct")}
                 </button>
               )}
             </p>
@@ -311,13 +328,15 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               onClose={() => setCamera(false)}
             />
             {checked && (
-              <ul className="flex flex-wrap justify-center gap-1.5" aria-label="How the take was">
+              <ul className="flex flex-wrap justify-center gap-1.5" aria-label={t("How the take was", "Résultat de la prise")}>
                 <li className={cx("rounded-full px-2.5 py-1 text-[12px] font-semibold", verdict?.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
-                  {verdict?.badge} · {verdict?.good ? "saved" : "retake"}
+                  {takeWords(verdict?.badge ?? "", lang)} · {verdict?.good ? t("saved", "enregistrée") : t("retake", "à refaire")}
                 </li>
                 {(verdict?.findings ?? []).map((f) => (
                   <li key={f.key} className={cx("rounded-full px-2.5 py-1 text-[12px]", f.ok ? "bg-white/[0.07] text-ink-2" : "bg-danger-soft text-danger")}>
-                    {f.label}: {f.value}
+                    {f.label}
+                    {t(": ", " : ")}
+                    {f.value}
                   </li>
                 ))}
               </ul>
@@ -327,7 +346,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
           <section className={cx("frost flex min-w-0 gap-4 rounded-[22px] p-4 @min-[40rem]:p-5", dragging && "ring-2 ring-accent")}>
             <div className="relative aspect-[9/16] w-[42%] max-w-[210px] shrink-0 overflow-hidden rounded-[14px] bg-black/40">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {checked?.look.frame && <img src={checked.look.frame} alt="A frame of your take" className="h-full w-full object-cover" />}
+              {checked?.look.frame && <img src={checked.look.frame} alt={t("A frame of your take", "Une image de votre prise")} className="h-full w-full object-cover" />}
               {checked && (
                 <>
                   <span aria-hidden className="absolute inset-y-0 left-1/3 w-px bg-white/25" />
@@ -337,18 +356,18 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                   {face && <span aria-hidden className="absolute rounded-[8px] border border-white/80" style={{ left: `${face.x * 100}%`, top: `${face.y * 100}%`, width: `${face.w * 100}%`, height: `${face.h * 100}%` }} />}
                   {checked.shot.textRoom && room !== null && (
                     <span className={cx("absolute inset-x-0 top-0 flex items-start justify-center border-b border-dashed pt-1 text-[10px] font-semibold", room < TEXT_ROOM ? "border-danger bg-danger/25 text-white" : "border-success bg-success/20 text-white")} style={{ height: `${Math.max(4, Math.min(40, room * 100))}%` }}>
-                      headroom {Math.max(0, Math.round(room * 100))}%
+                      {t(`headroom ${Math.max(0, Math.round(room * 100))}%`, `espace ${Math.max(0, Math.round(room * 100))} %`)}
                     </span>
                   )}
                   <span className={cx("absolute inset-x-2 bottom-2 flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-[12px] font-semibold", verdict?.good ? "bg-success text-success-ink" : "bg-danger text-white")}>
-                    {verdict?.badge} <span className="text-[10px] tracking-[0.1em] uppercase opacity-80">{verdict?.good ? "Saved" : "Retake"}</span>
+                    {takeWords(verdict?.badge ?? "", lang)} <span className="text-[10px] tracking-[0.1em] uppercase opacity-80">{verdict?.good ? t("Saved", "Enregistrée") : t("Retake", "À refaire")}</span>
                   </span>
                 </>
               )}
             </div>
             <div className="min-w-0 flex-1">
               <p className="kicker">
-                Shot {index + 1} · {shot.place}
+                {t("Shot", "Plan")} {index + 1} · {shot.place}
               </p>
               <h2 className="mt-1 text-[17px] font-semibold text-ink">{shot.title}</h2>
               <dl className="mt-3 flex flex-col gap-2 text-[13.5px]">
@@ -359,8 +378,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                     {f.note && <dd className={cx("basis-full text-[12px]", f.ok ? "text-muted" : "text-danger")}>{f.note}</dd>}
                   </div>
                 ))}
-                {checking && <p className="text-muted">Reading the frames…</p>}
-                {checked?.look.measures.noFaceCheck && <p className="text-[12px] text-muted">Framing couldn’t be checked on this device.</p>}
+                {checking && <p className="text-muted">{t("Reading the frames…", "Lecture des images…")}</p>}
+                {checked?.look.measures.noFaceCheck && <p className="text-[12px] text-muted">{t("Framing couldn’t be checked on this device.", "Le cadrage n’a pas pu être vérifié sur cet appareil.")}</p>}
               </dl>
             </div>
           </section>
@@ -369,7 +388,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
             <div className="flex items-center justify-between gap-3">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11.5px] font-semibold tracking-[0.1em] text-accent uppercase">{beat?.name}</span>
               <span className="text-[12.5px] text-muted tabular-nums">
-                Shot {index + 1} of {shots.length}
+                {t(`Shot ${index + 1} of ${shots.length}`, `Plan ${index + 1} sur ${shots.length}`)}
               </span>
             </div>
             <div>
@@ -381,12 +400,12 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] px-3.5 py-3">
                 {shot.lines && (
                   <p className="text-[15px] leading-relaxed text-ink">
-                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Lines</span>« {shot.lines} »
+                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("Lines", "Texte")}</span>« {shot.lines} »
                   </p>
                 )}
                 {shot.onScreen && (
                   <p className="text-[13.5px] text-ink-2">
-                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">On screen</span>
+                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("On screen", "À l'écran")}</span>
                     {shot.onScreen}
                   </p>
                 )}
@@ -396,16 +415,16 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               <div className="w-[86px] shrink-0">
                 <Framing shot={shot} className="w-full" />
                 <p className="mt-1.5 text-center text-[11.5px] text-muted">
-                  {shot.camera === "front" ? "Selfie camera" : "Back camera"} · {shot.zoom}
+                  {shot.camera === "front" ? t("Selfie camera", "Caméra avant") : t("Back camera", "Caméra arrière")} · {shot.zoom}
                 </p>
               </div>
               <dl className="grid min-w-0 flex-1 content-start gap-2.5 text-[13.5px]">
                 {[
                   // A script's shot is named by its scene: its "feeling" would repeat the title.
-                  ...(plan.source === "script" ? [["Where", shot.place]] : [["Feeling", shot.feeling]]),
-                  ["How to film it", shot.setup],
-                  ["Tip", shot.tip],
-                  ["Hold", `${shot.hold} seconds`],
+                  ...(plan.source === "script" ? [[t("Where", "Où"), shot.place]] : [[t("Feeling", "Ressenti"), shot.feeling]]),
+                  [t("How to film it", "Comment le filmer"), shot.setup],
+                  [t("Tip", "Astuce"), shot.tip],
+                  [t("Hold", "Durée"), t(`${shot.hold} seconds`, `${shot.hold} secondes`)],
                 ].map(([label, value]) => (
                   <div key={label}>
                     <dt className="text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{label}</dt>
@@ -417,14 +436,15 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[12.5px]">
               {kept.has(shot.id) ? (
                 <span className="inline-flex items-center gap-1.5 text-success">
-                  <Check size={14} aria-hidden /> Kept{kept.get(shot.id)?.note ? ` · ${kept.get(shot.id)?.note}` : ""}
+                  <Check size={14} aria-hidden /> {t("Kept", "Gardé")}
+                  {kept.get(shot.id)?.note ? ` · ${takeWords(kept.get(shot.id)?.note ?? "", lang)}` : ""}
                 </span>
               ) : (
-                <span className="text-muted">Not filmed yet</span>
+                <span className="text-muted">{t("Not filmed yet", "Pas encore filmé")}</span>
               )}
               {!kept.has(shot.id) && !done && plan.source !== "script" && (
                 <button type="button" disabled={swapping} onClick={() => startSwap(async () => void (await swapSessionShot(sessionId, shot.id).then((r) => r.error && setProblem(r.error))))} className="inline-flex items-center gap-1.5 text-ink-2 hover:text-ink disabled:opacity-50">
-                  <Shuffle size={13} aria-hidden /> {swapping ? "Changing…" : "Give me another shot"}
+                  <Shuffle size={13} aria-hidden /> {swapping ? t("Changing…", "Changement…") : t("Give me another shot", "Proposer un autre plan")}
                 </button>
               )}
             </div>
@@ -436,18 +456,20 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
 
       {unsaved.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[12.5px]">
-          {unsaved.map((t) => {
-            const state = saving[t.id];
-            const name = shots.find((s) => s.id === t.shotId)?.title ?? "A clip";
+          {unsaved.map((take) => {
+            const state = saving[take.id];
+            const name = shots.find((s) => s.id === take.shotId)?.title ?? t("A clip", "Un clip");
             return (
-              <li key={t.id} className="flex flex-wrap items-center gap-2 text-ink-2">
+              <li key={take.id} className="flex flex-wrap items-center gap-2 text-ink-2">
                 {state === "saving" ? <Loader size={13} className="animate-spin text-muted" aria-hidden /> : <CircleAlert size={13} className="text-warning" aria-hidden />}
                 <span>
-                  {name}: {state === "saving" ? "saving the clip…" : "the clip isn't saved yet."}
+                  {name}
+                  {t(": ", " : ")}
+                  {state === "saving" ? t("saving the clip…", "enregistrement du clip…") : t("the clip isn't saved yet.", "le clip n'est pas encore enregistré.")}
                 </span>
                 {state !== "saving" && (
-                  <button type="button" onClick={() => void retry(t.id)} className="inline-flex items-center gap-1 font-medium text-accent">
-                    <RefreshCw size={12} aria-hidden /> Save it again
+                  <button type="button" onClick={() => void retry(take.id)} className="inline-flex items-center gap-1 font-medium text-accent">
+                    <RefreshCw size={12} aria-hidden /> {t("Save it again", "Réessayer")}
                   </button>
                 )}
               </li>
@@ -462,26 +484,27 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
 // What the shot needs, in a few lines, beside the live camera: what is said and the text that
 // goes on screen (a script's shot), how to film it, how long to hold it.
 function ShotNotes({ shot, index, total }: { shot: Shot; index: number; total: number }) {
+  const t = useT();
   return (
     <div className="frost flex w-full max-w-[520px] flex-col gap-2.5 rounded-[18px] p-4 text-[13.5px]">
       <p className="kicker">
-        Shot {index + 1} of {total} · {shot.place}
+        {t(`Shot ${index + 1} of ${total}`, `Plan ${index + 1} sur ${total}`)} · {shot.place}
       </p>
       <p className="text-[16px] font-semibold text-ink">{shot.title}</p>
       {shot.lines && (
         <p className="text-[15px] leading-relaxed text-ink">
-          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">Lines</span>« {shot.lines} »
+          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("Lines", "Texte")}</span>« {shot.lines} »
         </p>
       )}
       {shot.onScreen && (
         <p className="text-ink-2">
-          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">On screen</span>
+          <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("On screen", "À l'écran")}</span>
           {shot.onScreen}
         </p>
       )}
       <p className="text-ink-2">
-        <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">How</span>
-        {shot.setup} · {shot.camera === "front" ? "selfie camera" : "back camera"} · hold {shot.hold}s
+        <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("How", "Comment")}</span>
+        {shot.setup} · {shot.camera === "front" ? t("selfie camera", "caméra avant") : t("back camera", "caméra arrière")} · {t(`hold ${shot.hold}s`, `${shot.hold} s`)}
       </p>
       {shot.tip && <p className="text-[12.5px] text-muted">{shot.tip}</p>}
     </div>

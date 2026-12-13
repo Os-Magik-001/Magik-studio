@@ -21,6 +21,8 @@ import { useContent } from "@/components/desktop/content";
 import type { MissionSpot } from "@/components/desktop/mission";
 import { MIN_H, MIN_W, clamp, frameOf, zoomRect, type Rect, type Win, type Zoom } from "@/components/desktop/windows";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
+import type { T } from "@/lib/i18n";
 
 const EDGES = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
 type Edge = (typeof EDGES)[number];
@@ -253,7 +255,8 @@ export function WindowFrame({ win, focused, hidden, mission, aside }: { win: Win
 
   // ------------------------------------------------------------ render
 
-  const title = win.title || app?.name || brand.product;
+  const t = useT();
+  const title = win.title || (app ? t(app.name) : brand.product);
   // What the page's own components know of their window (AutoRefresh, the review room…).
   const state = useMemo(() => ({ id: win.id, path: win.path, focused, visible: !hidden }), [win.id, win.path, focused, hidden]);
   const transform = mission
@@ -289,25 +292,25 @@ export function WindowFrame({ win, focused, hidden, mission, aside }: { win: Win
         <div ref={inner} className="win-inner">
           <header className="win-bar" onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest("button") && toggleZoom()}>
             <div className="traffic-group flex items-center gap-2">
-              <button type="button" aria-label={`Close ${title}`} title="Close" onClick={close} className="traffic traffic-close">
+              <button type="button" aria-label={t(`Close ${title}`, `Fermer ${title}`)} title={t("Close", "Fermer")} onClick={close} className="traffic traffic-close">
                 <X size={8} strokeWidth={3} aria-hidden />
               </button>
               {!phone && (
                 <>
-                  <button type="button" aria-label={`Minimize ${title}`} title="Minimize" onClick={minimize} className="traffic traffic-min">
+                  <button type="button" aria-label={t(`Minimize ${title}`, `Réduire ${title}`)} title={t("Minimize", "Réduire")} onClick={minimize} className="traffic traffic-min">
                     <Minus size={8} strokeWidth={3} aria-hidden />
                   </button>
-                  <button type="button" aria-label={win.zoom === "max" ? "Restore the window's size" : "Fill the screen"} title="Zoom" onClick={toggleZoom} className="traffic traffic-zoom">
+                  <button type="button" aria-label={win.zoom === "max" ? t("Restore the window's size", "Rétablir la taille de la fenêtre") : t("Fill the screen", "Remplir l'écran")} title={t("Zoom", "Agrandir")} onClick={toggleZoom} className="traffic traffic-zoom">
                     {win.zoom === "max" ? <Minimize2 size={7} strokeWidth={3} aria-hidden /> : <Maximize2 size={7} strokeWidth={3} aria-hidden />}
                   </button>
                 </>
               )}
             </div>
             <div className="ml-1 flex items-center">
-              <button type="button" aria-label="Back" title="Back" disabled={!win.back.length} onClick={() => d.back(win.id)} className="win-tool">
+              <button type="button" aria-label={t("Back", "Précédent")} title={t("Back", "Précédent")} disabled={!win.back.length} onClick={() => d.back(win.id)} className="win-tool">
                 <ChevronLeft size={17} aria-hidden />
               </button>
-              <button type="button" aria-label="Forward" title="Forward" disabled={!win.ahead.length} onClick={() => d.forward(win.id)} className="win-tool hidden sm:flex">
+              <button type="button" aria-label={t("Forward", "Suivant")} title={t("Forward", "Suivant")} disabled={!win.ahead.length} onClick={() => d.forward(win.id)} className="win-tool hidden sm:flex">
                 <ChevronRight size={17} aria-hidden />
               </button>
             </div>
@@ -316,7 +319,7 @@ export function WindowFrame({ win, focused, hidden, mission, aside }: { win: Win
               <span className="truncate text-[13.5px] font-semibold text-ink/90">{title}</span>
             </div>
             <div className="flex items-center">
-              <button type="button" aria-label="Reload" title="Reload" onClick={() => d.reload(win.id)} className="win-tool">
+              <button type="button" aria-label={t("Reload", "Recharger")} title={t("Reload", "Recharger")} onClick={() => d.reload(win.id)} className="win-tool">
                 <RotateCw size={14} aria-hidden />
               </button>
             </div>
@@ -326,13 +329,13 @@ export function WindowFrame({ win, focused, hidden, mission, aside }: { win: Win
             <Activity mode={hidden ? "hidden" : "visible"}>
               <WindowContext value={state}>
                 {shown ? (
-                  <PageBoundary key={shownPathname} onReload={() => d.reload(win.id)}>
+                  <PageBoundary key={shownPathname} t={t} onReload={() => d.reload(win.id)}>
                     <Suspense fallback={<PageSkeleton />}>
                       <div className="win-page">{shown.node}</div>
                     </Suspense>
                   </PageBoundary>
                 ) : (
-                  <PageSkeleton name={app?.name} />
+                  <PageSkeleton name={app ? t(app.name) : undefined} />
                 )}
               </WindowContext>
             </Activity>
@@ -369,8 +372,9 @@ function applyRect(el: HTMLElement, r: Rect) {
 
 // While a page loads for the first time: the shape of a page.
 function PageSkeleton({ name }: { name?: string }) {
+  const t = useT();
   return (
-    <div aria-busy="true" aria-label={name ? `Opening ${name}` : "Loading"} className="win-page animate-fade-in">
+    <div aria-busy="true" aria-label={name ? t(`Opening ${name}`, `Ouverture de ${name}`) : t("Loading", "Chargement")} className="win-page animate-fade-in">
       <div className="skeleton mb-2.5 h-3 w-24 rounded-full" />
       <div className="skeleton mb-8 h-8 w-72 max-w-full rounded-xl" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -390,7 +394,7 @@ const isRedirect = (error: unknown) =>
 
 // A page that broke while rendering: say so in its window, the others keep working. After a
 // redirect the page just starts over, as it would under Next.js's redirect boundary.
-class PageBoundary extends Component<{ children: ReactNode; onReload: () => void }, { failed: boolean }> {
+class PageBoundary extends Component<{ children: ReactNode; onReload: () => void; t: T }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError(error: unknown) {
     return { failed: !isRedirect(error) };
@@ -399,8 +403,8 @@ class PageBoundary extends Component<{ children: ReactNode; onReload: () => void
     if (!this.state.failed) return this.props.children;
     return (
       <div className="win-page flex flex-col items-start gap-3">
-        <p className="text-[15px] font-semibold text-ink">This page couldn&apos;t open.</p>
-        <p className="text-[13.5px] text-muted">The other windows are fine. Try again in a moment.</p>
+        <p className="text-[15px] font-semibold text-ink">{this.props.t("This page couldn't open.", "Cette page n'a pas pu s'ouvrir.")}</p>
+        <p className="text-[13.5px] text-muted">{this.props.t("The other windows are fine. Try again in a moment.", "Les autres fenêtres vont bien. Réessayez dans un instant.")}</p>
         <button
           type="button"
           onClick={() => {
@@ -409,7 +413,7 @@ class PageBoundary extends Component<{ children: ReactNode; onReload: () => void
           }}
           className="mt-1 inline-flex h-9 items-center rounded-full bg-white/10 px-4 text-[13.5px] font-medium text-ink hover:bg-white/15"
         >
-          Try again
+          {this.props.t("Try again", "Réessayer")}
         </button>
       </div>
     );

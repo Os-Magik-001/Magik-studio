@@ -11,6 +11,8 @@ import { templateById } from "@/lib/design-templates";
 import { MAGIK, brandText } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
 import { recordTokens } from "@/lib/usage";
+import { FONT_CHARACTER, FONT_ROLES, TYPE_FONTS, fontName, readableColors, sameTrio, type BrandType, type FontRole, type FontTrio } from "@/lib/typography";
+import type { Lang } from "@/lib/i18n";
 
 // The brand strategist, the content planner, the scriptwriter and the motion director run here,
 // in the app. The trend researcher downloads and watches videos, so it runs on the edit engine
@@ -66,6 +68,17 @@ async function ask<T extends z.ZodType>({
 
 // ---------------------------------------------------------------- Agent 1: brand strategist
 
+// The fonts the edit engine draws (src/lib/typography.ts): the strategist chooses from these, so
+// what the studio approves is exactly what the videos show.
+const fontEnum = (role: FontRole) => z.enum(TYPE_FONTS[role].map((f) => f.id) as [string, ...string[]]);
+const Trio = z.object({
+  title: fontEnum("title").describe("The title font: hooks and big headlines, always in capitals."),
+  accent: fontEnum("accent").describe("The accent font: one or two words of a title, in italic."),
+  text: fontEnum("text").describe("The text font: captions and small text."),
+});
+const HEX6 = z.string().describe("#RRGGBB");
+const catalog = FONT_ROLES.map((r) => `${r.label.en} (${r.hint.en.toLowerCase()}):\n${TYPE_FONTS[r.id].map((f) => `- ${f.id}: ${FONT_CHARACTER[r.id][f.id]}`).join("\n")}`).join("\n\n");
+
 const Strategy = z.object({
   niche: z.string().describe("The niche in one line, specific enough to search for (e.g. 'premium barbershop in Montreal')."),
   keywords: z.array(z.string()).describe("4 to 8 Instagram hashtags (without #) where top videos in this niche live, from broad to specific."),
@@ -78,12 +91,24 @@ const Strategy = z.object({
     .describe("3 to 5 content pillars."),
   charte: z.object({
     palette: z
-      .array(z.object({ name: z.string(), hex: z.string().describe("#RRGGBB"), role: z.enum(["primary", "accent", "secondary", "background", "text"]) }))
-      .describe("3 to 6 colors. Use the client's colors when given; otherwise propose ones that fit the niche and personality."),
-    fonts: z.object({
-      headline: z.string().describe("A headline font (Google Fonts name, or the client's)"),
-      body: z.string(),
-      notes: z.string(),
+      .array(
+        z.object({
+          name: z.string().describe("An evocative name for the color (e.g. 'Brioche Gold', 'Night Teal')."),
+          hex: HEX6,
+          role: z.enum(["primary", "accent", "secondary", "background", "text"]),
+          why: z.string().describe("One short line: what this color does for the brand and where it goes on video."),
+        }),
+      )
+      .describe("4 to 6 colors, one primary, one accent, a deep background and a text color. Keep the client's colors when given; otherwise design them."),
+    type: z.object({
+      fonts: Trio,
+      colors: z
+        .object({ title: HEX6, accent: HEX6, text: HEX6, highlight: HEX6, background: HEX6 })
+        .describe("The colors of text on video: titles, accent words, captions, highlighted words, and the background of boxes, cards and the end card. From the palette; text must read on the background."),
+      why: z.string().describe("One or two short sentences on why these three fonts fit this brand, without naming the fonts."),
+      options: z
+        .array(z.object({ fonts: Trio, mood: z.string().describe("Two to four words for the feel of this option (e.g. 'Softer and warmer').") }))
+        .describe("Exactly 3 other good font trios with clearly different feels, for the studio to switch to."),
     }),
     typography: z.array(z.string()).describe("2 to 4 rules for text on video (case, weight, how big)."),
     captions: z.object({
@@ -103,18 +128,80 @@ const Strategy = z.object({
 
 export type Strategy = { niche: string; keywords: string[]; reference_accounts: string[]; business: string; audience: string; needs: string[]; pillars: Pillar[]; charte: Charte; style_rules: string };
 
-const STRATEGIST = `You are the brand strategist at {studio}, a studio that makes short-form videos (Instagram Reels, TikTok, Shorts) for businesses. From a client's questionnaire you define their niche, their charte graphique (visual identity for video) and a clear description of the business and its needs.
+const STRATEGIST = `You are the brand strategist and art director at {studio}, a studio that makes short-form videos (Instagram Reels, TikTok, Shorts) for businesses. You are a senior brand designer: an expert in color, typography and visual identity, with a strategist's head for positioning. From a client's questionnaire you define their niche, their charte graphique (visual identity for video) and a clear description of the business and its needs.
 
-Be specific and practical: everything you write is used directly by a researcher who searches viral videos in the niche, a scriptwriter, and an automatic video editor. Keep the client's own words, colors and constraints when they give them; fill gaps with confident, niche-appropriate choices. When the studio has already made videos for the client, build the content pillars and ideas on them: what comes next, never a repeat. Write in English, even when the answers are in French.`;
+Be specific and practical: everything you write is used directly by a researcher who searches viral videos in the niche, a scriptwriter, and an automatic video editor. Keep the client's own words, colors and constraints when they give them; fill gaps with confident, niche-appropriate choices. When the studio has already made videos for the client, build the content pillars and ideas on them: what comes next, never a repeat.
 
-export async function runStrategist(input: { clientName: string; answers: Answers; memory: string | null }): Promise<Strategy> {
+Color, as a designer:
+- Build the palette around one idea of the brand (warm craft, clinical calm, night energy...). One dominant primary, one accent that pops against it, a deep background shade and a text color: roughly 60% background and footage, 30% primary, 10% accent.
+- Choose real, tasteful colors, not defaults: no pure #FF0000, #00FF00 or #0000FF, no grey mid-tones for text. Tune hue, saturation and lightness so the set is harmonious (analogous for calm brands, complementary for energetic ones).
+- Colors must survive on footage: the background shade is deep enough for white text (contrast 4.5:1 or more); the accent reads at 3:1 or more on the background; titles never sit in a color close to the background.
+- When the client gave colors (or their logo's), keep them as primary and accent and design the rest around them.
+
+Typography, as a designer: choose the brand's three fonts from the fonts the edit engine draws (below), never another. Title, accent and text must work as one family: contrast in style (condensed or geometric title, an italic serif accent, a clear sans for captions), the same mood. Match the niche and the personality: luxury wants refinement, food wants warmth, fitness wants force. If the client named fonts, pick the closest ones here. Give 3 other trios with clearly different feels so the studio can switch.
+
+The fonts:
+${catalog}`;
+
+export async function runStrategist(input: { clientName: string; answers: Answers; memory: string | null; lang?: Lang; keepType?: BrandType | null }): Promise<Strategy> {
   const answers = QUESTIONS.filter((q) => input.answers[q.key])
-    .map((q) => `${q.label}: ${input.answers[q.key]}`)
+    .map((q) => `${q.label.en}: ${input.answers[q.key]}`)
     .join("\n");
-  const prompt = [`Client: ${input.clientName}`, `Questionnaire:\n${answers}`, input.memory && `Videos the studio already made for this client:\n${input.memory}`]
+  const prompt = [
+    `Client: ${input.clientName}`,
+    `Questionnaire:\n${answers}`,
+    input.memory && `Videos the studio already made for this client:\n${input.memory}`,
+    input.keepType &&
+      `The studio already approved this typography: title ${input.keepType.fonts.title}, accent ${input.keepType.fonts.accent}, text ${input.keepType.fonts.text}. Keep these three fonts in charte.type.fonts.`,
+    input.lang === "fr"
+      ? "Write every sentence in French (Québec), in a professional, warm tone. Hashtags, usernames, hex codes and font ids stay as they are."
+      : "Write in English, even when the answers are in French.",
+  ]
     .filter(Boolean)
     .join("\n\n");
-  return ask({ agent: "strategist", kind: "strategy", schema: Strategy, system: STRATEGIST, prompt, effort: "high" });
+  const out = await ask({ agent: "strategist", kind: "strategy", schema: Strategy, system: STRATEGIST, prompt, effort: "high" });
+  // The charte other agents read: the chosen fonts by name, and text colors that read on video.
+  const type = out.charte.type;
+  const colors = readableColors(Object.fromEntries(Object.entries(type.colors).map(([k, v]) => [k, /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : "#FFFFFF"])) as BrandType["colors"]);
+  const fonts = input.keepType?.fonts ?? (type.fonts as FontTrio);
+  const brandType: BrandType = {
+    fonts,
+    colors,
+    why: type.why,
+    options: type.options.filter((o) => !sameTrio(o.fonts as FontTrio, fonts)).slice(0, 3) as BrandType["options"],
+    approved_at: input.keepType?.approved_at ?? null,
+  };
+  const charte: Charte = {
+    ...out.charte,
+    type: brandType,
+    fonts: { headline: fontName("title", fonts.title), body: fontName("text", fonts.text), notes: `Accent words: ${fontName("accent", fonts.accent)} italic. ${type.why}` },
+  };
+  return { ...out, charte };
+}
+
+// The studio asked for other fonts ("more elegant", "plus moderne"): three new trios from the
+// edit engine's fonts, with the feel of each.
+const FontIdeas = z.object({
+  options: z.array(z.object({ fonts: Trio, mood: z.string().describe("Two to four words for the feel of this option.") })).describe("Exactly 3 font trios, each clearly different, that answer the request."),
+});
+
+export async function suggestBrandFonts(input: { clientName: string; niche: string | null; tone: string | null; palette: string; current: FontTrio; note: string; lang: Lang }) {
+  const prompt = [
+    `Client: ${input.clientName}${input.niche ? ` (${input.niche})` : ""}`,
+    input.tone && `How the brand talks: ${input.tone}`,
+    `The palette: ${input.palette}`,
+    `The fonts now: title ${input.current.title}, accent ${input.current.accent}, text ${input.current.text}.`,
+    `What the studio wants instead: ${input.note || "other good options"}`,
+    input.lang === "fr" ? "Write the moods in French (Québec)." : "Write the moods in English.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const system = `You are the art director at {studio}. The studio wants other typography for a brand's videos. Propose 3 font trios (title, accent, text) from the fonts the edit engine draws, never another, each a coherent family that answers the request and differs from the current one.
+
+The fonts:
+${catalog}`;
+  const out = await ask({ agent: null, kind: "fonts", schema: FontIdeas, system, prompt, effort: "medium" });
+  return out.options.filter((o) => !sameTrio(o.fonts as FontTrio, input.current)).slice(0, 3) as BrandType["options"];
 }
 
 // ---------------------------------------------------------------- the content planner

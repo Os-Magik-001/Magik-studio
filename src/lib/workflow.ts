@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import { l, type L, type Lang } from "@/lib/i18n";
 
 type Enums = Database["public"]["Enums"];
 export type VideoStatus = Enums["video_status"];
@@ -8,52 +9,51 @@ export type VersionStatus = Enums["version_status"];
 export type VideoFormat = Enums["video_format"];
 
 // Script → Shoot → Footage in → Editing → Editor check → Client review → Approved → Delivered
-export const VIDEO_STATUSES: { value: VideoStatus; label: string }[] = [
-  { value: "script", label: "Script" },
-  { value: "shoot", label: "Shoot" },
-  { value: "footage_in", label: "Footage in" },
-  { value: "editing", label: "Editing" },
-  { value: "editor_check", label: "Editor check" },
-  { value: "client_review", label: "Client review" },
-  { value: "approved", label: "Approved" },
-  { value: "delivered", label: "Delivered" },
+export const VIDEO_STATUSES: { value: VideoStatus; label: L }[] = [
+  { value: "script", label: l("Script", "Script") },
+  { value: "shoot", label: l("Shoot", "Tournage") },
+  { value: "footage_in", label: l("Footage in", "Images reçues") },
+  { value: "editing", label: l("Editing", "Montage") },
+  { value: "editor_check", label: l("Editor check", "Vérification") },
+  { value: "client_review", label: l("Client review", "Révision client") },
+  { value: "approved", label: l("Approved", "Approuvée") },
+  { value: "delivered", label: l("Delivered", "Livrée") },
 ];
 
-export const videoStatusLabel = (s: VideoStatus) =>
-  VIDEO_STATUSES.find((x) => x.value === s)?.label ?? s;
+export const videoStatusLabel = (s: VideoStatus, lang: Lang = "en") => VIDEO_STATUSES.find((x) => x.value === s)?.label[lang] ?? s;
 
 export const videoStatusIndex = (s: VideoStatus) =>
   VIDEO_STATUSES.findIndex((x) => x.value === s);
 
-export const SCRIPT_STATUS_LABEL: Record<ScriptStatus, string> = {
-  draft: "Draft",
-  client_review: "Waiting for client",
-  changes_requested: "Changes requested",
-  approved: "Approved",
+export const SCRIPT_STATUS_LABEL: Record<ScriptStatus, L> = {
+  draft: l("Draft", "Brouillon"),
+  client_review: l("Waiting for client", "Chez le client"),
+  changes_requested: l("Changes requested", "Changements demandés"),
+  approved: l("Approved", "Approuvé"),
 };
 
-export const VERSION_STATUS_LABEL: Record<VersionStatus, string> = {
-  draft: "Editor check",
-  fixes_requested: "Fixes requested",
-  client_review: "With client",
-  changes_requested: "Changes requested",
-  approved: "Approved",
+export const VERSION_STATUS_LABEL: Record<VersionStatus, L> = {
+  draft: l("Editor check", "Vérification"),
+  fixes_requested: l("Fixes requested", "Corrections demandées"),
+  client_review: l("With client", "Chez le client"),
+  changes_requested: l("Changes requested", "Changements demandés"),
+  approved: l("Approved", "Approuvée"),
 };
 
-export const FORMAT_LABEL: Record<VideoFormat, string> = {
-  social_short: "Social short",
-  ad: "Ad",
-  podcast_clip: "Podcast clip",
+export const FORMAT_LABEL: Record<VideoFormat, L> = {
+  social_short: l("Social short", "Vidéo courte"),
+  ad: l("Ad", "Publicité"),
+  podcast_clip: l("Podcast clip", "Extrait de balado"),
 };
 
 export const ASPECTS = ["9:16", "1:1", "16:9"] as const;
 
 export const ROLE_LABEL = {
-  admin: "Studio manager",
-  editor: "Editor",
-  videographer: "Videographer",
-  client: "Client",
-  seller: "Seller",
+  admin: l("Studio manager", "Gestionnaire du studio"),
+  editor: l("Editor", "Monteur"),
+  videographer: l("Videographer", "Vidéaste"),
+  client: l("Client", "Client"),
+  seller: l("Seller", "Vendeur"),
 } as const;
 
 export function formatTimecode(ms: number) {

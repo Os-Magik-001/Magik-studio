@@ -5,6 +5,8 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type
 import { ColorField } from "@/components/color-field";
 import { Field } from "@/components/field";
 import { Button, Input, cx } from "@/components/ui";
+import { useT } from "@/components/i18n";
+import type { T } from "@/lib/i18n";
 import {
   LOGO_FONTS,
   LOGO_PALETTES,
@@ -45,7 +47,10 @@ const CHECKER: CSSProperties = {
 
 const INITIALS_TEMPLATES = new Set<LogoSpec["template"]>(["monogram-circle", "monogram-tile", "emblem"]);
 
-const templateName = (id: LogoSpec["template"]) => LOGO_TEMPLATES.find((t) => t.id === id)?.name ?? id;
+const templateName = (id: LogoSpec["template"], t: T) => {
+  const template = LOGO_TEMPLATES.find((x) => x.id === id);
+  return template ? t(template.name) : id;
+};
 const fontName = (id: LogoFontId) => LOGO_FONTS.find((f) => f.id === id)?.name ?? id;
 
 // Every character the spec draws, so the right font subsets load.
@@ -76,6 +81,7 @@ export function LogoPreview({
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const version = useFontsVersion();
+  const t = useT();
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const font = spec.font;
   const text = drawnText(spec);
@@ -115,7 +121,7 @@ export function LogoPreview({
       <canvas
         ref={ref}
         className="absolute inset-0 h-full w-full"
-        {...(label === "" ? { "aria-hidden": true } : { role: "img", "aria-label": label ?? `${spec.name} logo` })}
+        {...(label === "" ? { "aria-hidden": true } : { role: "img", "aria-label": label ?? t(`${spec.name} logo`, `Logo de ${spec.name}`) })}
       />
     </div>
   );
@@ -268,6 +274,7 @@ export function LogoCreator({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const t = useT();
 
   const spec = useMemo(() => cleanSpec(draft, brandName), [draft, brandName]);
   const specKey = JSON.stringify(spec);
@@ -289,7 +296,7 @@ export function LogoCreator({
     [ideas, textEdited, draft.name, draft.tagline, draft.initials, brandName],
   );
 
-  const thumbs = useMemo(() => LOGO_TEMPLATES.map((t) => ({ ...spec, template: t.id })), [spec]);
+  const thumbs = useMemo(() => LOGO_TEMPLATES.map((x) => ({ ...spec, template: x.id })), [spec]);
 
   function pick(idea: LogoSpec) {
     setDraft(idea);
@@ -319,7 +326,7 @@ export function LogoCreator({
       if (res?.error) setError(res.error);
       else setSaved(JSON.stringify(final));
     } catch {
-      setError("The logo couldn't be saved. Please try again.");
+      setError(t("The logo couldn't be saved. Please try again.", "Le logo n'a pas pu être enregistré. Veuillez réessayer."));
     } finally {
       setSaving(false);
     }
@@ -335,26 +342,28 @@ export function LogoCreator({
             {onBack && (
               <Button variant="ghost" size="sm" onClick={onBack} className="mb-2 -ml-2.5">
                 <ArrowLeft className="size-4" aria-hidden />
-                Back
+                {t("Back", "Retour")}
               </Button>
             )}
-            <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ink">Pick a starting point</h2>
+            <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ink">{t("Pick a starting point", "Choisissez un point de départ")}</h2>
             <p className="mt-1 text-[13.5px] text-muted">
-              Six ideas for {spec.name || "your brand"}. Choose one, then make it yours.
+              {spec.name
+                ? t(`Six ideas for ${spec.name}. Choose one, then make it yours.`, `Six idées pour ${spec.name}. Choisissez-en une, puis personnalisez-la.`)
+                : t("Six ideas for your brand. Choose one, then make it yours.", "Six idées pour votre marque. Choisissez-en une, puis personnalisez-la.")}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {edited && (
               <Button variant="secondary" size="sm" onClick={() => setStep("edit")}>
-                Back to my logo
+                {t("Back to my logo", "Retour à mon logo")}
               </Button>
             )}
             <Segmented
-              label="Preview background"
+              label={t("Preview background", "Fond de l'aperçu")}
               value={gridGround}
               options={[
-                ["light", "Light"],
-                ["dark", "Dark"],
+                ["light", t("Light", "Clair")],
+                ["dark", t("Dark", "Foncé")],
               ]}
               onChange={setGridGround}
             />
@@ -377,7 +386,7 @@ export function LogoCreator({
                   className="aspect-[4/3] w-full rounded-[12px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.06)]"
                 />
                 <span className="flex items-baseline justify-between gap-2 px-1.5 pt-2.5 pb-1">
-                  <span className="text-[13.5px] font-medium text-ink">{templateName(idea.template)}</span>
+                  <span className="text-[13.5px] font-medium text-ink">{templateName(idea.template, t)}</span>
                   <span className="truncate text-[12px] text-muted">{fontName(idea.font)}</span>
                 </span>
               </button>
@@ -397,10 +406,10 @@ export function LogoCreator({
         <div className="min-w-0">
           <Button variant="ghost" size="sm" onClick={() => setStep("pick")} className="mb-2 -ml-2.5">
             <ArrowLeft className="size-4" aria-hidden />
-            All ideas
+            {t("All ideas", "Toutes les idées")}
           </Button>
-          <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ink">Make it yours</h2>
-          <p className="mt-1 text-[13.5px] text-muted">Change the words, the layout, the font and the colors.</p>
+          <h2 className="text-[22px] leading-tight font-semibold tracking-[-0.02em] text-ink">{t("Make it yours", "Personnalisez-le")}</h2>
+          <p className="mt-1 text-[13.5px] text-muted">{t("Change the words, the layout, the font and the colors.", "Changez le texte, la disposition, la police et les couleurs.")}</p>
         </div>
       </header>
 
@@ -408,23 +417,23 @@ export function LogoCreator({
         {/* Preview and the save action: one sticky column on wide screens; on narrow ones the
             controls sit between them. */}
         <div className="contents lg:sticky lg:top-4 lg:flex lg:flex-col lg:gap-4">
-          <section aria-label="Preview" className="order-1 overflow-hidden rounded-[18px] border border-white/10 bg-white/[0.04]">
+          <section aria-label={t("Preview", "Aperçu")} className="order-1 overflow-hidden rounded-[18px] border border-white/10 bg-white/[0.04]">
             <LogoPreview
               spec={spec}
               ground={ground}
               padding={0.16}
-              label={`Preview of the ${spec.name} logo`}
+              label={t(`Preview of the ${spec.name} logo`, `Aperçu du logo ${spec.name}`)}
               className="aspect-[4/3] w-full"
             />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] px-3 py-2.5">
-              <span className="text-[12.5px] text-muted">Background</span>
+              <span className="text-[12.5px] text-muted">{t("Background", "Fond")}</span>
               <Segmented
-                label="Preview background"
+                label={t("Preview background", "Fond de l'aperçu")}
                 value={ground}
                 options={[
-                  ["light", "Light"],
-                  ["dark", "Dark"],
-                  ["clear", "Transparent"],
+                  ["light", t("Light", "Clair")],
+                  ["dark", t("Dark", "Foncé")],
+                  ["clear", t("Transparent", "Transparent")],
                 ]}
                 onChange={setGround}
               />
@@ -441,30 +450,30 @@ export function LogoCreator({
               {saving ? (
                 <>
                   <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                  Saving…
+                  {t("Saving…", "Enregistrement…")}
                 </>
               ) : isSaved ? (
                 <>
                   <Check className="size-4" aria-hidden />
-                  Saved
+                  {t("Saved", "Enregistré")}
                 </>
               ) : (
-                "Use this logo"
+                t("Use this logo", "Utiliser ce logo")
               )}
             </Button>
             <p className="text-center text-[12px] text-muted" aria-live="polite">
               {isSaved
-                ? "Your logo is saved."
+                ? t("Your logo is saved.", "Votre logo est enregistré.")
                 : spec.colors.background
-                  ? "Saved as a high-resolution PNG on your background color."
-                  : "Saved as a high-resolution PNG with a transparent background."}
+                  ? t("Saved as a high-resolution PNG on your background color.", "Enregistré en PNG haute résolution sur votre couleur de fond.")
+                  : t("Saved as a high-resolution PNG with a transparent background.", "Enregistré en PNG haute résolution à fond transparent.")}
             </p>
           </div>
         </div>
 
         <div className="order-2 flex min-w-0 flex-col gap-3 lg:order-none">
-          <Group title="Words" id={`${ids}-words`}>
-            <Field label="Brand name">
+          <Group title={t("Words", "Texte")} id={`${ids}-words`}>
+            <Field label={t("Brand name", "Nom de la marque")}>
               <Input
                 value={draft.name}
                 maxLength={40}
@@ -476,7 +485,7 @@ export function LogoCreator({
                 }}
               />
             </Field>
-            <Field label="Tagline" hint="Optional: a few words under the name.">
+            <Field label={t("Tagline", "Slogan")} hint={t("Optional: a few words under the name.", "Facultatif : quelques mots sous le nom.")}>
               <Input
                 value={draft.tagline}
                 maxLength={48}
@@ -489,7 +498,7 @@ export function LogoCreator({
               />
             </Field>
             {showInitials && (
-              <Field label="Initials" hint="1 to 3 letters.">
+              <Field label={t("Initials", "Initiales")} hint={t("1 to 3 letters.", "1 à 3 lettres.")}>
                 <Input
                   value={draft.initials}
                   maxLength={3}
@@ -505,25 +514,25 @@ export function LogoCreator({
             )}
           </Group>
 
-          <Group title="Layout" id={`${ids}-layout`}>
+          <Group title={t("Layout", "Disposition")} id={`${ids}-layout`}>
             <div role="radiogroup" aria-labelledby={`${ids}-layout`} className="grid grid-cols-3 gap-2">
-              {LOGO_TEMPLATES.map((t, i) => (
+              {LOGO_TEMPLATES.map((template, i) => (
                 <Choice
-                  key={t.id}
+                  key={template.id}
                   name={`${ids}-template`}
-                  checked={spec.template === t.id}
-                  onChange={() => update({ template: t.id })}
+                  checked={spec.template === template.id}
+                  onChange={() => update({ template: template.id })}
                 >
-                  <span className={cx(choiceBox, "flex flex-col gap-1 rounded-[12px] p-1")} title={t.hint}>
+                  <span className={cx(choiceBox, "flex flex-col gap-1 rounded-[12px] p-1")} title={t(template.hint)}>
                     <LogoPreview spec={thumbs[i]} ground="light" padding={0.12} label="" className="aspect-[3/2] w-full rounded-[8px]" />
-                    <span className="pb-0.5 text-center text-[12px] font-medium text-ink-2">{t.name}</span>
+                    <span className="pb-0.5 text-center text-[12px] font-medium text-ink-2">{t(template.name)}</span>
                   </span>
                 </Choice>
               ))}
             </div>
           </Group>
 
-          <Group title="Font" id={`${ids}-font`}>
+          <Group title={t("Font", "Police")} id={`${ids}-font`}>
             <div role="radiogroup" aria-labelledby={`${ids}-font`} className="@container grid grid-cols-2 gap-2">
               {LOGO_FONTS.map((f) => (
                 <Choice key={f.id} name={`${ids}-fontpick`} checked={spec.font === f.id} onChange={() => update({ font: f.id })}>
@@ -534,17 +543,17 @@ export function LogoCreator({
                     >
                       {f.name}
                     </span>
-                    <span className="truncate text-[11.5px] text-muted">{f.feel.split(",").slice(0, 2).join(",")}</span>
+                    <span className="truncate text-[11.5px] text-muted">{t(f.feel).split(",").slice(0, 2).join(",")}</span>
                   </span>
                 </Choice>
               ))}
             </div>
           </Group>
 
-          <Group title="Symbol" id={`${ids}-symbol`}>
+          <Group title={t("Symbol", "Symbole")} id={`${ids}-symbol`}>
             <div role="radiogroup" aria-labelledby={`${ids}-symbol`} className="grid grid-cols-7 gap-1.5">
               {LOGO_SYMBOLS.map((s) => {
-                const label = s.id === "none" ? (showInitials ? "Initials" : "No symbol") : s.name;
+                const label = s.id === "none" ? (showInitials ? t("Initials", "Initiales") : t("No symbol", "Aucun symbole")) : t(s.name);
                 return (
                   <Choice
                     key={s.id}
@@ -567,19 +576,19 @@ export function LogoCreator({
               })}
             </div>
             {showInitials && spec.symbol !== "none" && (
-              <p className="text-[12px] text-muted">The symbol takes the place of the initials.</p>
+              <p className="text-[12px] text-muted">{t("The symbol takes the place of the initials.", "Le symbole remplace les initiales.")}</p>
             )}
           </Group>
 
-          <Group title="Colors" id={`${ids}-colors`}>
-            <div role="radiogroup" aria-label="Color pairs" className="flex flex-wrap gap-2">
+          <Group title={t("Colors", "Couleurs")} id={`${ids}-colors`}>
+            <div role="radiogroup" aria-label={t("Color pairs", "Paires de couleurs")} className="flex flex-wrap gap-2">
               {LOGO_PALETTES.map((p) => (
                 <Choice
-                  key={p.name}
+                  key={p.name.en}
                   name={`${ids}-palette`}
                   checked={spec.colors.primary === p.primary.toUpperCase() && spec.colors.accent === p.accent.toUpperCase()}
                   onChange={() => updateColors({ primary: p.primary.toUpperCase(), accent: p.accent.toUpperCase() })}
-                  label={p.name}
+                  label={t(p.name)}
                 >
                   <span
                     className="block size-8 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)] transition-shadow peer-checked:shadow-[0_0_0_2px_#000,0_0_0_4px_var(--accent)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent/80"
@@ -589,25 +598,25 @@ export function LogoCreator({
               ))}
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <ColorField label="Name" value={spec.colors.primary} onChange={(primary) => updateColors({ primary })} />
-              <ColorField label="Accent" value={spec.colors.accent} onChange={(accent) => updateColors({ accent })} />
+              <ColorField label={t("Name", "Nom")} value={spec.colors.primary} onChange={(primary) => updateColors({ primary })} />
+              <ColorField label={t("Accent", "Accent")} value={spec.colors.accent} onChange={(accent) => updateColors({ accent })} />
             </div>
             <Switch
-              label="Solid background"
+              label={t("Solid background", "Fond plein")}
               checked={!!spec.colors.background}
               onChange={(on) => updateColors({ background: on ? defaultGround(spec) : null })}
             />
             {spec.colors.background && (
               <ColorField
-                label="Background"
+                label={t("Background", "Fond")}
                 value={spec.colors.background}
                 onChange={(background) => updateColors({ background })}
               />
             )}
           </Group>
 
-          <Group title="Letters" id={`${ids}-letters`}>
-            <Switch label="All capitals" checked={spec.uppercase} onChange={(uppercase) => update({ uppercase })} />
+          <Group title={t("Letters", "Lettres")} id={`${ids}-letters`}>
+            <Switch label={t("All capitals", "Tout en majuscules")} checked={spec.uppercase} onChange={(uppercase) => update({ uppercase })} />
             <TrackingSlider value={spec.tracking} onChange={(tracking) => update({ tracking })} />
           </Group>
         </div>
@@ -625,12 +634,13 @@ function defaultGround(spec: LogoSpec) {
 
 function TrackingSlider({ value, onChange }: { value: number; onChange: (v: number) => void }) {
   const id = useId();
-  const word = value < 0 ? "Tight" : value < 0.06 ? "Normal" : value < 0.18 ? "Wide" : "Extra wide";
+  const t = useT();
+  const word = value < 0 ? t("Tight", "Serré") : value < 0.06 ? t("Normal", "Normal") : value < 0.18 ? t("Wide", "Large") : t("Extra wide", "Très large");
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between">
         <label htmlFor={id} className="text-[13px] font-medium text-ink-2">
-          Letter spacing
+          {t("Letter spacing", "Espacement des lettres")}
         </label>
         <span className="text-[12px] text-muted tabular-nums">{word}</span>
       </div>

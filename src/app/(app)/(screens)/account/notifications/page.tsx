@@ -6,8 +6,12 @@ import { SettingsGroup, SettingsRow, SettingsShell } from "@/components/settings
 import { markNotificationsRead } from "@/app/actions/workflow";
 import { NotificationSettings } from "./notification-settings";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Notifications" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Notifications", "Notifications") };
+}
 
 // The kinds of news each role can get.
 const CATEGORIES: Record<Role, string[]> = {
@@ -20,15 +24,17 @@ const CATEGORIES: Record<Role, string[]> = {
 
 export default async function NotificationSettingsPage() {
   const viewer = await getViewer();
+  const t = await getT();
+  const product = (await getBrand()).product;
   return (
     <WindowPage>
-      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="notifications" title="Notifications" description={`Choose what ${(await getBrand()).product} tells you about.`}>
+      <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="notifications" title={t("Notifications", "Notifications")} description={t(`Choose what ${product} tells you about.`, `Choisissez ce dont ${product} vous avise.`)}>
         <NotificationSettings initial={viewer.preferences.muted ?? []} categories={CATEGORIES[viewer.role]} />
         <SettingsGroup>
-          <SettingsRow label="Mark everything as read" hint="Clears the badge on the bell.">
+          <SettingsRow label={t("Mark everything as read", "Tout marquer comme lu")} hint={t("Clears the badge on the bell.", "Efface la pastille sur la cloche.")}>
             <form action={markNotificationsRead}>
               <Button variant="secondary" size="sm">
-                Mark all as read
+                {t("Mark all as read", "Tout marquer comme lu")}
               </Button>
             </form>
           </SettingsRow>

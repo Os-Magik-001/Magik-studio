@@ -1,5 +1,7 @@
 import "server-only";
 import type { Viewer } from "@/lib/auth";
+import { l, localeOf, type L } from "@/lib/i18n";
+import { getT } from "@/lib/i18n-server";
 import { createClient } from "@/lib/supabase/server";
 import { downloadUrls, signedUrls } from "@/lib/storage";
 import type { ScriptStatus, VersionStatus, VideoFormat, VideoStatus } from "@/lib/workflow";
@@ -9,13 +11,13 @@ import type { ScriptStatus, VersionStatus, VideoFormat, VideoStatus } from "@/li
 
 export type ClientStage = "script" | "shoot" | "edit" | "review" | "approved" | "posted";
 
-export const CLIENT_STAGES: { key: ClientStage; label: string; hint: string }[] = [
-  { key: "script", label: "Script", hint: "We write it, you approve it" },
-  { key: "shoot", label: "Shoot", hint: "We film it" },
-  { key: "edit", label: "Editing", hint: "We cut it" },
-  { key: "review", label: "Your review", hint: "You watch, comment, approve" },
-  { key: "approved", label: "Approved", hint: "Ready to go out" },
-  { key: "posted", label: "Delivered", hint: "Out in the world" },
+export const CLIENT_STAGES: { key: ClientStage; label: L; hint: L }[] = [
+  { key: "script", label: l("Script", "Script"), hint: l("We write it, you approve it", "Nous l'écrivons, vous l'approuvez") },
+  { key: "shoot", label: l("Shoot", "Tournage"), hint: l("We film it", "Nous la filmons") },
+  { key: "edit", label: l("Editing", "Montage"), hint: l("We cut it", "Nous la montons") },
+  { key: "review", label: l("Your review", "Votre révision"), hint: l("You watch, comment, approve", "Vous regardez, commentez, approuvez") },
+  { key: "approved", label: l("Approved", "Approuvée"), hint: l("Ready to go out", "Prête à publier") },
+  { key: "posted", label: l("Delivered", "Livrée"), hint: l("Out in the world", "En ligne") },
 ];
 
 export type ClientVideo = {
@@ -42,7 +44,7 @@ const stageOf = (s: VideoStatus): ClientStage =>
   s === "script" ? "script" : s === "shoot" ? "shoot" : s === "footage_in" || s === "editing" || s === "editor_check" ? "edit" : s === "client_review" ? "review" : s === "approved" ? "approved" : "posted";
 
 export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<{ client: string | null; videos: ClientVideo[] }> {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
   const now = new Date(Date.now() - 6 * 3600_000).toISOString();
   const [{ data: videos }, { data: client }, { data: shoots }] = await Promise.all([
     supabase
@@ -62,7 +64,7 @@ export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<
     ? await Promise.all([signedUrls("versions", paths), downloadUrls("versions", rows.filter((r) => r.last).map((r) => ({ path: r.last!.storage_path, name: `${r.v.title} v${r.last!.number}` })))])
     : [new Map<string, string>(), new Map<string, string>()];
 
-  const fmt = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric" });
+  const fmt = (iso: string) => new Date(iso).toLocaleDateString(localeOf(t.lang), { timeZone: "America/Toronto", month: "short", day: "numeric" });
   return {
     client: client?.name ?? null,
     videos: rows.map(({ v, last }) => {
@@ -73,16 +75,22 @@ export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<
       let line: string;
       if (script === "client_review" && (stage === "script" || stage === "shoot")) {
         needsYou = "script";
-        line = "Your script is ready: read it and approve it";
+        line = t("Your script is ready: read it and approve it", "Votre script est prêt : lisez-le et approuvez-le");
       } else if (last?.status === "client_review") {
         needsYou = "cut";
-        line = `Version ${last.number} is ready for you`;
-      } else if (stage === "script") line = script === "changes_requested" ? "We're updating the script with your notes" : script === "approved" ? "Script approved, shoot coming up" : "We're writing your script";
-      else if (stage === "shoot") line = shootAt ? `Shoot on ${fmt(shootAt)}` : "We're planning the shoot";
-      else if (stage === "edit") line = last?.status === "changes_requested" ? "We're making your changes" : "We're editing your video";
-      else if (stage === "review") line = last?.status === "changes_requested" ? "We're making your changes" : "In review";
-      else if (stage === "approved") line = v.post_at ? `Approved · posting ${fmt(v.post_at)}` : "Approved";
-      else line = v.post_at ? `Delivered · posted ${fmt(v.post_at)}` : "Delivered";
+        line = t(`Version ${last.number} is ready for you`, `La version ${last.number} est prête pour vous`);
+      } else if (stage === "script")
+        line =
+          script === "changes_requested"
+            ? t("We're updating the script with your notes", "Nous mettons à jour le script avec vos notes")
+            : script === "approved"
+              ? t("Script approved, shoot coming up", "Script approuvé, tournage à venir")
+              : t("We're writing your script", "Nous écrivons votre script");
+      else if (stage === "shoot") line = shootAt ? t(`Shoot on ${fmt(shootAt)}`, `Tournage le ${fmt(shootAt)}`) : t("We're planning the shoot", "Nous planifions le tournage");
+      else if (stage === "edit") line = last?.status === "changes_requested" ? t("We're making your changes", "Nous apportons vos modifications") : t("We're editing your video", "Nous montons votre vidéo");
+      else if (stage === "review") line = last?.status === "changes_requested" ? t("We're making your changes", "Nous apportons vos modifications") : t("In review", "En révision");
+      else if (stage === "approved") line = v.post_at ? t(`Approved · posting ${fmt(v.post_at)}`, `Approuvée · publication le ${fmt(v.post_at)}`) : t("Approved", "Approuvée");
+      else line = v.post_at ? t(`Delivered · posted ${fmt(v.post_at)}`, `Livrée · publiée le ${fmt(v.post_at)}`) : t("Delivered", "Livrée");
       return {
         id: v.id,
         title: v.title,

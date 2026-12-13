@@ -6,6 +6,7 @@ import { UploadCloud, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cx } from "@/components/ui";
 import { formatBytes } from "@/lib/workflow";
+import { useT } from "@/components/i18n";
 
 type Item = {
   id: string;
@@ -34,6 +35,7 @@ type Props = {
 const safeName = (name: string) => name.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-120);
 
 export function Uploader({ bucket, folder, accept = "video/*", multiple, label, hint, maxBytes, tooBig, onUploaded }: Props) {
+  const t = useT();
   const [items, setItems] = useState<Item[]>([]);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,11 +53,11 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
       const id = crypto.randomUUID();
       const path = `${folder}/${id}-${safeName(file.name)}`;
       if (maxBytes && file.size > maxBytes) {
-        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: tooBig ?? "This file is too big to upload here." }]);
+        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: tooBig ?? t("This file is too big to upload here.", "Ce fichier est trop lourd pour être téléversé ici.") }]);
         continue;
       }
       if (!token) {
-        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: "Your session expired. Reload the page." }]);
+        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: t("Your session expired. Reload the page.", "Votre session a expiré. Rechargez la page.") }]);
         continue;
       }
       const upload = new tus.Upload(file, {
@@ -77,10 +79,10 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
           patch(id, {
             state: "error",
             error: tooBig
-              ? "This file is bigger than your Supabase plan allows (50 MB on Free). Upgrade to Pro for large footage."
+              ? t("This file is over the upload limit (50 MB).", "Ce fichier dépasse la limite de téléversement (50 Mo).")
               : /row-level security|403/i.test(body + String(err))
-                ? "You don't have permission to upload to this video."
-                : "Upload failed. Check your connection and try again.",
+                ? t("You don't have permission to upload here.", "Vous n'avez pas la permission de téléverser ici.")
+                : t("Upload failed. Check your connection and try again.", "Le téléversement a échoué. Vérifiez votre connexion et réessayez."),
           });
         },
         onProgress(sent, total) {
@@ -144,14 +146,14 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
               <div className="flex items-center gap-3 text-[13px]">
                 <span className="min-w-0 flex-1 truncate text-ink">{item.file.name}</span>
                 <span className="shrink-0 text-muted">
-                  {item.state === "uploading" && `${Math.round(item.progress * 100)}% of ${formatBytes(item.file.size)}`}
-                  {item.state === "saving" && "Finishing…"}
-                  {item.state === "done" && <span className="text-success">Uploaded</span>}
+                  {item.state === "uploading" && t(`${Math.round(item.progress * 100)}% of ${formatBytes(item.file.size)}`, `${Math.round(item.progress * 100)} % de ${formatBytes(item.file.size)}`)}
+                  {item.state === "saving" && t("Finishing…", "Finalisation…")}
+                  {item.state === "done" && <span className="text-success">{t("Uploaded", "Téléversé")}</span>}
                 </span>
                 {item.state === "uploading" && (
                   <button
                     type="button"
-                    aria-label={`Cancel ${item.file.name}`}
+                    aria-label={t(`Cancel ${item.file.name}`, `Annuler ${item.file.name}`)}
                     onClick={() => {
                       item.upload?.abort(true);
                       setItems((xs) => xs.filter((x) => x.id !== item.id));

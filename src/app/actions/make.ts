@@ -9,6 +9,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { ASPECTS, FORMAT_LABEL, type VideoFormat } from "@/lib/workflow";
 import { parseTypography } from "@/lib/typography";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
+import { getT } from "@/lib/i18n-server";
 
 // Make a video: the team edits footage with the engine without the client steps (no brief,
 // script approval, shoot or client review). These videos are the team's own (videos.internal):
@@ -16,16 +17,17 @@ import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-
 
 export async function startMadeVideo(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const title = text(formData, "title").slice(0, 160);
-  if (!title) return fail("Give the video a name.");
+  if (!title) return fail(t("Give the video a name.", "Donnez un nom à la vidéo."));
   const format = text(formData, "format") as VideoFormat;
-  if (!(format in FORMAT_LABEL)) return fail("Pick a format.");
+  if (!(format in FORMAT_LABEL)) return fail(t("Pick a format.", "Choisissez un format."));
   const aspect = text(formData, "aspect");
-  if (!ASPECTS.includes(aspect as (typeof ASPECTS)[number])) return fail("Pick a shape.");
+  if (!ASPECTS.includes(aspect as (typeof ASPECTS)[number])) return fail(t("Pick a shape.", "Choisissez une forme."));
   const clientId = optionalText(formData, "clientId");
   if (clientId) {
     const { data: client } = await (await createClient()).from("clients").select("id").eq("id", clientId).maybeSingle();
-    if (!client) return fail("Client not found.");
+    if (!client) return fail(t("Client not found.", "Client introuvable."));
   }
 
   const { data, error } = await (await agencyDb())
@@ -43,16 +45,17 @@ export async function startMadeVideo(_: ActionResult, formData: FormData): Promi
     })
     .select("id")
     .single();
-  if (error || !data) return fail("Couldn't start the video.");
+  if (error || !data) return fail(t("Couldn't start the video.", "Impossible de créer la vidéo."));
   redirect(`/make/${data.id}`);
 }
 
 // Sends the video to the engine: the first edit, or changes to the latest version.
 export async function makeVideo(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video?.internal) return fail("Video not found.");
+  if (!video?.internal) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const [{ count: footage }, { count: open }, { data: latest }] = await Promise.all([
@@ -60,26 +63,26 @@ export async function makeVideo(_: ActionResult, formData: FormData): Promise<Ac
     admin.from("edit_jobs").select("id", { count: "exact", head: true }).eq("video_id", videoId).in("status", ["queued", "running"]),
     admin.from("versions").select("id").eq("video_id", videoId).order("number", { ascending: false }).limit(1).maybeSingle(),
   ]);
-  if (!footage) return fail("Add the footage first.");
-  if (open) return fail("The engine is already making it.");
+  if (!footage) return fail(t("Add the footage first.", "Ajoutez d'abord les images."));
+  if (open) return fail(t("The engine is already making it.", "Le moteur est déjà en train de la faire."));
   const notes = optionalText(formData, "notes");
-  if (latest && !notes) return fail("Say what to change.");
+  if (latest && !notes) return fail(t("Say what to change.", "Dites quoi changer."));
 
   let posted: unknown = null;
   try {
     posted = JSON.parse(text(formData, "typography"));
   } catch {}
   const typography = parseTypography(posted);
-  if (!typography) return fail("Pick the fonts and colors again.");
+  if (!typography) return fail(t("Pick the fonts and colors again.", "Choisissez de nouveau les polices et les couleurs."));
   const { error: saveError } = await admin.from("videos").update({ typography, status: "editing" }).eq("id", videoId);
-  if (saveError) return fail("Couldn't save the fonts and colors.");
+  if (saveError) return fail(t("Couldn't save the fonts and colors.", "Impossible d'enregistrer les polices et les couleurs."));
 
   // A script or the lines, when given: the engine cuts to it.
   if (formData.has("script")) {
     const { error: scriptError } = await admin
       .from("scripts")
       .upsert({ video_id: videoId, body: text(formData, "script"), status: "approved", approved_at: new Date().toISOString(), approved_by: viewer.id, drafted_by_claude: false });
-    if (scriptError) return fail("Couldn't save the script.");
+    if (scriptError) return fail(t("Couldn't save the script.", "Impossible d'enregistrer le script."));
   }
 
   const { error } = await admin.from("edit_jobs").insert({
@@ -89,7 +92,7 @@ export async function makeVideo(_: ActionResult, formData: FormData): Promise<Ac
     instructions: notes,
     requested_by: viewer.id,
   });
-  if (error) return fail("Couldn't start the engine.");
+  if (error) return fail(t("Couldn't start the engine.", "Impossible de lancer le moteur."));
   refresh();
-  return done(latest ? "The engine is making the changes." : "The engine is making the video.");
+  return done(latest ? t("The engine is making the changes.", "Le moteur fait les modifications.") : t("The engine is making the video.", "Le moteur fait la vidéo."));
 }

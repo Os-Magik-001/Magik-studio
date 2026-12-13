@@ -1,23 +1,29 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { cx } from "@/components/ui";
-import { compact, pct } from "@/lib/analytics/format";
+import { useT } from "@/components/i18n";
+import { numbers } from "@/lib/analytics/format";
 import { KIND, type Kind } from "@/lib/analytics/types";
 
 // The Analytics app's figures that need no pointer: number tiles, ranked bars, split bars and
-// plain tables. (The charts that answer the pointer are in ./charts.)
+// plain tables. (The charts that answer the pointer are in ./charts.) Client components so they
+// read the language themselves; they are also drawn by the server's pages.
 
 // How a number moved against the period before. Green when it moved the good way.
 export function Delta({ change, lowerIsBetter, label }: { change: number | null; lowerIsBetter?: boolean; label?: string }) {
+  const t = useT();
   if (change === null) return null;
+  const { pct } = numbers(t.lang);
   const flat = Math.abs(change) < 0.005;
   const good = flat ? null : change > 0 !== !!lowerIsBetter;
   const Icon = change >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
     <span className={cx("inline-flex items-center gap-0.5 text-[12.5px] font-medium tabular-nums", good === null ? "text-muted" : good ? "text-success" : "text-danger")}>
       {!flat && <Icon size={14} aria-hidden />}
-      {!flat && <span className="sr-only">{change >= 0 ? "up" : "down"}</span>}
-      {flat ? "No change" : pct(Math.abs(change))}
+      {!flat && <span className="sr-only">{change >= 0 ? t("up", "en hausse") : t("down", "en baisse")}</span>}
+      {flat ? t("No change", "Stable") : pct(Math.abs(change))}
       {label && <span className="ml-1 font-normal text-muted">{label}</span>}
     </span>
   );
@@ -65,9 +71,11 @@ export function StatTile({ label, value, change, lowerIsBetter, versus, hint, sp
 }
 
 // Ranked bars, largest first: a name, a bar on one shared baseline, the figure.
-export function BarList({ rows, color = "var(--accent)", empty = "Nothing to show yet." }: { rows: { label: string; value: number; display?: string; note?: string; color?: string }[]; color?: string; empty?: string }) {
+export function BarList({ rows, color = "var(--accent)", empty }: { rows: { label: string; value: number; display?: string; note?: string; color?: string }[]; color?: string; empty?: string }) {
+  const t = useT();
+  const { compact } = numbers(t.lang);
   const max = Math.max(0, ...rows.map((r) => r.value));
-  if (!rows.length || max <= 0) return <p className="py-6 text-center text-[13px] text-muted">{empty}</p>;
+  if (!rows.length || max <= 0) return <p className="py-6 text-center text-[13px] text-muted">{empty ?? t("Nothing to show yet.", "Rien à afficher pour l'instant.")}</p>;
   return (
     <ul className="flex flex-col gap-2.5">
       {rows.map((r) => (
@@ -88,8 +96,10 @@ export function BarList({ rows, color = "var(--accent)", empty = "Nothing to sho
 
 // One whole split into parts, with the list beside it carrying the names and the figures.
 export function SplitBar({ parts }: { parts: { label: string; value: number; color: string }[] }) {
-  const sum = parts.reduce((t, p) => t + p.value, 0);
-  if (sum <= 0) return <p className="py-6 text-center text-[13px] text-muted">Nothing to show yet.</p>;
+  const t = useT();
+  const { compact, pct } = numbers(t.lang);
+  const sum = parts.reduce((s, p) => s + p.value, 0);
+  if (sum <= 0) return <p className="py-6 text-center text-[13px] text-muted">{t("Nothing to show yet.", "Rien à afficher pour l'instant.")}</p>;
   return (
     <div>
       <div className="flex h-[8px] gap-[2px] overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.label} ${pct(p.value / sum, 0)}`).join(", ")}>
@@ -112,8 +122,9 @@ export function SplitBar({ parts }: { parts: { label: string; value: number; col
 }
 
 // A plain table: the first column is the name, the others are numbers.
-export function NumberTable({ head, rows, empty = "Nothing to show yet." }: { head: { label: string; title?: string }[]; rows: { key: string; cells: ReactNode[]; mark?: ReactNode }[]; empty?: string }) {
-  if (!rows.length) return <p className="py-6 text-center text-[13px] text-muted">{empty}</p>;
+export function NumberTable({ head, rows, empty }: { head: { label: string; title?: string }[]; rows: { key: string; cells: ReactNode[]; mark?: ReactNode }[]; empty?: string }) {
+  const t = useT();
+  if (!rows.length) return <p className="py-6 text-center text-[13px] text-muted">{empty ?? t("Nothing to show yet.", "Rien à afficher pour l'instant.")}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-[13px]">
@@ -151,10 +162,11 @@ export function NumberTable({ head, rows, empty = "Nothing to show yet." }: { he
 
 // A page's name with its colour dot, as the charts key it.
 export function PageName({ kind, name }: { kind: Kind; name?: string }) {
+  const t = useT();
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <span aria-hidden className="h-[8px] w-[8px] shrink-0 rounded-full" style={{ background: KIND[kind].color }} />
-      <span className="truncate">{name ?? KIND[kind].name}</span>
+      <span className="truncate">{name ?? t(KIND[kind].name)}</span>
     </span>
   );
 }

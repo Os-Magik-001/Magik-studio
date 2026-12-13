@@ -22,24 +22,28 @@ import {
   uploadBrandLogo,
 } from "@/app/actions/setup";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
 
 // ---------------------------------------------------------------- the contract
 
 export function ContractStep({ contract, name }: { contract: { id: string; fileName: string; url: string | null }; name: string }) {
   const brand = useBrand();
+  const t = useT();
   return (
     <div className="grid flex-1 gap-8 lg:grid-cols-[1.3fr_1fr]">
       <div className="flex min-h-[420px] flex-col overflow-hidden rounded-[18px] bg-white/[0.04] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
         {contract.url ? (
-          <iframe src={`${contract.url}#view=FitH`} title="Your contract" className="min-h-[420px] w-full flex-1 bg-white" />
+          <iframe src={`${contract.url}#view=FitH`} title={t("Your contract", "Votre contrat")} className="min-h-[420px] w-full flex-1 bg-white" />
         ) : (
-          <p className="m-auto text-[13px] text-muted">The contract couldn&apos;t be loaded. Reload the page.</p>
+          <p className="m-auto text-[13px] text-muted">{t("The contract couldn't be loaded. Reload the page.", "Le contrat n'a pas pu être chargé. Rechargez la page.")}</p>
         )}
       </div>
       <div className="flex flex-col justify-center">
-        <p className="kicker">Before we start</p>
-        <h1 className="mt-2 font-display text-[28px] leading-tight font-bold tracking-tight text-ink">Your contract</h1>
-        <p className="mt-3 text-[14px] text-ink-2">Read the agreement with {brand.short}, then sign it by typing your name.</p>
+        <p className="kicker">{t("Before we start", "Avant de commencer")}</p>
+        <h1 className="mt-2 font-display text-[28px] leading-tight font-bold tracking-tight text-ink">{t("Your contract", "Votre contrat")}</h1>
+        <p className="mt-3 text-[14px] text-ink-2">
+          {t(`Read the agreement with ${brand.short}, then sign it by typing your name.`, `Lisez l'entente avec ${brand.short}, puis signez-la en tapant votre nom.`)}
+        </p>
         {contract.url && (
           <a href={contract.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] text-accent hover:underline">
             <FileText size={14} aria-hidden /> {contract.fileName} <ExternalLink size={12} aria-hidden />
@@ -49,13 +53,13 @@ export function ContractStep({ contract, name }: { contract: { id: string; fileN
           <input type="hidden" name="contractId" value={contract.id} />
           <label className="flex items-start gap-3 text-[13.5px] text-ink-2">
             <input type="checkbox" name="agree" value="1" required className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
-            I have read the contract and I accept it.
+            {t("I have read the contract and I accept it.", "J'ai lu le contrat et je l'accepte.")}
           </label>
-          <Field label="Type your full name to sign">
+          <Field label={t("Type your full name to sign", "Tapez votre nom complet pour signer")}>
             <Input name="signature" required defaultValue="" placeholder={name} autoComplete="name" className="h-11 font-serif text-[20px] italic" />
           </Field>
-          <SubmitButton pendingText="Signing…" className="h-11">
-            Sign and continue <ArrowRight size={16} aria-hidden />
+          <SubmitButton pendingText={t("Signing…", "Signature…")} className="h-11">
+            {t("Sign and continue", "Signer et continuer")} <ArrowRight size={16} aria-hidden />
           </SubmitButton>
         </ActionForm>
       </div>
@@ -69,6 +73,7 @@ type Question = { key: string; label: string; hint: string; rows: number };
 
 export function QuestionsStep({ questions, initial, required }: { questions: Question[]; initial: Record<string, string>; required: number }) {
   const router = useRouter();
+  const t = useT();
   const firstOpen = Math.max(0, questions.findIndex((q) => !initial[q.key]));
   const [index, setIndex] = useState(firstOpen);
   const [values, setValues] = useState<Record<string, string>>(initial);
@@ -104,7 +109,7 @@ export function QuestionsStep({ questions, initial, required }: { questions: Que
   };
 
   const next = () => {
-    if (isRequired && !value.trim()) return setError("This one helps us most: a sentence or two is enough.");
+    if (isRequired && !value.trim()) return setError(t("This one helps us most: a sentence or two is enough.", "Celle-ci nous aide le plus : une phrase ou deux suffisent."));
     go(last ? "finish" : index + 1);
   };
 
@@ -115,7 +120,7 @@ export function QuestionsStep({ questions, initial, required }: { questions: Que
           <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
         </div>
         <span className="text-[12px] text-muted tabular-nums">
-          {index + 1} of {questions.length}
+          {index + 1} {t("of", "sur")} {questions.length}
         </span>
       </div>
 
@@ -136,13 +141,14 @@ export function QuestionsStep({ questions, initial, required }: { questions: Que
               next();
             }
           }}
-          placeholder="Type your answer…"
+          placeholder={t("Type your answer…", "Tapez votre réponse…")}
           className="mt-6 w-full resize-none rounded-[16px] border border-white/12 bg-white/[0.06] px-5 py-4 text-[17px] leading-relaxed text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] placeholder:text-muted/60 focus:border-accent/70 focus:shadow-[0_0_0_4px_rgba(246,212,58,0.18)] focus:outline-none"
         />
         <p className="mt-2 text-[12px] text-muted">
-          Press <kbd className="rounded bg-white/10 px-1.5 font-sans">Enter</kbd> to continue, <kbd className="rounded bg-white/10 px-1.5 font-sans">Shift</kbd> +{" "}
-          <kbd className="rounded bg-white/10 px-1.5 font-sans">Enter</kbd> for a new line.
-          {!isRequired && " You can skip this one."}
+          {t("Press", "Appuyez sur")} <kbd className="rounded bg-white/10 px-1.5 font-sans">Enter</kbd> {t("to continue,", "pour continuer,")}{" "}
+          <kbd className="rounded bg-white/10 px-1.5 font-sans">Shift</kbd> + <kbd className="rounded bg-white/10 px-1.5 font-sans">Enter</kbd>{" "}
+          {t("for a new line.", "pour aller à la ligne.")}
+          {!isRequired && t(" You can skip this one.", " Vous pouvez passer celle-ci.")}
         </p>
         {error && (
           <p role="alert" className="mt-3 text-[13.5px] text-danger">
@@ -153,16 +159,16 @@ export function QuestionsStep({ questions, initial, required }: { questions: Que
 
       <div className="flex items-center justify-between gap-3">
         <Button variant="ghost" onClick={() => go(index - 1, false)} disabled={index === 0 || pending}>
-          <ArrowLeft size={16} aria-hidden /> Back
+          <ArrowLeft size={16} aria-hidden /> {t("Back", "Retour")}
         </Button>
         <div className="flex items-center gap-2">
           {!isRequired && (
             <Button variant="ghost" disabled={pending} onClick={() => go(last ? "finish" : index + 1)}>
-              Skip
+              {t("Skip", "Passer")}
             </Button>
           )}
           <Button variant="primary" onClick={next} disabled={pending} className="h-10 px-6">
-            {pending ? "Saving…" : last ? "Finish" : "Continue"} {!pending && <ArrowRight size={16} aria-hidden />}
+            {pending ? t("Saving…", "Enregistrement…") : last ? t("Finish", "Terminer") : t("Continue", "Continuer")} {!pending && <ArrowRight size={16} aria-hidden />}
           </Button>
         </div>
       </div>
@@ -185,6 +191,7 @@ const PLATFORM_TINT: Record<string, string> = {
 
 export function ReferencesStep({ library, added }: { library: LibraryItem[]; added: Added[] }) {
   const router = useRouter();
+  const t = useT();
   const [items, setItems] = useState<Added[]>(added);
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
@@ -210,7 +217,7 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
   };
 
   const add = () => {
-    if (!link.trim()) return setError("Paste a link to a video first.");
+    if (!link.trim()) return setError(t("Paste a link to a video first.", "Collez d'abord le lien d'une vidéo."));
     setError(null);
     startTransition(async () => {
       const res = await addSetupReference({ link, note });
@@ -230,15 +237,15 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
 
   return (
     <div className="flex flex-1 flex-col">
-      <p className="kicker">Videos to match</p>
-      <h1 className="mt-2 font-display text-[30px] leading-tight font-bold tracking-tight text-ink">Show us the videos you love</h1>
+      <p className="kicker">{t("Videos to match", "Vidéos modèles")}</p>
+      <h1 className="mt-2 font-display text-[30px] leading-tight font-bold tracking-tight text-ink">{t("Show us the videos you love", "Montrez-nous les vidéos que vous aimez")}</h1>
       <p className="mt-2 max-w-2xl text-[14.5px] text-ink-2">
-        Pick a few from our library and add your own links: reels or videos whose style, rhythm or look you&apos;d like for your brand.
+        {t("Pick a few from our library or add your own links: videos whose style you'd like for your brand.", "Choisissez-en quelques-unes dans notre bibliothèque ou ajoutez vos liens : des vidéos dont vous aimeriez le style pour votre marque.")}
       </p>
 
       {library.length > 0 && (
         <section className="mt-7">
-          <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">From our library</h2>
+          <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">{t("From our library", "De notre bibliothèque")}</h2>
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {library.map((item) => {
               const chosen = items.some((a) => a.libraryId === item.id);
@@ -274,7 +281,8 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
                     </span>
                   </button>
                   <a href={item.url} target="_blank" rel="noreferrer" className="mt-1.5 inline-flex items-center gap-1 px-1 text-[12px] text-muted hover:text-ink">
-                    Watch on {PLATFORM_LABEL[item.platform as ReferencePlatform] ?? "the web"} <ExternalLink size={11} aria-hidden />
+                    {t("Watch on", "Voir sur")} {item.platform === "other" || !PLATFORM_LABEL[item.platform as ReferencePlatform] ? t("the web", "le web") : t(PLATFORM_LABEL[item.platform as ReferencePlatform])}{" "}
+                    <ExternalLink size={11} aria-hidden />
                   </a>
                 </li>
               );
@@ -284,7 +292,7 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
       )}
 
       <section className="mt-8">
-        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">Your own links</h2>
+        <h2 className="text-[13px] font-semibold tracking-wide text-muted uppercase">{t("Your own links", "Vos propres liens")}</h2>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <div className="relative flex-1">
             <Link2 size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" aria-hidden />
@@ -292,14 +300,17 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
               value={link}
               onChange={(e) => setLink(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
-              placeholder="Paste an Instagram, TikTok or YouTube link"
-              aria-label="Video link"
+              placeholder={t("Paste an Instagram, TikTok or YouTube link", "Collez un lien Instagram, TikTok ou YouTube")}
+              aria-label={t("Video link", "Lien de la vidéo")}
               className="h-11 pl-10"
             />
           </div>
-          <Input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())} placeholder="What do you like about it? (optional)" aria-label="What you like about it" className="h-11 sm:max-w-xs" />
+          <Input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())} placeholder={t("What do you like about it? (optional)", "Ce que vous aimez (facultatif)")}
+            aria-label={t("What you like about it", "Ce que vous aimez")}
+            className="h-11 sm:max-w-xs"
+          />
           <Button variant="secondary" onClick={add} disabled={pending} className="h-11">
-            <Plus size={16} aria-hidden /> Add
+            <Plus size={16} aria-hidden /> {t("Add", "Ajouter")}
           </Button>
         </div>
         {own.length > 0 && (
@@ -313,7 +324,7 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
                 </div>
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={t("Remove", "Retirer")}
                   onClick={() =>
                     startTransition(async () => {
                       await removeSetupReference(a.id);
@@ -337,15 +348,17 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
       )}
 
       <div className="mt-auto flex items-center justify-between gap-3 pt-8">
-        <span className="text-[13px] text-muted">{items.length ? `${items.length} video${items.length === 1 ? "" : "s"} chosen` : "Choose at least one"}</span>
+        <span className="text-[13px] text-muted">{items.length
+            ? t(`${items.length} video${items.length === 1 ? "" : "s"} chosen`, `${items.length} vidéo${items.length > 1 ? "s" : ""} choisie${items.length > 1 ? "s" : ""}`)
+            : t("Choose at least one", "Choisissez-en au moins une")}</span>
         <div className="flex items-center gap-2">
           {!items.length && (
             <Button variant="ghost" onClick={finish} disabled={pending}>
-              Skip for now
+              {t("Skip for now", "Passer pour l'instant")}
             </Button>
           )}
           <Button variant="primary" onClick={finish} disabled={pending || !items.length} className="h-10 px-6">
-            Continue <ArrowRight size={16} aria-hidden />
+            {t("Continue", "Continuer")} <ArrowRight size={16} aria-hidden />
           </Button>
         </div>
       </div>
@@ -360,6 +373,7 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
   const [mode, setMode] = useState<"choose" | "upload" | "create">("choose");
   const [suggestions, setSuggestions] = useState<LogoSpec[] | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const t = useT();
 
   useEffect(() => {
     if (mode !== "create" || suggestions) return;
@@ -371,9 +385,9 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
   if (mode === "choose") {
     return (
       <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
-        <p className="kicker">Last step</p>
-        <h1 className="mt-2 font-display text-[32px] leading-tight font-bold tracking-tight text-ink">Do you already have a brand?</h1>
-        <p className="mt-2 max-w-lg text-[14.5px] text-ink-2">Your logo goes on every video we make for you.</p>
+        <p className="kicker">{t("Last step", "Dernière étape")}</p>
+        <h1 className="mt-2 font-display text-[32px] leading-tight font-bold tracking-tight text-ink">{t("Do you already have a brand?", "Avez-vous déjà une marque ?")}</h1>
+        <p className="mt-2 max-w-lg text-[14.5px] text-ink-2">{t("Your logo goes on every video we make for you.", "Votre logo figure sur chaque vidéo que nous réalisons pour vous.")}</p>
         <div className="mt-9 grid w-full max-w-[720px] gap-4 sm:grid-cols-2">
           <button
             type="button"
@@ -383,8 +397,8 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
             <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,#7cc4ff,#2f6bf0)" }}>
               <ImageUp size={30} aria-hidden />
             </span>
-            <span className="mt-5 text-[18px] font-semibold text-ink">Yes, I have a logo</span>
-            <span className="mt-1 text-[13.5px] text-muted">Upload it, with your colors and fonts</span>
+            <span className="mt-5 text-[18px] font-semibold text-ink">{t("Yes, I have a logo", "Oui, j'ai un logo")}</span>
+            <span className="mt-1 text-[13.5px] text-muted">{t("Upload it, with your colors and fonts", "Téléversez-le, avec vos couleurs et vos polices")}</span>
           </button>
           <button
             type="button"
@@ -394,8 +408,8 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
             <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,var(--accent-light),var(--accent-deep))" }}>
               <Sparkles size={30} color="var(--accent-ink)" aria-hidden />
             </span>
-            <span className="mt-5 text-[18px] font-semibold text-ink">No, let&apos;s create one</span>
-            <span className="mt-1 text-[13.5px] text-muted">Start from ready-made designs and make it yours</span>
+            <span className="mt-5 text-[18px] font-semibold text-ink">{t("No, let's create one", "Non, créons-en un")}</span>
+            <span className="mt-1 text-[13.5px] text-muted">{t("Start from ready-made designs and make it yours", "Partez de modèles prêts et personnalisez-le")}</span>
           </button>
         </div>
       </div>
@@ -409,15 +423,15 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
       <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16 text-center">
         {loadError ? (
           <>
-            <p className="text-[14px] text-ink-2">We couldn&apos;t load the designs.</p>
+            <p className="text-[14px] text-ink-2">{t("We couldn't load the designs.", "Nous n'avons pas pu charger les modèles.")}</p>
             <Button variant="secondary" onClick={() => (setLoadError(false), setSuggestions(null), setMode("create"))}>
-              Try again
+              {t("Try again", "Réessayer")}
             </Button>
           </>
         ) : (
           <>
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-accent" aria-hidden />
-            <p className="text-[14px] text-ink-2">Preparing designs for {brandName}…</p>
+            <p className="text-[14px] text-ink-2">{t(`Preparing designs for ${brandName}…`, `Préparation des modèles pour ${brandName}…`)}</p>
           </>
         )}
       </div>
@@ -446,15 +460,18 @@ export function BrandStep({ brandName, initial }: { brandName: string; initial: 
 function UploadLogo({ onBack }: { onBack: () => void }) {
   const [preview, setPreview] = useState<string | null>(null);
   const [colors, setColors] = useState<string[]>([]);
+  const t = useT();
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col">
       <button type="button" onClick={onBack} className="flex w-fit items-center gap-1 text-[13.5px] text-muted hover:text-ink">
-        <ArrowLeft size={15} aria-hidden /> Back
+        <ArrowLeft size={15} aria-hidden /> {t("Back", "Retour")}
       </button>
-      <h1 className="mt-3 font-display text-[28px] font-bold tracking-tight text-ink">Upload your logo</h1>
-      <p className="mt-1.5 text-[14px] text-ink-2">A PNG with a transparent background works best. SVG, JPG and WebP are fine too.</p>
+      <h1 className="mt-3 font-display text-[28px] font-bold tracking-tight text-ink">{t("Upload your logo", "Téléversez votre logo")}</h1>
+      <p className="mt-1.5 text-[14px] text-ink-2">
+        {t("A PNG with a transparent background works best. SVG, JPG and WebP are fine too.", "Un PNG à fond transparent est idéal. Les SVG, JPG et WebP conviennent aussi.")}
+      </p>
       <ActionForm action={uploadBrandLogo} className="mt-6 grid gap-6 sm:grid-cols-[1fr_1fr]">
         <label
           className={cx(
@@ -464,12 +481,12 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
         >
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={preview} alt="Your logo" className="max-h-[180px] max-w-full object-contain" />
+            <img src={preview} alt={t("Your logo", "Votre logo")} className="max-h-[180px] max-w-full object-contain" />
           ) : (
             <>
               <ImageUp size={26} className="text-muted" aria-hidden />
-              <span className="text-[14px] font-medium text-ink">Choose your logo</span>
-              <span className="text-[12px] text-muted">Up to 4 MB</span>
+              <span className="text-[14px] font-medium text-ink">{t("Choose your logo", "Choisir votre logo")}</span>
+              <span className="text-[12px] text-muted">{t("Up to 4 MB", "Jusqu'à 4 Mo")}</span>
             </>
           )}
           <input
@@ -486,7 +503,7 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
         </label>
         <div className="flex flex-col gap-5">
           <div>
-            <p className="text-[13px] font-medium text-ink-2">Your brand colors (optional)</p>
+            <p className="text-[13px] font-medium text-ink-2">{t("Your brand colors (optional)", "Vos couleurs de marque (facultatif)")}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {colors.map((c, i) => (
                 <span key={i} className="relative">
@@ -495,13 +512,13 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
                     name="colors"
                     value={c}
                     onChange={(e) => setColors((xs) => xs.map((x, j) => (j === i ? e.target.value : x)))}
-                    aria-label={`Color ${i + 1}`}
+                    aria-label={t(`Color ${i + 1}`, `Couleur ${i + 1}`)}
                     className="h-11 w-11 cursor-pointer rounded-full border border-white/20 bg-transparent p-0.5 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0"
                   />
                   {colors.length > 0 && (
                     <button
                       type="button"
-                      aria-label={`Remove color ${i + 1}`}
+                      aria-label={t(`Remove color ${i + 1}`, `Retirer la couleur ${i + 1}`)}
                       onClick={() => setColors((xs) => xs.filter((_, j) => j !== i))}
                       className="absolute -top-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-black/80 text-white"
                     >
@@ -514,7 +531,7 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
                 <button
                   type="button"
                   onClick={() => setColors((xs) => [...xs, xs.length ? "#F6D43A" : "#111111"])}
-                  aria-label="Add a color"
+                  aria-label={t("Add a color", "Ajouter une couleur")}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-white/25 text-muted hover:text-ink"
                 >
                   <Plus size={16} aria-hidden />
@@ -522,11 +539,11 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
               )}
             </div>
           </div>
-          <Field label="Your fonts (optional)" hint="If you know them, e.g. Montserrat, Playfair Display.">
+          <Field label={t("Your fonts (optional)", "Vos polices (facultatif)")} hint={t("If you know them, e.g. Montserrat, Playfair Display.", "Si vous les connaissez, p. ex. Montserrat, Playfair Display.")}>
             <Input name="fonts" placeholder="Montserrat" />
           </Field>
-          <SubmitButton pendingText="Uploading…" className="mt-auto h-11">
-            Save my brand <ArrowRight size={16} aria-hidden />
+          <SubmitButton pendingText={t("Uploading…", "Téléversement…")} className="mt-auto h-11">
+            {t("Save my brand", "Enregistrer ma marque")} <ArrowRight size={16} aria-hidden />
           </SubmitButton>
         </div>
       </ActionForm>
@@ -538,25 +555,29 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
 
 export function DoneStep({ name, clientName, logo }: { name: string; clientName: string; logo: string | null }) {
   const brand = useBrand();
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
       {logo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} alt={`${clientName} logo`} className="animate-rise-in h-32 w-72 rounded-[22px] bg-white object-contain p-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.7)]" />
+        <img src={logo} alt={t(`${clientName} logo`, `Logo de ${clientName}`)} className="animate-rise-in h-32 w-72 rounded-[22px] bg-white object-contain p-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.7)]" />
       ) : (
         <span className="app-icon h-20 w-20" style={{ background: "linear-gradient(180deg,#5fe38f,#17a347)" }}>
           <Check size={40} strokeWidth={2.5} aria-hidden />
         </span>
       )}
       <h1 className="animate-rise-in mt-8 font-display text-[34px] leading-tight font-bold tracking-tight text-ink [animation-delay:0.15s]">
-        You&apos;re all set, {name.split(/\s+/)[0]}.
+        {t(`You're all set, ${name.split(/\s+/)[0]}.`, `Tout est prêt, ${name.split(/\s+/)[0]}.`)}
       </h1>
       <p className="animate-rise-in mt-3 max-w-lg text-[15px] text-ink-2 [animation-delay:0.25s]">
-        The studio has everything it needs to start on {clientName}&apos;s videos. You&apos;ll find them, your brand and your documents on your {brand.short} desktop.
+        {t(
+          `The studio has everything it needs to start on ${clientName}'s videos. You'll find them, your brand and your documents on your ${brand.short} desktop.`,
+          `Le studio a tout ce qu'il faut pour commencer les vidéos de ${clientName}. Vous les trouverez, avec votre marque et vos documents, sur votre bureau ${brand.short}.`,
+        )}
       </p>
       <form action={completeSetup} className="animate-rise-in mt-9 [animation-delay:0.35s]">
         <Button variant="primary" className="h-11 px-7 text-[15px]">
-          Go to my desktop <ArrowRight size={16} aria-hidden />
+          {t("Go to my desktop", "Aller à mon bureau")} <ArrowRight size={16} aria-hidden />
         </Button>
       </form>
     </div>

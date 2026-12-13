@@ -6,10 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { ShootList, type ShootRow } from "./shoot-list";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Shoots" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Shoots", "Tournages") };
+}
 
 export default async function ShootsPage() {
+  const t = await getT();
   await requireApp("shoots");
   const viewer = await requireRole("videographer", "admin");
   const supabase = await createClient();
@@ -49,21 +54,21 @@ export default async function ShootsPage() {
   return (
     <WindowPage>
       <PageHeader
-        title="Shoot calendar"
+        title={t("Shoot calendar", "Calendrier des tournages")}
         description={
           viewer.role === "admin"
-            ? "Every upcoming shoot across the studio."
-            : "Your upcoming shoots, with the approved script and shot list for each."
+            ? t("Every upcoming shoot across the studio.", "Tous les tournages à venir du studio.")
+            : t("Your upcoming shoots, with the script and shot list for each.", "Vos tournages à venir, avec le script et la liste de plans de chacun.")
         }
       />
       {rows.length === 0 ? (
-        <EmptyState title="No upcoming shoots">New shoots appear here as soon as they&apos;re scheduled.</EmptyState>
+        <EmptyState title={t("No upcoming shoots", "Aucun tournage à venir")}>{t("New shoots appear here as soon as they're scheduled.", "Les nouveaux tournages apparaissent ici dès qu'ils sont planifiés.")}</EmptyState>
       ) : (
         <ShootList shoots={rows} />
       )}
       {viewer.role === "admin" && waiting.length > 0 && (
         <section className="mt-10">
-          <h2 className="kicker mb-3">Ready to shoot, not scheduled</h2>
+          <h2 className="kicker mb-3">{t("Ready to shoot, not scheduled", "Prêtes à tourner, non planifiées")}</h2>
           <ul className="flex flex-wrap gap-2">
             {waiting.map((v) => (
               <li key={v.id}>

@@ -2,6 +2,8 @@ import "server-only";
 import mammoth from "mammoth";
 import { extractTextItems } from "unpdf";
 import WordExtractor from "word-extractor";
+import { localeOf, type T } from "@/lib/i18n";
+import { getT } from "@/lib/i18n-server";
 
 // Reads a script someone already wrote (a PDF, a Word document or a text file) into the plain
 // text the script fields hold. Tables come out one row per line with the cells separated by
@@ -17,7 +19,7 @@ type Kind = "pdf" | "docx" | "doc" | "rtf" | "text";
 const TEXT_EXTENSIONS = ["txt", "text", "md", "markdown", "fountain"];
 const WORD_EXTENSIONS = ["docx", "docm", "dotx", "dotm"];
 
-function kindOf(name: string, bytes: Uint8Array): Kind {
+function kindOf(name: string, bytes: Uint8Array, t: T): Kind {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
   const starts = (...signature: number[]) => signature.every((b, i) => bytes[i] === b);
   if (starts(0x25, 0x50, 0x44, 0x46)) return "pdf"; // %PDF
@@ -26,10 +28,20 @@ function kindOf(name: string, bytes: Uint8Array): Kind {
   if (starts(0x50, 0x4b, 0x03, 0x04)) {
     // A zip: Word's format, or Pages, OpenDocument and the like.
     if (WORD_EXTENSIONS.includes(ext) || !ext) return "docx";
-    throw new ScriptFileError(`.${ext} files can't be read here. Export it as a PDF or a Word document (.docx) and import that.`);
+    throw new ScriptFileError(
+      t(
+        `.${ext} files can't be read here. Export it as a PDF or a Word document (.docx) and import that.`,
+        `Les fichiers .${ext} ne peuvent pas être lus ici. Exportez-le en PDF ou en document Word (.docx), puis importez-le.`,
+      ),
+    );
   }
   if (TEXT_EXTENSIONS.includes(ext) || !ext) return "text";
-  throw new ScriptFileError("This file type can't be read here. Use a PDF, a Word document (.docx or .doc) or a text file (.txt, .md, .rtf).");
+  throw new ScriptFileError(
+    t(
+      "This file type can't be read here. Use a PDF, a Word document (.docx or .doc) or a text file (.txt, .md, .rtf).",
+      "Ce type de fichier ne peut pas être lu ici. Utilisez un PDF, un document Word (.docx ou .doc) ou un fichier texte (.txt, .md, .rtf).",
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- text files
@@ -116,15 +128,15 @@ function pageText(items: { str: string; x: number; y: number; width: number; fon
   return out;
 }
 
-async function pdfText(bytes: Uint8Array) {
+async function pdfText(bytes: Uint8Array, t: T) {
   try {
     const { items } = await extractTextItems(new Uint8Array(bytes));
     return items.map((page) => pageText(page).trim()).filter(Boolean).join("\n\n");
   } catch (e) {
     if (e instanceof Error && e.name === "PasswordException") {
-      throw new ScriptFileError("This PDF is protected by a password. Save a copy without it, then import that.");
+      throw new ScriptFileError(t("This PDF is protected by a password. Save a copy without it, then import that.", "Ce PDF est protégé par un mot de passe. Enregistrez une copie sans mot de passe, puis importez-la."));
     }
-    throw new ScriptFileError("This PDF couldn't be opened. Export it again from the app that made it, or paste the text.");
+    throw new ScriptFileError(t("This PDF couldn't be opened. Export it again from the app that made it, or paste the text.", "Ce PDF n'a pas pu être ouvert. Exportez-le de nouveau depuis l'app qui l'a créé, ou collez le texte."));
   }
 }
 
@@ -183,7 +195,7 @@ function wordHtmlToText(html: string) {
   return paragraphs(html).join("\n");
 }
 
-async function docxText(bytes: Uint8Array) {
+async function docxText(bytes: Uint8Array, t: T) {
   try {
     const { value } = await mammoth.convertToHtml(
       { buffer: Buffer.from(bytes) },
@@ -192,18 +204,18 @@ async function docxText(bytes: Uint8Array) {
     );
     return wordHtmlToText(value);
   } catch {
-    throw new ScriptFileError("This Word document couldn't be opened. Save it again as .docx, or export it as a PDF.");
+    throw new ScriptFileError(t("This Word document couldn't be opened. Save it again as .docx, or export it as a PDF.", "Ce document Word n'a pas pu être ouvert. Enregistrez-le de nouveau en .docx, ou exportez-le en PDF."));
   }
 }
 
 // ---------------------------------------------------------------- Word 97-2003 (.doc)
 
-async function docText(bytes: Uint8Array) {
+async function docText(bytes: Uint8Array, t: T) {
   try {
     // Table cells end with a tab; tidy() turns those lines into rows.
     return (await new WordExtractor().extract(Buffer.from(bytes))).getBody();
   } catch {
-    throw new ScriptFileError("This Word document couldn't be opened. Save it again as .docx, or export it as a PDF.");
+    throw new ScriptFileError(t("This Word document couldn't be opened. Save it again as .docx, or export it as a PDF.", "Ce document Word n'a pas pu être ouvert. Enregistrez-le de nouveau en .docx, ou exportez-le en PDF."));
   }
 }
 
@@ -285,23 +297,32 @@ function tidy(text: string) {
 // The text of a script file, ready for the script field. Throws ScriptFileError with a
 // message for the person importing it.
 export async function readScript(name: string, bytes: Uint8Array): Promise<string> {
-  const kind = kindOf(name, bytes);
+  const t = await getT();
+  const kind = kindOf(name, bytes, t);
   const raw =
-    kind === "pdf" ? await pdfText(bytes)
-    : kind === "docx" ? await docxText(bytes)
-    : kind === "doc" ? await docText(bytes)
+    kind === "pdf" ? await pdfText(bytes, t)
+    : kind === "docx" ? await docxText(bytes, t)
+    : kind === "doc" ? await docText(bytes, t)
     : kind === "rtf" ? rtfToText(decodeText(bytes))
     : decodeText(bytes);
   // Binary bytes under a text extension decode to control characters.
   if (kind === "text" && (raw.match(/[\u0000-\u0008\u000e-\u001f]/g)?.length ?? 0) > raw.length / 100) {
-    throw new ScriptFileError("This doesn't look like a text file. Use a PDF, a Word document or a .txt file.");
+    throw new ScriptFileError(t("This doesn't look like a text file. Use a PDF, a Word document or a .txt file.", "Ce n'est pas un fichier texte. Utilisez un PDF, un document Word ou un fichier .txt."));
   }
   const text = tidy(raw);
   if (!text) {
     throw new ScriptFileError(
-      kind === "pdf" ? "No text found in this PDF: it may be a scan. Export the script again as a PDF from Word or Google Docs, or paste it." : "This file has no text in it.",
+      kind === "pdf"
+        ? t(
+            "No text found in this PDF: it may be a scan. Export the script again as a PDF from Word or Google Docs, or paste it.",
+            "Aucun texte dans ce PDF : c'est peut-être une numérisation. Exportez de nouveau le script en PDF depuis Word ou Google Docs, ou collez-le.",
+          )
+        : t("This file has no text in it.", "Ce fichier ne contient aucun texte."),
     );
   }
-  if (text.length > MAX_CHARS) throw new ScriptFileError(`This file holds ${text.length.toLocaleString("en-US")} characters of text, more than a script. Is it the right file?`);
+  if (text.length > MAX_CHARS) {
+    const n = text.length.toLocaleString(localeOf(t.lang));
+    throw new ScriptFileError(t(`This file holds ${n} characters of text, more than a script. Is it the right file?`, `Ce fichier contient ${n} caractères de texte, plus qu'un script. Est-ce le bon fichier?`));
+  }
   return text;
 }

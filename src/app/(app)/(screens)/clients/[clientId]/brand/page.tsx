@@ -13,21 +13,25 @@ import { QuestionnaireForm, ResearchForm, StrategistButton } from "@/components/
 import { FindingsView, StrategyView } from "@/components/agents/views";
 import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
-  return clientTitle((await params).clientId, "Brand & strategy", " · Brand & strategy");
+  const t = await getT();
+  return clientTitle((await params).clientId, t("Brand & strategy", "Marque et stratégie"), t(" · Brand & strategy", " · Marque et stratégie"));
 }
 
 const STATUS = {
-  queued: { label: "Queued", tone: "neutral" },
-  running: { label: "Running", tone: "accent" },
-  done: { label: "Done", tone: "success" },
-  failed: { label: "Failed", tone: "danger" },
+  queued: { label: l("Queued", "En file"), tone: "neutral" },
+  running: { label: l("Running", "En cours"), tone: "accent" },
+  done: { label: l("Done", "Terminée"), tone: "success" },
+  failed: { label: l("Failed", "Échec"), tone: "danger" },
 } as const;
 
 export default async function BrandPage({ params }: { params: Promise<{ clientId: string }> }) {
   const { clientId } = await params;
   await requireRole("admin", "editor");
+  const t = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
 
   const supabase = await createClient();
@@ -58,23 +62,23 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
             <Link href="/clients">Clients</Link> / <Link href={`/clients/${client.id}`}>{client.name}</Link>
           </>
         }
-        title="Brand & strategy"
-        description="The questionnaire feeds the brand strategist (agent 1); its niche feeds the trend researcher (agent 2); both feed the scriptwriter (agent 3) on every video, and the trending sounds feed the sound designer (agent 4)."
-        actions={<LinkButton href={`/agents?client=${client.id}`}>Open mission control</LinkButton>}
+        title={t("Brand & strategy", "Marque et stratégie")}
+        description={t("The answers become the brand: colors, fonts, voice and the videos to make.", "Les réponses deviennent la marque : couleurs, polices, ton et les vidéos à faire.")}
+        actions={<LinkButton href={`/agents?client=${client.id}`}>{t("Open the agents", "Ouvrir les agents")}</LinkButton>}
       />
       {open && <AutoRefresh seconds={8} />}
 
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader
-            title="1 · Questionnaire"
+            title={t("1 · Questionnaire", "1 · Questionnaire")}
             description={
               form ? (
                 <>
-                  {answered} of {QUESTIONS.length} answered · updated <LocalDate value={form.updated_at} preset="short" />
+                  {t(`${answered} of ${QUESTIONS.length} answered`, `${answered} sur ${QUESTIONS.length} répondues`)} · {t("updated", "mis à jour")} <LocalDate value={form.updated_at} preset="short" />
                 </>
               ) : (
-                "The client can fill this in from their account (Your brand), or you can fill it in here."
+                t("The client fills it in from their account, or you fill it in here.", "Le client le remplit depuis son compte, ou vous le remplissez ici.")
               )
             }
           />
@@ -85,15 +89,15 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
 
         <Card>
           <CardHeader
-            title="2 · Brand strategy"
-            description="Agent 1: niche, charte graphique, business and needs. Running it also updates the brand kit the editor uses."
-            actions={strategy && <Badge tone="success">Updated <LocalDate value={strategy.updated_at} preset="short" /></Badge>}
+            title={t("2 · Brand strategy", "2 · Stratégie de marque")}
+            description={t("The strategist designs the colors and fonts every video uses.", "Le stratège conçoit les couleurs et les polices de chaque vidéo.")}
+            actions={strategy && <Badge tone="success">{t("Updated", "Mise à jour")} <LocalDate value={strategy.updated_at} preset="short" /></Badge>}
           />
           <div className="flex flex-col gap-5 p-5">
             {answered >= 4 ? (
               <StrategistButton clientId={client.id} again={!!strategy} />
             ) : (
-              <p className="text-sm text-muted">Fill in at least 4 answers of the questionnaire to run the strategist.</p>
+              <p className="text-sm text-muted">{t("Answer at least 4 questions to run the strategist.", "Répondez à au moins 4 questions pour lancer le stratège.")}</p>
             )}
             {strategy ? (
               <StrategyView
@@ -105,35 +109,37 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
                 needs={strategy.needs}
                 pillars={asPillars(strategy.pillars)}
                 charte={asCharte(strategy.charte)}
+                clientId={client.id}
+                clientName={client.name}
               />
             ) : (
-              <EmptyState title="No strategy yet">Run the strategist once the questionnaire is filled in.</EmptyState>
+              <EmptyState title={t("No strategy yet", "Pas encore de stratégie")}>{t("Run the strategist once the questionnaire is filled in.", "Lancez le stratège une fois le questionnaire rempli.")}</EmptyState>
             )}
           </div>
         </Card>
 
         <Card>
           <CardHeader
-            title="3 · Viral research"
-            description="Agent 2 finds the top reels in the niche on Instagram, watches them on the edit engine and writes what makes them work."
+            title={t("3 · Viral research", "3 · Recherche virale")}
+            description={t("The top reels of the niche, watched and explained.", "Les meilleures vidéos du créneau, regardées et expliquées.")}
           />
           <div className="flex flex-col gap-5 p-5">
             <ResearchForm
               clientId={client.id}
               hashtags={(strategy?.keywords ?? []).slice(0, 4).join(" ")}
               accounts={(strategy?.reference_accounts ?? []).slice(0, 4).join(" ")}
-              disabled={open ? "A research run is in progress." : undefined}
+              disabled={open ? t("A research run is in progress.", "Une recherche est en cours.") : undefined}
             />
             {(reports ?? []).length > 0 && (
               <ul className="flex flex-col gap-2">
                 {(reports ?? []).map((r) => (
                   <li key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-3 py-2 text-[13px]">
-                    <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+                    <Badge tone={STATUS[r.status].tone}>{t(STATUS[r.status].label)}</Badge>
                     <span className="text-ink-2">
                       {[...r.hashtags.map((h) => `#${h}`), ...r.accounts.map((a) => `@${a}`)].join(" ")}
                     </span>
                     {r.progress && <span className="text-muted">· {r.progress}</span>}
-                    {r.error && <span className="text-danger">· {friendlyError(r.error)}</span>}
+                    {r.error && <span className="text-danger">· {friendlyError(r.error, t.lang)}</span>}
                     <span className="ml-auto text-xs text-muted">
                       <LocalDate value={r.created_at} preset="short" />
                     </span>

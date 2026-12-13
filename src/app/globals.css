@@ -1060,3 +1060,196 @@ html[data-look="simple"] .win-inner {
     animation: none;
   }
 }
+
+/* The EN / FR switch (src/components/i18n.tsx). */
+.lang-switch {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.lang-switch .lang-on {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0b0b0c;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* ------------------------------------------------------------------ Liquid Glass look */
+html[data-look="glass"] {
+  --border: rgba(255, 255, 255, 0.07);
+  --menubar-h: 34px;
+}
+html[data-look="glass"] .topbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0));
+  box-shadow: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+html[data-look="glass"] .search-pill,
+html[data-look="glass"] .lang-switch {
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px -6px rgba(0, 0, 0, 0.45);
+}
+html[data-look="glass"] .dock {
+  -webkit-backdrop-filter: blur(28px) saturate(210%) brightness(1.06);
+  backdrop-filter: blur(28px) saturate(210%) brightness(1.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 1.5px 1px -0.5px rgba(255, 255, 255, 0.55),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.14),
+    0 24px 60px -22px rgba(0, 0, 0, 0.7);
+}
+html[data-look="glass"] .dock-label {
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+html[data-look="glass"] .glass-pop {
+  background-color: rgba(30, 30, 34, 0.72);
+  -webkit-backdrop-filter: blur(50px) saturate(210%);
+  backdrop-filter: blur(50px) saturate(210%);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 30px 70px -20px rgba(0, 0, 0, 0.75);
+}
+
+/* Windows: one sheet of dark glass, larger corners, controls that float. */
+html[data-look="glass"] .win-inner {
+  border-radius: 26px;
+  -webkit-backdrop-filter: blur(60px) saturate(200%);
+  backdrop-filter: blur(60px) saturate(200%);
+  background-color: rgba(26, 26, 30, 0.9);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 180px);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 18px 50px -24px rgba(0, 0, 0, 0.7);
+}
+html[data-look="glass"] .win[data-focused] .win-inner {
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 16px 36px -16px rgba(0, 0, 0, 0.55),
+    0 60px 130px -34px rgba(0, 0, 0, 0.85);
+}
+html[data-look="glass"] .win[data-zoomed="max"] .win-inner {
+  border-radius: 18px;
+}
+html[data-look="glass"] .win-snap {
+  border-radius: 26px;
+}
+html[data-look="glass"] .win-bar {
+  height: 54px;
+  padding: 0 12px 0 20px;
+  border-bottom: 0;
+  background: transparent;
+}
+html[data-look="glass"] .win-tool {
+  height: 32px;
+  width: 32px;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html[data-look="glass"] .win-tool:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+html[data-look="glass"] .traffic {
+  width: 13px;
+  height: 13px;
+}
+html[data-look="glass"] .win-page {
+  padding: 22px 40px 56px;
+}
+html[data-look="glass"] .settings-side {
+  margin: 10px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+}
+
+/* Content: quiet surfaces, no hard outlines, large calm titles. */
+html[data-look="glass"] .frost {
+  background-color: rgba(255, 255, 255, 0.045);
+  border-color: transparent;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+html[data-look="glass"] a.frost:hover,
+html[data-look="glass"] button.frost:hover {
+  background-color: rgba(255, 255, 255, 0.075);
+  border-color: transparent;
+}
+html[data-look="glass"] .card-head {
+  border-bottom-color: rgba(255, 255, 255, 0.045);
+  padding-top: 18px;
+}
+html[data-look="glass"] .page-title {
+  font-size: 34px;
+  letter-spacing: -0.032em;
+}
+html[data-look="glass"] .kicker {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: var(--ink-2);
+}
+html[data-look="glass"] .btn-secondary {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 8px -4px rgba(0, 0, 0, 0.5);
+}
+html[data-look="glass"] .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+html[data-look="glass"] .field {
+  border-color: transparent;
+  background-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+html[data-look="glass"] .field:focus {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent-rgb) / 0.7),
+    0 0 0 4px rgb(var(--accent-rgb) / 0.18);
+}
+
+/* Home: widgets of clear glass over the wallpaper. */
+html[data-look="glass"] .home-panel {
+  -webkit-backdrop-filter: blur(40px) saturate(190%);
+  backdrop-filter: blur(40px) saturate(190%);
+  background-color: rgba(22, 22, 26, 0.46);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 160px);
+  border-radius: 28px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 30px 70px -34px rgba(0, 0, 0, 0.7);
+}
+html[data-look="glass"] .home-panel > header {
+  height: 54px;
+  border-bottom-color: transparent;
+  padding-inline: 20px;
+}
+
+/* The brand page's color cards. */
+.brand-swatch {
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+}
+html[data-look="glass"][data-wm-busy] .win-inner,
+html[data-look="glass"][data-solid="1"] .win-inner {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: rgb(27, 27, 30);
+}

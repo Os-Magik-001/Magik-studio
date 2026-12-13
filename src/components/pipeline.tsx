@@ -1,7 +1,11 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { STEPS, WHO, type NextStep, type StepKey, type StepState, type Who } from "@/lib/pipeline";
 import { cx } from "@/components/ui";
+import { useT } from "@/components/i18n";
+import { l, type L } from "@/lib/i18n";
 
 // The pipeline's building blocks: who a video waits on, its next step, and the numbered steps of
 // a video's page with a bar to jump between them.
@@ -20,22 +24,23 @@ export function WhoDot({ who, className }: { who: Who; className?: string }) {
 
 // "Next: send the script to the client · waiting on the studio", with a link to the step.
 export function NextStepBanner({ next, href, extra }: { next: NextStep; href: string; extra?: ReactNode }) {
+  const t = useT();
   const done = next.who === "done";
   return (
     <div className={cx("flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[20px] border px-4 py-3", done ? "border-success/30 bg-success-soft" : "border-accent/25 bg-accent-soft")}>
       <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
         <WhoDot who={next.who} className="h-2.5 w-2.5" />
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold tracking-[0.18em] text-muted uppercase">{done ? "Finished" : "Next step"}</div>
-          <div className="text-sm font-medium text-ink">{next.label}</div>
+          <div className="text-[11px] font-semibold tracking-[0.18em] text-muted uppercase">{done ? t("Finished", "Terminé") : t("Next step", "Prochaine étape")}</div>
+          <div className="text-sm font-medium text-ink">{t(next.label)}</div>
         </div>
       </div>
       {!done && (
         <div className="flex items-center gap-4 pl-5.5 @min-[40rem]:pl-0">
-          <span className="text-xs text-muted">Waiting on {WHO[next.who].label.toLowerCase()}</span>
+          <span className="text-xs text-muted">{t("Waiting on", "En attente de")} {t(WHO[next.who].label).toLowerCase()}</span>
           {extra}
           <a href={href} className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-            Go there <ArrowRight size={13} aria-hidden />
+            {t("Go there", "Y aller")} <ArrowRight size={13} aria-hidden />
           </a>
         </div>
       )}
@@ -60,12 +65,13 @@ function StepMark({ n, state }: { n: number; state: StepState }) {
   );
 }
 
-const STATE_LABEL: Record<StepState, string> = { done: "done", current: "current step", todo: "to do", optional: "optional" };
+const STATE_LABEL: Record<StepState, L> = { done: l("done", "fait"), current: l("current step", "étape en cours"), todo: l("to do", "à faire"), optional: l("optional", "facultatif") };
 
 // The bar under the header: every step, its state, a jump link.
 export function StepNav({ states }: { states: Record<StepKey, StepState> }) {
+  const t = useT();
   return (
-    <nav aria-label="Steps" className="glass z-20 -mx-1 mb-6 overflow-x-auto rounded-full p-1 @min-[48rem]:sticky @min-[48rem]:top-3">
+    <nav aria-label={t("Steps", "Étapes")} className="glass z-20 -mx-1 mb-6 overflow-x-auto rounded-full p-1 @min-[48rem]:sticky @min-[48rem]:top-3">
       <ol className="flex min-w-max items-center gap-0.5">
         {STEPS.map((s, i) => (
           <li key={s.key}>
@@ -85,8 +91,8 @@ export function StepNav({ states }: { states: Record<StepKey, StepState> }) {
               >
                 {states[s.key] === "done" ? <Check size={11} strokeWidth={3} aria-hidden /> : i + 1}
               </span>
-              {s.label}
-              <span className="sr-only">({STATE_LABEL[states[s.key]]})</span>
+              {t(s.label)}
+              <span className="sr-only">({t(STATE_LABEL[states[s.key]])})</span>
             </a>
           </li>
         ))}
@@ -113,6 +119,7 @@ export function StepCard({
   children?: ReactNode;
   bodyClassName?: string;
 }) {
+  const t = useT();
   const n = STEPS.findIndex((s) => s.key === step) + 1;
   return (
     <section id={step} aria-labelledby={`${step}-title`} className={cx("frost scroll-mt-20 rounded-[22px]", state === "current" && "ring-1 ring-accent/35")}>
@@ -122,7 +129,7 @@ export function StepCard({
           <div className="min-w-0">
             <h2 id={`${step}-title`} className="text-[15px] font-semibold text-ink">
               {title}
-              {state === "optional" && <span className="ml-2 text-xs font-normal text-muted">optional</span>}
+              {state === "optional" && <span className="ml-2 text-xs font-normal text-muted">{t("optional", "facultatif")}</span>}
             </h2>
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>

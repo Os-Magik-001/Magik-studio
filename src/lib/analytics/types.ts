@@ -2,19 +2,21 @@
 // (what is drawn). A "page" here is anything with numbers of its own: an Instagram account, a
 // Facebook Page, a YouTube channel, a website, or a site as Google Search sees it.
 
+import { l, type L } from "@/lib/i18n";
+
 export const KINDS = ["instagram", "facebook", "youtube", "website", "search"] as const;
 export type Kind = (typeof KINDS)[number];
 export type Provider = "meta" | "google" | "sample";
 
 // The colour a page keeps in every chart. The order is the one the palette was checked in
 // (colour-blind safe side by side on the windows' dark glass): don't reorder or add without
-// checking again.
-export const KIND: Record<Kind, { name: string; color: string; social: boolean; provider: Exclude<Provider, "sample">; audience: string }> = {
-  instagram: { name: "Instagram", color: "#d55181", social: true, provider: "meta", audience: "followers" },
-  facebook: { name: "Facebook", color: "#3987e5", social: true, provider: "meta", audience: "followers" },
-  youtube: { name: "YouTube", color: "#d95926", social: true, provider: "google", audience: "subscribers" },
-  website: { name: "Website", color: "#199e70", social: false, provider: "google", audience: "visitors" },
-  search: { name: "Google Search", color: "#c98500", social: false, provider: "google", audience: "searchers" },
+// checking again. Names in English and French: show them with t().
+export const KIND: Record<Kind, { name: L; color: string; social: boolean; provider: Exclude<Provider, "sample">; audience: L }> = {
+  instagram: { name: l("Instagram", "Instagram"), color: "#d55181", social: true, provider: "meta", audience: l("followers", "abonnés") },
+  facebook: { name: l("Facebook", "Facebook"), color: "#3987e5", social: true, provider: "meta", audience: l("followers", "abonnés") },
+  youtube: { name: l("YouTube", "YouTube"), color: "#d95926", social: true, provider: "google", audience: l("subscribers", "abonnés") },
+  website: { name: l("Website", "Site web"), color: "#199e70", social: false, provider: "google", audience: l("visitors", "visiteurs") },
+  search: { name: l("Google Search", "Recherche Google"), color: "#c98500", social: false, provider: "google", audience: l("searchers", "internautes") },
 };
 
 export const isKind = (v: unknown): v is Kind => typeof v === "string" && (KINDS as readonly string[]).includes(v);
@@ -49,15 +51,15 @@ export type DayMetrics = {
 export type MetricKey = Exclude<keyof DayMetrics, "channels">;
 
 export type PostKind = "reel" | "video" | "short" | "image" | "carousel" | "text" | "link" | "live";
-export const POST_KIND: Record<PostKind, { one: string; many: string }> = {
-  reel: { one: "Reel", many: "Reels" },
-  video: { one: "Video", many: "Videos" },
-  short: { one: "Short", many: "Shorts" },
-  image: { one: "Photo", many: "Photos" },
-  carousel: { one: "Carousel", many: "Carousels" },
-  text: { one: "Text post", many: "Text posts" },
-  link: { one: "Link post", many: "Link posts" },
-  live: { one: "Live", many: "Lives" },
+export const POST_KIND: Record<PostKind, { one: L; many: L }> = {
+  reel: { one: l("Reel", "Reel"), many: l("Reels", "Reels") },
+  video: { one: l("Video", "Vidéo"), many: l("Videos", "Vidéos") },
+  short: { one: l("Short", "Short"), many: l("Shorts", "Shorts") },
+  image: { one: l("Photo", "Photo"), many: l("Photos", "Photos") },
+  carousel: { one: l("Carousel", "Carrousel"), many: l("Carousels", "Carrousels") },
+  text: { one: l("Text post", "Publication texte"), many: l("Text posts", "Publications texte") },
+  link: { one: l("Link post", "Publication lien"), many: l("Link posts", "Publications lien") },
+  live: { one: l("Live", "Direct"), many: l("Lives", "Directs") },
 };
 
 export type PostMetrics = {

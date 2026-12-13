@@ -28,9 +28,10 @@ export type Brand = {
   wallpaper: string;
   // Motchi, the desktop's assistant.
   mascot: boolean;
-  // How the desktop is drawn: "classic" (glass icons, the greeting in full) or "simple" (line
-  // icons in the accent colour, a plain greeting, calmer panels).
-  look: "classic" | "simple";
+  // How the desktop is drawn: "classic" (glass icons, the greeting in full), "simple" (line
+  // icons in the accent colour, a plain greeting, calmer panels) or "glass" (Apple's Liquid Glass:
+  // clear glass icons, floating glass bars and controls, calm large type).
+  look: "classic" | "simple" | "glass";
   // Apps this studio doesn't use (ids of @/lib/apps): out of the Dock, and their pages closed.
   hiddenApps: string[];
 };
@@ -75,7 +76,7 @@ export const BrandRecord = z
     accent: z.string().regex(HEX),
     wallpaper: z.string().regex(/^[a-z0-9-]{1,30}$/),
     mascot: z.boolean(),
-    look: z.enum(["classic", "simple"]),
+    look: z.enum(["classic", "simple", "glass"]),
     hiddenApps: z.array(z.string().regex(/^[a-z-]{1,30}$/)).max(30),
   })
   .partial();

@@ -8,11 +8,16 @@ import { PageHeader } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
 import { ChangeRequest, InterestButton } from "./website-forms";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Website" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Website", "Site web") };
+}
 
 // The client's website made with the studio: a live preview when there is one, or what's coming.
 export default async function WebsitePage() {
+  const t = await getT();
   await requireApp("website");
   const viewer = await requireRole("client");
   const brand = await getBrand();
@@ -27,17 +32,17 @@ export default async function WebsitePage() {
     return (
       <WindowPage>
         <PageHeader
-          title="Your website"
-          description={`${client?.name}'s website, made with ${brand.short}.`}
+          title={t("Your website", "Votre site web")}
+          description={t(`${client?.name}'s website, made with ${brand.short}.`, `Le site web de ${client?.name}, fait avec ${brand.short}.`)}
           actions={
             <>
               {client?.site_admin_url && (
                 <a href={client.site_admin_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
-                  <PenLine size={14} aria-hidden /> Edit my website
+                  <PenLine size={14} aria-hidden /> {t("Edit my website", "Modifier mon site web")}
                 </a>
               )}
               <a href={url} target="_blank" rel="noreferrer" className="glass-tint inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold">
-                Open <ExternalLink size={14} aria-hidden />
+                {t("Open", "Ouvrir")} <ExternalLink size={14} aria-hidden />
               </a>
             </>
           }
@@ -54,14 +59,14 @@ export default async function WebsitePage() {
             </span>
           </div>
           {embed ? (
-            <iframe src={url} title={`${client?.name} website`} className="block h-[min(70vh,760px)] w-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" loading="lazy" />
+            <iframe src={url} title={t(`${client?.name} website`, `Site web de ${client?.name}`)} className="block h-[min(70vh,760px)] w-full bg-white" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" loading="lazy" />
           ) : (
             <div className="flex flex-col items-center px-6 py-16 text-center">
               <Globe size={44} className="text-accent" aria-hidden />
               <p className="mt-4 text-[16px] font-semibold text-ink">{host}</p>
-              <p className="mt-1 max-w-sm text-[13.5px] text-muted">Your website opens in its own tab.</p>
+              <p className="mt-1 max-w-sm text-[13.5px] text-muted">{t("Your website opens in its own tab.", "Votre site web s'ouvre dans un nouvel onglet.")}</p>
               <a href={url} target="_blank" rel="noreferrer" className="glass-tint mt-5 inline-flex h-10 items-center gap-1.5 rounded-full px-5 text-[14px] font-semibold">
-                Open your website <ExternalLink size={14} aria-hidden />
+                {t("Open your website", "Ouvrir votre site web")} <ExternalLink size={14} aria-hidden />
               </a>
             </div>
           )}
@@ -76,13 +81,13 @@ export default async function WebsitePage() {
   if (status === "building") {
     return (
       <WindowPage>
-        <PageHeader title="Your website" />
+        <PageHeader title={t("Your website", "Votre site web")} />
         <div className="flex flex-col items-center rounded-[22px] border border-white/10 bg-white/[0.03] px-6 py-16 text-center">
           <span className="flex h-16 w-16 items-center justify-center rounded-[18px] bg-accent-soft text-accent">
             <Hammer size={30} aria-hidden />
           </span>
-          <h2 className="mt-5 text-[20px] font-semibold text-ink">Your website is being built.</h2>
-          <p className="mt-2 max-w-md text-[13.5px] text-muted">The studio is working on it. It will open right here as soon as it&apos;s live.</p>
+          <h2 className="mt-5 text-[20px] font-semibold text-ink">{t("Your website is being built.", "Votre site web est en construction.")}</h2>
+          <p className="mt-2 max-w-md text-[13.5px] text-muted">{t("The studio is working on it. It will open right here once it's live.", "Le studio y travaille. Il s'ouvrira ici dès qu'il sera en ligne.")}</p>
           <div className="mt-6">
             <ChangeRequest />
           </div>
@@ -93,18 +98,18 @@ export default async function WebsitePage() {
 
   return (
     <WindowPage>
-      <PageHeader title="Website" />
+      <PageHeader title={t("Website", "Site web")} />
       <div className="relative overflow-hidden rounded-[24px] px-6 py-14 text-center shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]" style={{ background: "radial-gradient(90% 80% at 50% 0%, rgba(47,107,240,0.28), transparent 60%), rgba(255,255,255,0.03)" }}>
         <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-[18px] bg-info-soft text-[#64b5ff]">
           <Globe size={30} aria-hidden />
         </span>
-        <h2 className="mt-5 font-display text-[26px] font-bold tracking-tight text-ink">You don&apos;t have a website with {brand.short} yet.</h2>
-        <p className="mx-auto mt-2 max-w-lg text-[14px] text-ink-2">A website made to match your videos: your clients find you, see your work and book you, on any phone.</p>
+        <h2 className="mt-5 font-display text-[26px] font-bold tracking-tight text-ink">{t(`You don't have a website with ${brand.short} yet.`, `Vous n'avez pas encore de site web avec ${brand.short}.`)}</h2>
+        <p className="mx-auto mt-2 max-w-lg text-[14px] text-ink-2">{t("A website that matches your videos: clients find you, see your work and book you.", "Un site web assorti à vos vidéos : vos clients vous trouvent, voient votre travail et réservent.")}</p>
         <ul className="mx-auto mt-7 grid max-w-2xl gap-3 text-left @min-[40rem]:grid-cols-3">
           {[
-            { icon: Sparkles, title: "Your brand", text: "Your logo, your colors, your videos front and center." },
-            { icon: Smartphone, title: "Made for phones", text: "Fast and clear where your clients are." },
-            { icon: Search, title: "Easy to find", text: "Set up so people searching for you find you." },
+            { icon: Sparkles, title: t("Your brand", "Votre marque"), text: t("Your logo, your colors, your videos front and center.", "Votre logo, vos couleurs et vos vidéos bien en vue.") },
+            { icon: Smartphone, title: t("Made for phones", "Fait pour les téléphones"), text: t("Fast and clear where your clients are.", "Rapide et clair, là où sont vos clients.") },
+            { icon: Search, title: t("Easy to find", "Facile à trouver"), text: t("Set up so people searching for you find you.", "Conçu pour que ceux qui vous cherchent vous trouvent.") },
           ].map((b) => (
             <li key={b.title} className="frost rounded-[16px] p-4">
               <b.icon size={18} className="text-accent" aria-hidden />

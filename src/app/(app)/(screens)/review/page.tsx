@@ -8,14 +8,18 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { SegmentedNav } from "@/components/segmented";
 import { WindowPage } from "@/components/desktop/window-page";
 import { VideoGallery } from "@/components/videos/gallery";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Your videos" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Your videos", "Vos vidéos") };
+}
 
 type Show = "all" | "you" | "production" | "done";
 
 // The client's videos, as a gallery of frames.
 export default async function YourVideos({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
-  const viewer = await getViewer();
+  const [viewer, t] = await Promise.all([getViewer(), getT()]);
   if (viewer.role !== "client") redirect("/pipeline");
   const { show: asked } = await searchParams;
   const show: Show = asked === "you" || asked === "production" || asked === "done" ? asked : "all";
@@ -27,9 +31,13 @@ export default async function YourVideos({ searchParams }: { searchParams: Promi
 
   return (
     <WindowPage>
-      <PageHeader eyebrow={client} title="Your videos" description="Watch each cut, comment right on the moment you want changed, approve it, and download it." />
+      <PageHeader
+        eyebrow={client}
+        title={t("Your videos", "Vos vidéos")}
+        description={t("Watch each version, comment on the exact moment, approve and download.", "Regardez chaque version, commentez au moment précis, approuvez et téléchargez.")}
+      />
       {videos.length === 0 ? (
-        <EmptyState title="No videos yet">Your projects will show up here as soon as they start.</EmptyState>
+        <EmptyState title={t("No videos yet", "Aucune vidéo pour l'instant")}>{t("Your projects will show up here as soon as they start.", "Vos projets apparaîtront ici dès qu'ils commencent.")}</EmptyState>
       ) : (
         <>
           {forYou.length > 0 && (
@@ -54,14 +62,14 @@ export default async function YourVideos({ searchParams }: { searchParams: Promi
             <SegmentedNav
               active={show}
               items={[
-                { key: "all", label: "All", href: "/review", count: videos.length },
-                { key: "you", label: "For you", href: "/review?show=you", count: forYou.length },
-                { key: "production", label: "In production", href: "/review?show=production" },
-                { key: "done", label: "Approved", href: "/review?show=done" },
+                { key: "all", label: t("All", "Toutes"), href: "/review", count: videos.length },
+                { key: "you", label: t("For you", "Pour vous"), href: "/review?show=you", count: forYou.length },
+                { key: "production", label: t("In production", "En production"), href: "/review?show=production" },
+                { key: "done", label: t("Approved", "Approuvées"), href: "/review?show=done" },
               ]}
             />
           </div>
-          {list.length ? <VideoGallery videos={list} client={client} /> : <EmptyState title="Nothing here right now." />}
+          {list.length ? <VideoGallery videos={list} client={client} /> : <EmptyState title={t("Nothing here right now.", "Rien ici pour le moment.")} />}
         </>
       )}
     </WindowPage>

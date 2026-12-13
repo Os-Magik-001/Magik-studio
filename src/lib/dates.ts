@@ -1,4 +1,6 @@
-// Date formatting shared by server and client components.
+// Date formatting shared by server and client components, in the person's language.
+
+import { localeOf, type Lang } from "@/lib/i18n";
 
 export const PRESETS = {
   date: { dateStyle: "medium" },
@@ -12,17 +14,17 @@ export const PRESETS = {
 
 export type DatePreset = keyof typeof PRESETS;
 
-export function formatDate(value: string | Date, preset: DatePreset, local: boolean) {
+export function formatDate(value: string | Date, preset: DatePreset, local: boolean, lang: Lang = "en") {
   const d = typeof value === "string" ? new Date(value) : value;
-  return new Intl.DateTimeFormat(local ? undefined : "en-US", {
+  return new Intl.DateTimeFormat(localeOf(lang), {
     ...PRESETS[preset],
     ...(local ? {} : { timeZone: "UTC" }),
   }).format(d);
 }
 
 // For calendar dates without a time (e.g. a due date): never shift across timezones.
-export function formatCalendarDate(isoDate: string, preset: DatePreset = "dayMonth") {
-  return new Intl.DateTimeFormat("en-US", { ...PRESETS[preset], timeZone: "UTC" }).format(
+export function formatCalendarDate(isoDate: string, preset: DatePreset = "dayMonth", lang: Lang = "en") {
+  return new Intl.DateTimeFormat(localeOf(lang), { ...PRESETS[preset], timeZone: "UTC" }).format(
     new Date(isoDate + "T00:00:00Z"),
   );
 }

@@ -3,7 +3,7 @@ import "server-only";
 // Stand-in answers for the agents, for testing the studio's flow on a local copy without calling
 // Claude. Only with MAGIK_FAKE_AGENTS=1, and never in production.
 
-export type FakeKind = "strategy" | "plan" | "script" | "adapt" | "revise" | "design" | "invoice" | "logos";
+export type FakeKind = "strategy" | "fonts" | "plan" | "script" | "adapt" | "revise" | "design" | "invoice" | "logos";
 
 export const fakeAgents = () => process.env.MAGIK_FAKE_AGENTS === "1" && process.env.NODE_ENV !== "production";
 
@@ -36,11 +36,22 @@ function strategy(name: string) {
     ],
     charte: {
       palette: [
-        { name: "Cream", hex: "#F6EBD9", role: "background" },
-        { name: "Crust", hex: "#8B5A2B", role: "primary" },
-        { name: "Butter", hex: "#F2C14E", role: "accent" },
-        { name: "Espresso", hex: "#2B1D14", role: "text" },
+        { name: "Brioche Crust", hex: "#8B5A2B", role: "primary", why: "The colour of the bake itself: titles, the end card." },
+        { name: "Butter Gold", hex: "#F2C14E", role: "accent", why: "The one word that matters in each caption." },
+        { name: "Morning Cream", hex: "#F6EBD9", role: "secondary", why: "Soft panels and the logo's ground." },
+        { name: "Espresso", hex: "#2B1D14", role: "background", why: "Deep enough for white text over any shot." },
+        { name: "Flour White", hex: "#FFFDF8", role: "text", why: "Captions that read on footage." },
       ],
+      type: {
+        fonts: { title: "poppins", accent: "dmserif", text: "inter" },
+        colors: { title: "#F6EBD9", accent: "#F2C14E", text: "#FFFDF8", highlight: "#F2C14E", background: "#2B1D14" },
+        why: "A round, warm title like the bakery's sign, a soft serif italic for the craft, and a clear sans for captions.",
+        options: [
+          { fonts: { title: "bebas", accent: "playfair", text: "inter" }, mood: "Cleaner, more upscale" },
+          { fonts: { title: "montserrat", accent: "cormorant", text: "manrope" }, mood: "Soft and refined" },
+          { fonts: { title: "anton", accent: "instrument", text: "poppins" }, mood: "Bolder, more urban" },
+        ],
+      },
       fonts: { headline: "DM Serif Display", body: "Inter", notes: "The serif carries the craft; Inter keeps captions easy to read on a phone." },
       typography: ["Sentence case, never all caps", "One idea per screen, 3 to 6 words", "Key word in butter gold"],
       captions: { preset: "editorial", highlight: "#F2C14E", notes: "French on screen, English subtitles. Never cover the dough or the hands." },
@@ -108,6 +119,13 @@ function script(prompt: string) {
 
 const FAKES: Record<FakeKind, (prompt: string, name: string) => unknown> = {
   strategy: (_, name) => strategy(name),
+  fonts: () => ({
+    options: [
+      { fonts: { title: "bebas", accent: "bodoni", text: "inter" }, mood: "Elegant and sharp" },
+      { fonts: { title: "unbounded", accent: "instrument", text: "space" }, mood: "Modern and bold" },
+      { fonts: { title: "oswald", accent: "cormorant", text: "manrope" }, mood: "Calm and classic" },
+    ],
+  }),
   plan: (prompt) => plan(prompt),
   script: (prompt) => script(prompt),
   revise: (prompt) => ({ ...script(prompt), reply: "Done: I tightened the hook and moved the crack earlier." }),

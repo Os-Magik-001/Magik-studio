@@ -7,26 +7,28 @@ import { parseReferenceLink, REFERENCE_FOCUS, WATCHABLE } from "@/lib/reference-
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
+import { getT } from "@/lib/i18n-server";
 
 // The studio managers and editors add reels and videos as references ("make it like this") for
 // one video, or for every video of a client. The engine watches each one and breaks it down; the
 // scriptwriter, the motion director, the editor and the sound designer work from it.
 export async function addReference(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = optionalText(formData, "videoId");
   let clientId = text(formData, "clientId");
   if (videoId) {
     const video = await clientVideo(videoId);
-    if (!video) return fail("Video not found.");
+    if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
     clientId = video.client_id;
   } else {
-    if (!/^[0-9a-f-]{36}$/i.test(clientId)) return fail("Client not found.");
+    if (!/^[0-9a-f-]{36}$/i.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
     const { data: client } = await (await createClient()).from("clients").select("id").eq("id", clientId).maybeSingle();
-    if (!client) return fail("Client not found.");
+    if (!client) return fail(t("Client not found.", "Client introuvable."));
   }
 
   const link = parseReferenceLink(text(formData, "link"));
-  if ("error" in link) return fail(link.error);
+  if ("error" in link) return fail(t(link.error));
   const focus = formData.getAll("focus").map(String).filter((f) => REFERENCE_FOCUS.some((x) => x.value === f));
   const forVideo = videoId && text(formData, "scope") !== "client" ? videoId : null;
   const { error } = await (await agencyDb())
@@ -40,12 +42,12 @@ export async function addReference(_: ActionResult, formData: FormData): Promise
       note: optionalText(formData, "note")?.slice(0, 2000) ?? null,
       created_by: viewer.id,
     });
-  if (error) return fail(error.code === "23505" ? "That link is already a reference here." : "Couldn't add the reference.");
+  if (error) return fail(error.code === "23505" ? t("That link is already a reference here.", "Ce lien est déjà une référence ici.") : t("Couldn't add the reference.", "Impossible d'ajouter la référence."));
   refresh();
   return done(
     WATCHABLE.includes(link.platform)
-      ? "Added. The engine watches it in a minute or two, then every agent works from it."
-      : "Added. YouTube and Vimeo don't allow downloads, so the agents work from its title and your note.",
+      ? t("Added. The engine watches it in a minute or two, then every agent works from it.", "Ajoutée. Le moteur la regarde d'ici une minute ou deux, puis chaque agent s'en sert.")
+      : t("Added. YouTube and Vimeo don't allow downloads, so the agents work from its title and your note.", "Ajoutée. YouTube et Vimeo ne permettent pas le téléchargement : les agents se servent du titre et de votre note."),
   );
 }
 

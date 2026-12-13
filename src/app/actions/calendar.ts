@@ -1,6 +1,7 @@
 "use server";
 
 import { getViewer } from "@/lib/auth";
+import { getT } from "@/lib/i18n-server";
 import { EVENT_COLORS, POST_PLATFORMS } from "@/lib/calendar";
 import { deliver } from "@/lib/notify";
 import { createClient } from "@/lib/supabase/server";
@@ -30,12 +31,13 @@ const validInstant = (s: string) => typeof s === "string" && Number.isFinite(Dat
 
 export async function saveEvent(input: EventInput): Promise<Result> {
   const viewer = await getViewer();
+  const t = await getT();
   const title = String(input.title ?? "").trim().slice(0, 200);
-  if (!title) return { ok: false, error: "Give the event a title." };
-  if (!validInstant(input.start) || !validInstant(input.end)) return { ok: false, error: "Pick when it starts and ends." };
+  if (!title) return { ok: false, error: t("Give the event a title.", "Donnez un titre à l'événement.") };
+  if (!validInstant(input.start) || !validInstant(input.end)) return { ok: false, error: t("Pick when it starts and ends.", "Choisissez le début et la fin.") };
   const start = new Date(input.start).toISOString();
   const end = new Date(input.end).toISOString();
-  if (end < start) return { ok: false, error: "It can't end before it starts." };
+  if (end < start) return { ok: false, error: t("It can't end before it starts.", "La fin ne peut pas précéder le début.") };
   const color = (EVENT_COLORS as readonly string[]).includes(input.color) ? input.color : "blue";
   // A client shares their events with the studio (their own company), nobody else's.
   const clientId = viewer.role === "client" ? (input.clientId ? viewer.clientId : null) : input.clientId && UUID.test(input.clientId) ? input.clientId : null;
@@ -56,10 +58,10 @@ export async function saveEvent(input: EventInput): Promise<Result> {
   let id = input.id && UUID.test(input.id) ? input.id : null;
   if (id) {
     const { data, error } = await supabase.from("calendar_events").update(row).eq("id", id).select("id").maybeSingle();
-    if (error || !data) return { ok: false, error: "Couldn't save the event." };
+    if (error || !data) return { ok: false, error: t("Couldn't save the event.", "Impossible d'enregistrer l'événement.") };
   } else {
     const { data, error } = await supabase.from("calendar_events").insert({ ...row, owner_id: viewer.id }).select("id").single();
-    if (error || !data) return { ok: false, error: "Couldn't save the event." };
+    if (error || !data) return { ok: false, error: t("Couldn't save the event.", "Impossible d'enregistrer l'événement.") };
     id = data.id;
   }
 
@@ -85,7 +87,8 @@ export async function saveEvent(input: EventInput): Promise<Result> {
 
 export async function moveEvent(id: string, start: string, end: string): Promise<Result> {
   await getViewer();
-  if (!UUID.test(id) || !validInstant(start) || !validInstant(end) || end < start) return { ok: false, error: "Couldn't move the event." };
+  const t = await getT();
+  if (!UUID.test(id) || !validInstant(start) || !validInstant(end) || end < start) return { ok: false, error: t("Couldn't move the event.", "Impossible de déplacer l'événement.") };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("calendar_events")
@@ -93,28 +96,30 @@ export async function moveEvent(id: string, start: string, end: string): Promise
     .eq("id", id)
     .select("id")
     .maybeSingle();
-  if (error || !data) return { ok: false, error: "You can't move this event." };
+  if (error || !data) return { ok: false, error: t("You can't move this event.", "Vous ne pouvez pas déplacer cet événement.") };
   return { ok: true, id };
 }
 
 export async function deleteEvent(id: string): Promise<Result> {
   await getViewer();
-  if (!UUID.test(id)) return { ok: false, error: "Unknown event." };
+  const t = await getT();
+  if (!UUID.test(id)) return { ok: false, error: t("Unknown event.", "Événement inconnu.") };
   const supabase = await createClient();
   const { error, count } = await supabase.from("calendar_events").delete({ count: "exact" }).eq("id", id);
-  if (error || !count) return { ok: false, error: "You can't delete this event." };
+  if (error || !count) return { ok: false, error: t("You can't delete this event.", "Vous ne pouvez pas supprimer cet événement.") };
   return { ok: true, id };
 }
 
 // When (and where) a video goes out: the studio sets it, the client sees it in their calendar.
 export async function setPostDate(videoId: string, postAt: string | null, platforms?: string[]): Promise<Result> {
   const viewer = await getViewer();
-  if (viewer.role !== "admin" && viewer.role !== "editor") return { ok: false, error: "Only the studio sets posting dates." };
-  if (!UUID.test(videoId) || (postAt !== null && !validInstant(postAt))) return { ok: false, error: "Pick a date." };
+  const t = await getT();
+  if (viewer.role !== "admin" && viewer.role !== "editor") return { ok: false, error: t("Only the studio sets posting dates.", "Seul le studio fixe les dates de publication.") };
+  if (!UUID.test(videoId) || (postAt !== null && !validInstant(postAt))) return { ok: false, error: t("Pick a date.", "Choisissez une date.") };
   const patch: { post_at: string | null; post_platforms?: string[] } = { post_at: postAt ? new Date(postAt).toISOString() : null };
   if (platforms) patch.post_platforms = platforms.filter((p) => (POST_PLATFORMS as readonly string[]).includes(p));
   const supabase = await createClient();
   const { data, error } = await supabase.from("videos").update(patch).eq("id", videoId).select("id").maybeSingle();
-  if (error || !data) return { ok: false, error: "Couldn't save the posting date." };
+  if (error || !data) return { ok: false, error: t("Couldn't save the posting date.", "Impossible d'enregistrer la date de publication.") };
   return { ok: true, id: videoId };
 }

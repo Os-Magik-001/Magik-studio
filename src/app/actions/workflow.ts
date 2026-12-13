@@ -21,6 +21,8 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { formatTimecode, parseShotList, videoStatusIndex, type VideoStatus } from "@/lib/workflow";
 import { parseTypography } from "@/lib/typography";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
+import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
 
 // Moves a video forward, never backwards (e.g. a late footage upload doesn't undo "editing").
 async function advance(videoId: string, to: VideoStatus) {
@@ -36,21 +38,30 @@ const setStatus = async (videoId: string, status: VideoStatus) =>
 
 export async function saveDesignTemplates(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
-  if (!(await visibleVideo(videoId))) return fail("Video not found.");
+  if (!(await visibleVideo(videoId))) return fail(t("Video not found.", "Vidéo introuvable."));
   const ids = [...new Set(formData.getAll("templates").map(String))].filter((id) => templateById(id) || /^prompt:[0-9a-f-]{36}$/i.test(id)).slice(0, 6);
   const { error } = await (await createClient()).from("scripts").upsert({ video_id: videoId, design_templates: ids });
-  if (error) return fail("Couldn't save the templates.");
+  if (error) return fail(t("Couldn't save the templates.", "Impossible d'enregistrer les modèles."));
   refresh();
-  return done(ids.length ? `${ids.length} template${ids.length > 1 ? "s" : ""} chosen: the motion director follows ${ids.length > 1 ? "them" : "it"}.` : "No template chosen: the motion director picks.");
+  return done(
+    ids.length
+      ? t(
+          `${ids.length} template${ids.length > 1 ? "s" : ""} chosen: the motion director follows ${ids.length > 1 ? "them" : "it"}.`,
+          `${ids.length} modèle${ids.length > 1 ? "s" : ""} choisi${ids.length > 1 ? "s" : ""} : le directeur motion ${ids.length > 1 ? "les" : "le"} suit.`,
+        )
+      : t("No template chosen: the motion director picks.", "Aucun modèle choisi : le directeur motion choisit."),
+  );
 }
 
 export async function directMotion(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
+  const t = await getT();
   if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
   const video = await clientVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const supabase = await createClient();
   const admin = await agencyDb();
@@ -64,7 +75,7 @@ export async function directMotion(_: ActionResult, formData: FormData): Promise
     motionLibrary([video.title, video.brief].filter(Boolean).join(" ")),
     loadReferences(video.client_id, videoId),
   ]);
-  if (!script || (!script.body.trim() && !script.edit_prompt?.trim())) return fail("Write the script first: the motion director designs from it.");
+  if (!script || (!script.body.trim() && !script.edit_prompt?.trim())) return fail(t("Write the script first: the motion director designs from it.", "Écrivez d'abord le script : le directeur motion part de celui-ci."));
 
   let brief;
   try {
@@ -86,18 +97,25 @@ export async function directMotion(_: ActionResult, formData: FormData): Promise
       references: describeReferences(references, "motion"),
     }, supabase);
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "The motion director couldn't finish.");
+    return fail(e instanceof Error ? friendlyError(e.message, t.lang) : t("The motion director couldn't finish.", "Le directeur motion n'a pas pu terminer."));
   }
   refresh();
-  return done(`The motion director designed ${brief.scenes.length} scene${brief.scenes.length > 1 ? "s" : ""}. The engine's motion designer builds them in the edit.`);
+  const n = brief.scenes.length;
+  return done(
+    t(
+      `The motion director designed ${n} scene${n > 1 ? "s" : ""}. The engine's motion designer builds them in the edit.`,
+      `Le directeur motion a conçu ${n} scène${n > 1 ? "s" : ""}. Le moteur de montage les construit pendant le montage.`,
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- script
 
 export async function saveScript(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
-  if (!(await visibleVideo(videoId))) return fail("Video not found.");
+  if (!(await visibleVideo(videoId))) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const shots = text(formData, "shots")
     .split("\n")
@@ -106,7 +124,7 @@ export async function saveScript(_: ActionResult, formData: FormData): Promise<A
 
   const supabase = await createClient();
   const { data: current } = await supabase.from("scripts").select("*").eq("video_id", videoId).maybeSingle();
-  if (current?.status === "approved") return fail("This script is approved. It can't be edited.");
+  if (current?.status === "approved") return fail(t("This script is approved. It can't be edited.", "Ce script est approuvé. Il ne peut plus être modifié."));
 
   const version: Version = {
     body: text(formData, "body"),
@@ -125,10 +143,10 @@ export async function saveScript(_: ActionResult, formData: FormData): Promise<A
     // Editing a script the client asked to change puts it back in draft.
     status: "draft",
   });
-  if (error) return fail("Couldn't save the script.");
+  if (error) return fail(t("Couldn't save the script.", "Impossible d'enregistrer le script."));
   if (current ? !sameVersion(current, version) : version.body || version.edit_prompt) await recordHandEdit(videoId, viewer.id, current, version);
   refresh();
-  return done("Script saved.");
+  return done(t("Script saved.", "Script enregistré."));
 }
 
 // Saves by the same person a few minutes apart are one version, not a version per click.
@@ -153,23 +171,30 @@ async function recordHandEdit(videoId: string, by: string, before: CurrentScript
 // script, the videographer's shoot plan and the edit prompt (@/lib/scripts writeScript).
 export async function draftScriptWithClaude(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
-  if (!(await visibleVideo(videoId))) return fail("Video not found.");
+  if (!(await visibleVideo(videoId))) return fail(t("Video not found.", "Vidéo introuvable."));
 
   let made;
   try {
     made = await writeScript(videoId, { by: viewer.id, notes: text(formData, "notes"), db: await createClient() });
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "The scriptwriter couldn't draft the script.");
+    return fail(e instanceof Error ? friendlyError(e.message, t.lang) : t("The scriptwriter couldn't draft the script.", "Le scénariste n'a pas pu écrire le script."));
   }
   refresh();
-  const designed = made.design === "done" ? " The motion director designed the scenes." : made.design === "failed" ? " The motion director couldn't design it: press Design the motion." : "";
-  const remembered = made.remembered ? ` It remembered the client's ${made.remembered} other video${made.remembered > 1 ? "s" : ""}.` : "";
+  const designed =
+    made.design === "done"
+      ? t(" The motion director designed the scenes.", " Le directeur motion a conçu les scènes.")
+      : made.design === "failed"
+        ? t(" The motion director couldn't design it: press Design the motion.", " Le directeur motion n'a pas pu le concevoir : appuyez sur « Concevoir le motion design ».")
+        : "";
+  const r = made.remembered;
+  const remembered = r ? t(` It remembered the client's ${r} other video${r > 1 ? "s" : ""}.`, ` Il a tenu compte de ${r > 1 ? `${r} autres vidéos` : "1 autre vidéo"} du client.`) : "";
   return done(
     made.hasStrategy
-      ? `Script, shoot plan and edit prompt are ready.${designed}${remembered} Review them before sending to the client.`
-      : `Script ready.${designed}${remembered} Run the brand strategist on the client page for sharper scripts.`,
+      ? t(`Script, shoot plan and edit prompt are ready.${designed}${remembered} Review them before sending to the client.`, `Le script, le plan de tournage et le prompt de montage sont prêts.${designed}${remembered} Relisez-les avant de les envoyer au client.`)
+      : t(`Script ready.${designed}${remembered} Run the brand strategist on the client page for sharper scripts.`, `Script prêt.${designed}${remembered} Lancez le stratège de marque sur la page du client pour des scripts plus précis.`),
   );
 }
 
@@ -177,19 +202,29 @@ export async function draftScriptWithClaude(_: ActionResult, formData: FormData)
 // writers' room. Each round is a new version in the thread, so it can be undone.
 export async function reviseScriptWithClaude(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   if (!claudeConfigured()) return fail(notConnected(await getBrand()));
   const videoId = text(formData, "videoId");
-  if (!(await visibleVideo(videoId))) return fail("Video not found.");
+  if (!(await visibleVideo(videoId))) return fail(t("Video not found.", "Vidéo introuvable."));
 
   let made;
   try {
     made = await reviseWithScriptwriter(videoId, { by: viewer.id, asked: text(formData, "request"), useClientNote: formData.get("useClientNote") === "1", db: await createClient() });
   } catch (e) {
-    return fail(e instanceof Error ? e.message : "The scriptwriter couldn't make the changes.");
+    return fail(e instanceof Error ? friendlyError(e.message, t.lang) : t("The scriptwriter couldn't make the changes.", "Le scénariste n'a pas pu faire les modifications."));
   }
   refresh();
-  const designed = made.design === "done" ? " The motion director updated the design." : made.design === "failed" ? " The design couldn't follow: press Design the motion." : "";
-  return done(made.backToClient ? `Done. The script itself changed, so it needs the client's approval again.${designed}` : `Done. The changes are saved.${designed}`);
+  const designed =
+    made.design === "done"
+      ? t(" The motion director updated the design.", " Le directeur motion a mis à jour la conception.")
+      : made.design === "failed"
+        ? t(" The design couldn't follow: press Design the motion.", " La conception n'a pas pu suivre : appuyez sur « Concevoir le motion design ».")
+        : "";
+  return done(
+    made.backToClient
+      ? t(`Done. The script itself changed, so it needs the client's approval again.${designed}`, `Terminé. Le texte du script a changé : il doit être approuvé de nouveau par le client.${designed}`)
+      : t(`Done. The changes are saved.${designed}`, `Terminé. Les modifications sont enregistrées.${designed}`),
+  );
 }
 
 export async function restoreScriptRevision(formData: FormData) {
@@ -228,11 +263,12 @@ export async function restoreScriptRevision(formData: FormData) {
 // approval if asked, and start the edit right away when the footage is in.
 export async function fastTrackScript(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await clientVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
   const body = text(formData, "script");
-  if (!body) return fail("Paste the script first.");
+  if (!body) return fail(t("Paste the script first.", "Collez d'abord le script."));
   const writePrompt = formData.get("writePrompt") === "on";
   const skipApproval = formData.get("skipApproval") === "on";
   const startEdit = formData.get("startEdit") === "on";
@@ -278,7 +314,7 @@ export async function fastTrackScript(_: ActionResult, formData: FormData): Prom
       editPrompt = adapted.edit_prompt;
       shots = adapted.shots.map((s) => ({ text: s }));
     } catch (e) {
-      return fail(e instanceof Error ? e.message : "The scriptwriter couldn't write the edit prompt.");
+      return fail(e instanceof Error ? friendlyError(e.message, t.lang) : t("The scriptwriter couldn't write the edit prompt.", "Le scénariste n'a pas pu écrire le prompt de montage."));
     }
   }
 
@@ -295,7 +331,7 @@ export async function fastTrackScript(_: ActionResult, formData: FormData): Prom
     approved_at: skipApproval ? new Date().toISOString() : null,
     approved_by: skipApproval ? viewer.id : null,
   });
-  if (error) return fail("Couldn't save the script.");
+  if (error) return fail(t("Couldn't save the script.", "Impossible d'enregistrer le script."));
   // With Claude on, the motion director designs the scenes before the edit starts.
   if (writePrompt && isDesigned(kit?.graphics, current?.design_templates)) {
     await direct(videoId, {
@@ -321,28 +357,29 @@ export async function fastTrackScript(_: ActionResult, formData: FormData): Prom
   let started = false;
   if (startEdit && footageCount && !openJobs) {
     const { error: jobError } = await admin.from("edit_jobs").insert({ video_id: videoId, source: "launch", instructions: editPrompt, requested_by: viewer.id });
-    if (jobError) return fail("The script is saved, but the edit couldn't start.");
+    if (jobError) return fail(t("The script is saved, but the edit couldn't start.", "Le script est enregistré, mais le montage n'a pas pu démarrer."));
     await admin.from("videos").update({ footage_complete_at: new Date().toISOString() }).eq("id", videoId);
     await advance(videoId, "editing");
     started = true;
   }
   refresh();
-  if (started) return done("Script saved and the edit started with it.");
-  if (startEdit && !footageCount) return done("Script saved. Add the footage, then launch the edit.");
-  if (startEdit && openJobs) return done("Script saved. An edit is already running.");
-  return done(writePrompt ? "Script saved and the edit prompt is ready." : "Script saved.");
+  if (started) return done(t("Script saved and the edit started with it.", "Script enregistré, le montage a démarré."));
+  if (startEdit && !footageCount) return done(t("Script saved. Add the footage, then launch the edit.", "Script enregistré. Ajoutez les images, puis lancez le montage."));
+  if (startEdit && openJobs) return done(t("Script saved. An edit is already running.", "Script enregistré. Un montage est déjà en cours."));
+  return done(writePrompt ? t("Script saved and the edit prompt is ready.", "Script enregistré, le prompt de montage est prêt.") : t("Script saved.", "Script enregistré."));
 }
 
 export async function sendScriptToClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const { data: script } = await admin.from("scripts").select("body, status").eq("video_id", videoId).single();
-  if (!script?.body.trim()) return fail("Write the script before sending it.");
-  if (script.status === "approved") return fail("Already approved.");
+  if (!script?.body.trim()) return fail(t("Write the script before sending it.", "Écrivez le script avant de l'envoyer."));
+  if (script.status === "approved") return fail(t("Already approved.", "Déjà approuvé."));
 
   await admin.from("scripts").update({ status: "client_review", client_note: null }).eq("video_id", videoId);
   await notify(
@@ -350,44 +387,46 @@ export async function sendScriptToClient(_: ActionResult, formData: FormData): P
     { kind: "script_ready", title: `Script ready for your approval: ${video.title}` },
   );
   refresh();
-  return done("Sent to the client for approval.");
+  return done(t("Sent to the client for approval.", "Envoyé au client pour approbation."));
 }
 
 // The studio manager skips the client's approval: for a client with no login, or one who said
 // yes another way. The script counts as approved by the studio.
 export async function approveScriptForClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const [{ data: script }, { count: writing }] = await Promise.all([
     admin.from("scripts").select("body, status").eq("video_id", videoId).maybeSingle(),
     admin.from("agent_runs").select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("agent", "scriptwriter").in("status", ["queued", "running"]),
   ]);
-  if (!script?.body.trim()) return fail("Write the script before approving it.");
-  if (script.status === "approved") return fail("Already approved.");
-  if (script.status === "changes_requested") return fail("The client asked for changes: make them first, or save the script, then approve it.");
-  if (writing) return fail("The scriptwriter is still writing it.");
+  if (!script?.body.trim()) return fail(t("Write the script before approving it.", "Écrivez le script avant de l'approuver."));
+  if (script.status === "approved") return fail(t("Already approved.", "Déjà approuvé."));
+  if (script.status === "changes_requested") return fail(t("The client asked for changes: make them first, or save the script, then approve it.", "Le client a demandé des modifications : faites-les d'abord, ou enregistrez le script, puis approuvez-le."));
+  if (writing) return fail(t("The scriptwriter is still writing it.", "Le scénariste l'écrit encore."));
 
   const approved = await approveInClientsPlace([videoId], viewer.id).catch(() => null);
-  if (!approved?.length) return fail("Couldn't approve the script.");
+  if (!approved?.length) return fail(t("Couldn't approve the script.", "Impossible d'approuver le script."));
   refresh();
-  return done("Approved without the client. The shoot can go ahead.");
+  return done(t("Approved without the client. The shoot can go ahead.", "Approuvé sans le client. Le tournage peut avoir lieu."));
 }
 
 export async function decideScript(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("client", "admin");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const decision = text(formData, "decision");
   const note = optionalText(formData, "note");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const { data: script } = await admin.from("scripts").select("status").eq("video_id", videoId).single();
-  if (script?.status !== "client_review") return fail("This script isn't waiting for approval.");
+  if (script?.status !== "client_review") return fail(t("This script isn't waiting for approval.", "Ce script n'attend pas d'approbation."));
 
   if (decision === "approve") {
     await admin
@@ -400,10 +439,10 @@ export async function decideScript(_: ActionResult, formData: FormData): Promise
       { kind: "script_approved", title: `Script approved: ${video.title}`, body: "Ready to shoot." },
     );
     refresh();
-    return done("Script approved. The shoot can go ahead.");
+    return done(t("Script approved. The shoot can go ahead.", "Script approuvé. Le tournage peut avoir lieu."));
   }
 
-  if (!note) return fail("Tell us what to change.");
+  if (!note) return fail(t("Tell us what to change.", "Dites-nous quoi modifier."));
   await admin.from("scripts").update({ status: "changes_requested", client_note: note }).eq("video_id", videoId);
   await record(videoId, "client", viewer.id, { request: note });
   await notify(
@@ -411,7 +450,7 @@ export async function decideScript(_: ActionResult, formData: FormData): Promise
     { kind: "script_changes", title: `Script changes requested: ${video.title}`, body: note },
   );
   refresh();
-  return done("Thanks. Your notes went to the editor.");
+  return done(t("Thanks. Your notes went to the editor.", "Merci. Vos notes ont été transmises au monteur."));
 }
 
 export async function toggleShot(formData: FormData) {
@@ -440,10 +479,11 @@ export async function registerFootage(input: {
   contentType: string;
 }): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor", "videographer");
+  const t = await getT();
   const video = await visibleVideo(input.videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
   if (!input.path.startsWith(`${input.videoId}/`) || !(await objectExists("footage", input.path))) {
-    return fail("The upload didn't finish. Try again.");
+    return fail(t("The upload didn't finish. Try again.", "Le téléversement n'a pas abouti. Réessayez."));
   }
 
   const admin = await agencyDb();
@@ -455,7 +495,7 @@ export async function registerFootage(input: {
     content_type: input.contentType || null,
     uploaded_by: viewer.id,
   });
-  if (error) return fail("Couldn't record the upload.");
+  if (error) return fail(t("Couldn't record the upload.", "Impossible d'enregistrer le fichier téléversé."));
 
   await advance(input.videoId, "footage_in");
   await notify(
@@ -469,30 +509,36 @@ export async function registerFootage(input: {
 // Big camera files go to Google Drive; the editor pastes the file or folder link.
 export async function addDriveFootage(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor", "videographer");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
-  if (!driveConfigured()) return fail("Google Drive isn't connected yet. Ask an admin to add the service account key.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
+  if (!driveConfigured()) return fail(t("Google Drive isn't connected yet. Ask an admin to add the service account key.", "Google Drive n'est pas encore connecté. Demandez à un administrateur d'ajouter la clé du compte de service."));
   const link = text(formData, "link");
   if (link.includes("@") && !link.includes("drive.google.com")) {
-    return fail("That's an email address. Share the folder with it in Google Drive, then paste the folder's link here (Share → Copy link).");
+    return fail(
+      t(
+        "That's an email address. Share the folder with it in Google Drive, then paste the folder's link here (Share → Copy link).",
+        "C'est une adresse courriel. Partagez le dossier avec elle dans Google Drive, puis collez ici le lien du dossier (Partager → Copier le lien).",
+      ),
+    );
   }
   const id = parseDriveLink(link);
-  if (!id) return fail("That doesn't look like a Google Drive link. In Drive: right-click the folder → Share → Copy link.");
+  if (!id) return fail(t("That doesn't look like a Google Drive link. In Drive: right-click the folder → Share → Copy link.", "Ce n'est pas un lien Google Drive. Dans Drive : clic droit sur le dossier → Partager → Copier le lien."));
 
   let files;
   try {
     files = await resolveDriveVideos(id);
   } catch (err) {
-    return fail(err instanceof DriveError ? err.message : "Couldn't reach Google Drive. Try again.");
+    return fail(err instanceof DriveError ? err.message : t("Couldn't reach Google Drive. Try again.", "Impossible de joindre Google Drive. Réessayez."));
   }
-  if (!files.length) return fail("No video files in that folder.");
+  if (!files.length) return fail(t("No video files in that folder.", "Aucun fichier vidéo dans ce dossier."));
 
   const admin = await agencyDb();
   const { data: existing } = await admin.from("footage").select("drive_file_id").eq("video_id", videoId).not("drive_file_id", "is", null);
   const known = new Set(existing?.map((f) => f.drive_file_id));
   const fresh = files.filter((f) => !known.has(f.id));
-  if (!fresh.length) return done("Those files are already on this video.");
+  if (!fresh.length) return done(t("Those files are already on this video.", "Ces fichiers sont déjà sur cette vidéo."));
 
   const { error } = await admin.from("footage").insert(
     fresh.map((f) => ({
@@ -506,13 +552,13 @@ export async function addDriveFootage(_: ActionResult, formData: FormData): Prom
       uploaded_by: viewer.id,
     })),
   );
-  if (error) return fail("Couldn't add the footage.");
+  if (error) return fail(t("Couldn't add the footage.", "Impossible d'ajouter les images."));
 
   const summary = fresh.length === 1 ? fresh[0].name : `${fresh.length} files from Google Drive`;
   await advance(videoId, "footage_in");
   await notify({ videoId, editor: true, exclude: viewer.id }, { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: summary });
   refresh();
-  return done(fresh.length === 1 ? `Added ${fresh[0].name}.` : `Added ${fresh.length} files.`);
+  return done(fresh.length === 1 ? t(`Added ${fresh[0].name}.`, `${fresh[0].name} ajouté.`) : t(`Added ${fresh.length} files.`, `${fresh.length} fichiers ajoutés.`));
 }
 
 export async function deleteFootage(formData: FormData) {
@@ -535,14 +581,15 @@ export async function deleteFootage(formData: FormData) {
 
 export async function launchEdit(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   // For now an edit can start before the client approves the script (or without one).
   const { count: footageCount } = await admin.from("footage").select("id", { count: "exact", head: true }).eq("video_id", videoId);
-  if (!footageCount) return fail("Add the raw footage first.");
+  if (!footageCount) return fail(t("Add the raw footage first.", "Ajoutez d'abord les images brutes."));
 
   // The fonts and colors the editor picked: saved on the video, so fixes and client changes
   // keep them too.
@@ -552,9 +599,9 @@ export async function launchEdit(_: ActionResult, formData: FormData): Promise<A
       posted = JSON.parse(text(formData, "typography"));
     } catch {}
     const typography = parseTypography(posted);
-    if (!typography) return fail("Pick the fonts and colors again.");
+    if (!typography) return fail(t("Pick the fonts and colors again.", "Choisissez de nouveau les polices et les couleurs."));
     const { error: typeError } = await admin.from("videos").update({ typography }).eq("id", videoId);
-    if (typeError) return fail("Couldn't save the fonts and colors.");
+    if (typeError) return fail(t("Couldn't save the fonts and colors.", "Impossible d'enregistrer les polices et les couleurs."));
   }
 
   const { error } = await admin.from("edit_jobs").insert({
@@ -563,19 +610,20 @@ export async function launchEdit(_: ActionResult, formData: FormData): Promise<A
     instructions: optionalText(formData, "notes"),
     requested_by: viewer.id,
   });
-  if (error) return fail("Couldn't start the edit.");
+  if (error) return fail(t("Couldn't start the edit.", "Impossible de lancer le montage."));
   await advance(videoId, "editing");
   refresh();
-  return done("Edit queued for the edit engine.");
+  return done(t("Edit queued for the edit engine.", "Montage envoyé au moteur de montage."));
 }
 
 // The videographer says all the footage is in: the engine starts the edit right away,
 // with the scriptwriter's edit prompt.
 export async function markFootageComplete(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor", "videographer");
+  const t = await getT();
   const videoId = text(formData, "videoId");
   const video = await visibleVideo(videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const [{ count: footageCount }, { count: openJobs }, { data: script }] = await Promise.all([
@@ -583,7 +631,7 @@ export async function markFootageComplete(_: ActionResult, formData: FormData): 
     admin.from("edit_jobs").select("id", { count: "exact", head: true }).eq("video_id", videoId).in("status", ["queued", "running"]),
     admin.from("scripts").select("edit_prompt").eq("video_id", videoId).maybeSingle(),
   ]);
-  if (!footageCount) return fail("Upload or link the footage first.");
+  if (!footageCount) return fail(t("Upload or link the footage first.", "Téléversez ou liez d'abord les images."));
 
   await admin.from("videos").update({ footage_complete_at: new Date().toISOString() }).eq("id", videoId);
   if (!openJobs) {
@@ -593,7 +641,7 @@ export async function markFootageComplete(_: ActionResult, formData: FormData): 
       instructions: script?.edit_prompt ?? null,
       requested_by: viewer.id,
     });
-    if (error) return fail("Couldn't start the edit.");
+    if (error) return fail(t("Couldn't start the edit.", "Impossible de lancer le montage."));
   }
   await advance(videoId, "editing");
   await notify(
@@ -601,7 +649,7 @@ export async function markFootageComplete(_: ActionResult, formData: FormData): 
     { kind: "footage_in", title: `Footage complete: ${video.title}`, body: "The edit engine started the edit." },
   );
   refresh();
-  return done(openJobs ? "Marked complete. An edit is already running." : "Thanks! The edit engine started the edit.");
+  return done(openJobs ? t("Marked complete. An edit is already running.", "Marqué comme complet. Un montage est déjà en cours.") : t("Thanks! The edit engine started the edit.", "Merci! Le moteur de montage a lancé le montage."));
 }
 
 export async function cancelEditJob(formData: FormData) {
@@ -656,10 +704,11 @@ export async function registerDraftVersion(input: {
   notes?: string;
 }): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const video = await visibleVideo(input.videoId);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
   if (!input.path.startsWith(`${input.videoId}/`) || !(await objectExists("versions", input.path))) {
-    return fail("The upload didn't finish. Try again.");
+    return fail(t("The upload didn't finish. Try again.", "Le téléversement n'a pas abouti. Réessayez."));
   }
 
   const admin = await agencyDb();
@@ -683,7 +732,7 @@ export async function registerDraftVersion(input: {
     })
     .select("id, number")
     .single();
-  if (error || !version) return fail("Couldn't save the version.");
+  if (error || !version) return fail(t("Couldn't save the version.", "Impossible d'enregistrer la version."));
 
   await admin
     .from("edit_jobs")
@@ -696,16 +745,17 @@ export async function registerDraftVersion(input: {
     { kind: "version_ready", title: `v${version.number} ready for editor check: ${video.title}` },
   );
   refresh();
-  return done(`v${version.number} added.`, { versionId: version.id });
+  return done(t(`v${version.number} added.`, `v${version.number} ajoutée.`), { versionId: version.id });
 }
 
 export async function requestFixes(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const version = await visibleVersion(text(formData, "versionId"));
-  if (!version) return fail("Version not found.");
-  if (version.status !== "draft") return fail("Only drafts in editor check can be sent back.");
+  if (!version) return fail(t("Version not found.", "Version introuvable."));
+  if (version.status !== "draft") return fail(t("Only drafts in editor check can be sent back.", "Seuls les brouillons en vérification du monteur peuvent être renvoyés."));
   const instructions = text(formData, "instructions");
-  if (!instructions) return fail("Tell the edit engine what to fix.");
+  if (!instructions) return fail(t("Tell the edit engine what to fix.", "Dites au moteur de montage quoi corriger."));
 
   const admin = await agencyDb();
   await admin.from("versions").update({ status: "fixes_requested", decided_at: new Date().toISOString() }).eq("id", version.id);
@@ -718,14 +768,15 @@ export async function requestFixes(_: ActionResult, formData: FormData): Promise
   });
   await setStatus(version.video_id, "editing");
   refresh();
-  return done("Sent back to the edit engine.");
+  return done(t("Sent back to the edit engine.", "Renvoyé au moteur de montage."));
 }
 
 export async function sendVersionToClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
+  const t = await getT();
   const version = await visibleVersion(text(formData, "versionId"));
-  if (!version) return fail("Version not found.");
-  if (version.status !== "draft") return fail("This version isn't waiting for the editor.");
+  if (!version) return fail(t("Version not found.", "Version introuvable."));
+  if (version.status !== "draft") return fail(t("This version isn't waiting for the editor.", "Cette version n'attend pas le monteur."));
 
   const admin = await agencyDb();
   const { data: latest } = await admin
@@ -735,7 +786,7 @@ export async function sendVersionToClient(_: ActionResult, formData: FormData): 
     .order("number", { ascending: false })
     .limit(1)
     .single();
-  if (latest?.id !== version.id) return fail("Only the newest version can go to the client.");
+  if (latest?.id !== version.id) return fail(t("Only the newest version can go to the client.", "Seule la version la plus récente peut être envoyée au client."));
 
   await admin.from("versions").update({ status: "client_review", sent_at: new Date().toISOString() }).eq("id", version.id);
   await setStatus(version.video_id, "client_review");
@@ -745,7 +796,7 @@ export async function sendVersionToClient(_: ActionResult, formData: FormData): 
     { kind: "version_sent", title: `v${version.number} is ready to review: ${video?.title ?? ""}` },
   );
   refresh();
-  return done("Sent to the client.");
+  return done(t("Sent to the client.", "Envoyé au client."));
 }
 
 // ---------------------------------------------------------------- client review
@@ -758,11 +809,12 @@ export async function addComment(input: {
   parentId?: string | null;
 }): Promise<ActionResult> {
   const viewer = await getViewer();
+  const t = await getT();
   const version = await visibleVersion(input.versionId);
-  if (!version) return fail("Version not found.");
+  if (!version) return fail(t("Version not found.", "Version introuvable."));
   const body = input.body.trim();
-  if (!body) return fail("Write a comment.");
-  if (body.length > 4000) return fail("Keep comments under 4,000 characters.");
+  if (!body) return fail(t("Write a comment.", "Écrivez un commentaire."));
+  if (body.length > 4000) return fail(t("Keep comments under 4,000 characters.", "Les commentaires sont limités à 4 000 caractères."));
 
   // Staff notes made before the client sees the version stay internal.
   const internal = viewer.role !== "client" && (version.status === "draft" || version.status === "fixes_requested");
@@ -776,7 +828,7 @@ export async function addComment(input: {
     timecode_ms: input.timecodeMs === null ? null : Math.max(0, Math.round(input.timecodeMs)),
     drawing: (input.drawing ?? null) as never,
   });
-  if (error) return fail("Couldn't post the comment.");
+  if (error) return fail(t("Couldn't post the comment.", "Impossible de publier le commentaire."));
 
   const video = await visibleVideo(version.video_id);
   await notify(
@@ -828,13 +880,14 @@ async function withTimecodedComments(versionId: string, extra: string | null) {
 
 export async function decideVersion(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("client", "admin");
+  const t = await getT();
   const version = await visibleVersion(text(formData, "versionId"));
-  if (!version) return fail("Version not found.");
-  if (version.status !== "client_review") return fail("This version isn't waiting for your decision.");
+  if (!version) return fail(t("Version not found.", "Version introuvable."));
+  if (version.status !== "client_review") return fail(t("This version isn't waiting for your decision.", "Cette version n'attend pas votre décision."));
   const decision = text(formData, "decision");
   const note = optionalText(formData, "note");
   const video = await visibleVideo(version.video_id);
-  if (!video) return fail("Video not found.");
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
 
   const admin = await agencyDb();
   const now = new Date().toISOString();
@@ -847,7 +900,7 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
       { kind: "approved", title: `Approved: ${video.title} v${version.number}` },
     );
     refresh();
-    return done("Approved. Thank you!");
+    return done(t("Approved. Thank you!", "Approuvée. Merci!"));
   }
 
   const { count: openComments } = await admin
@@ -856,7 +909,7 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
     .eq("version_id", version.id)
     .eq("resolved", false)
     .eq("internal", false);
-  if (!note && !openComments) return fail("Leave a comment on the moment you want changed, or add a note.");
+  if (!note && !openComments) return fail(t("Leave a comment on the moment you want changed, or add a note.", "Laissez un commentaire au moment à modifier, ou ajoutez une note."));
 
   await admin.from("versions").update({ status: "changes_requested", decided_at: now }).eq("id", version.id);
   // Client comments go straight back to Claude; the editor checks the next version.
@@ -873,7 +926,7 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
     { kind: "changes_requested", title: `Changes requested: ${video.title} v${version.number}`, body: note ?? undefined },
   );
   refresh();
-  return done("Got it. Your changes are with the team.");
+  return done(t("Got it. Your changes are with the team.", "C'est noté. Vos modifications sont entre les mains de l'équipe."));
 }
 
 // ---------------------------------------------------------------- notifications

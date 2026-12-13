@@ -7,10 +7,12 @@ import { Button, Input, cx } from "@/components/ui";
 import { localInput } from "@/components/calendar/dates";
 import { useDesktop } from "@/components/desktop/context";
 import { setPostDate } from "@/app/actions/calendar";
+import { useT } from "@/components/i18n";
 
 // When and where the video goes out. The client sees it in their calendar and their pipeline.
 export function PostingDate({ videoId, postAt, platforms: initial }: { videoId: string; postAt: string | null; platforms: string[] }) {
   const d = useDesktop();
+  const t = useT();
   const [value, setValue] = useState(postAt ? localInput(new Date(postAt)) : "");
   const [platforms, setPlatforms] = useState<string[]>(initial);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -22,21 +24,21 @@ export function PostingDate({ videoId, postAt, platforms: initial }: { videoId: 
       if (!r.ok) setMessage({ ok: false, text: r.error });
       else {
         if (clear) setValue("");
-        setMessage({ ok: true, text: at ? "Saved. It's in the client's calendar." : "No posting date." });
+        setMessage({ ok: true, text: at ? t("Saved. It's in the client's calendar.", "Enregistré. C'est dans le calendrier du client.") : t("No posting date.", "Aucune date de publication.") });
       }
     });
   return (
     <section className="frost rounded-[22px]">
       <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-          <CalendarClock size={16} className="text-accent" aria-hidden /> Posting date
+          <CalendarClock size={16} className="text-accent" aria-hidden /> {t("Posting date", "Date de publication")}
         </h2>
         <button type="button" onClick={() => d.open(`/calendar${value ? `?date=${value.slice(0, 10)}` : ""}`)} className="text-[12.5px] font-medium text-accent hover:underline">
-          Calendar
+          {t("Calendar", "Calendrier")}
         </button>
       </div>
       <div className="flex flex-col gap-3 p-5">
-        <Input type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} aria-label="When it's posted" />
+        <Input type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} aria-label={t("When it's posted", "Moment de la publication")} />
         <div className="flex flex-wrap gap-1.5">
           {POST_PLATFORMS.map((p) => (
             <button
@@ -52,11 +54,11 @@ export function PostingDate({ videoId, postAt, platforms: initial }: { videoId: 
         </div>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" disabled={pending} onClick={() => save()}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? t("Saving…", "Enregistrement…") : t("Save", "Enregistrer")}
           </Button>
           {postAt && (
             <Button size="sm" variant="ghost" disabled={pending} onClick={() => save(true)}>
-              Remove
+              {t("Remove", "Retirer")}
             </Button>
           )}
         </div>

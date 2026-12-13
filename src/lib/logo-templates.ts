@@ -1,45 +1,47 @@
 // The logo creator's building blocks: a client without a brand builds a logo from these
 // templates in the setup assistant. Suggestions (written by Claude when it's connected, from
 // these lists) and the client's edits are all LogoSpecs; the browser draws them on a canvas
-// and saves a transparent PNG as the brand's logo.
+// and saves a transparent PNG as the brand's logo. Names and hints are in both languages.
+
+import { l, type L } from "@/lib/i18n";
 
 export const LOGO_FONTS = [
-  { id: "bebas", name: "Bebas Neue", weight: 400, feel: "bold, condensed, sporty, urban" },
-  { id: "archivo", name: "Archivo Black", weight: 400, feel: "heavy, confident, modern" },
-  { id: "montserrat", name: "Montserrat", weight: 800, feel: "clean, geometric, versatile" },
-  { id: "space", name: "Space Grotesk", weight: 700, feel: "techy, modern, friendly" },
-  { id: "unbounded", name: "Unbounded", weight: 700, feel: "wide, playful, contemporary" },
-  { id: "syne", name: "Syne", weight: 800, feel: "artsy, editorial, distinctive" },
-  { id: "poppins", name: "Poppins", weight: 600, feel: "rounded, warm, approachable" },
-  { id: "playfair", name: "Playfair Display", weight: 700, feel: "elegant, premium, editorial serif" },
-  { id: "dmserif", name: "DM Serif Display", weight: 400, feel: "classic, luxurious serif" },
-  { id: "cormorant", name: "Cormorant Garamond", weight: 600, feel: "refined, delicate, high-end serif" },
+  { id: "bebas", name: "Bebas Neue", weight: 400, feel: l("bold, condensed, sporty, urban", "audacieuse, condensée, sportive, urbaine") },
+  { id: "archivo", name: "Archivo Black", weight: 400, feel: l("heavy, confident, modern", "épaisse, assurée, moderne") },
+  { id: "montserrat", name: "Montserrat", weight: 800, feel: l("clean, geometric, versatile", "nette, géométrique, polyvalente") },
+  { id: "space", name: "Space Grotesk", weight: 700, feel: l("techy, modern, friendly", "techno, moderne, conviviale") },
+  { id: "unbounded", name: "Unbounded", weight: 700, feel: l("wide, playful, contemporary", "large, ludique, contemporaine") },
+  { id: "syne", name: "Syne", weight: 800, feel: l("artsy, editorial, distinctive", "artistique, éditoriale, singulière") },
+  { id: "poppins", name: "Poppins", weight: 600, feel: l("rounded, warm, approachable", "arrondie, chaleureuse, accessible") },
+  { id: "playfair", name: "Playfair Display", weight: 700, feel: l("elegant, premium, editorial serif", "élégante, haut de gamme, à empattements") },
+  { id: "dmserif", name: "DM Serif Display", weight: 400, feel: l("classic, luxurious serif", "classique, luxueuse, à empattements") },
+  { id: "cormorant", name: "Cormorant Garamond", weight: 600, feel: l("refined, delicate, high-end serif", "raffinée, délicate, à empattements") },
 ] as const;
 
 export const LOGO_TEMPLATES = [
-  { id: "wordmark", name: "Wordmark", hint: "The name on its own, with an optional tagline under it" },
-  { id: "underline", name: "Underline", hint: "The name over a short accent bar" },
-  { id: "monogram-circle", name: "Badge", hint: "Initials in a circle, the name beside it" },
-  { id: "monogram-tile", name: "Tile", hint: "Initials in a rounded square, the name under it" },
-  { id: "stacked", name: "Stacked", hint: "A symbol above the name and the tagline" },
-  { id: "emblem", name: "Emblem", hint: "A round seal: the name along the top, the tagline along the bottom" },
+  { id: "wordmark", name: l("Wordmark", "Logotype"), hint: l("The name on its own, with an optional tagline under it", "Le nom seul, avec un slogan facultatif dessous") },
+  { id: "underline", name: l("Underline", "Souligné"), hint: l("The name over a short accent bar", "Le nom sur une courte barre d'accent") },
+  { id: "monogram-circle", name: l("Badge", "Badge"), hint: l("Initials in a circle, the name beside it", "Les initiales dans un cercle, le nom à côté") },
+  { id: "monogram-tile", name: l("Tile", "Tuile"), hint: l("Initials in a rounded square, the name under it", "Les initiales dans un carré arrondi, le nom dessous") },
+  { id: "stacked", name: l("Stacked", "Empilé"), hint: l("A symbol above the name and the tagline", "Un symbole au-dessus du nom et du slogan") },
+  { id: "emblem", name: l("Emblem", "Emblème"), hint: l("A round seal: the name along the top, the tagline along the bottom", "Un sceau rond : le nom en haut, le slogan en bas") },
 ] as const;
 
 export const LOGO_SYMBOLS = [
-  { id: "none", name: "None" },
-  { id: "spark", name: "Spark" },
-  { id: "star", name: "Star" },
-  { id: "diamond", name: "Diamond" },
-  { id: "circle", name: "Ring" },
-  { id: "bolt", name: "Bolt" },
-  { id: "leaf", name: "Leaf" },
-  { id: "wave", name: "Wave" },
-  { id: "crown", name: "Crown" },
-  { id: "heart", name: "Heart" },
-  { id: "scissors", name: "Scissors" },
-  { id: "camera", name: "Camera" },
-  { id: "coffee", name: "Cup" },
-  { id: "home", name: "House" },
+  { id: "none", name: l("None", "Aucun") },
+  { id: "spark", name: l("Spark", "Étincelle") },
+  { id: "star", name: l("Star", "Étoile") },
+  { id: "diamond", name: l("Diamond", "Diamant") },
+  { id: "circle", name: l("Ring", "Anneau") },
+  { id: "bolt", name: l("Bolt", "Éclair") },
+  { id: "leaf", name: l("Leaf", "Feuille") },
+  { id: "wave", name: l("Wave", "Vague") },
+  { id: "crown", name: l("Crown", "Couronne") },
+  { id: "heart", name: l("Heart", "Cœur") },
+  { id: "scissors", name: l("Scissors", "Ciseaux") },
+  { id: "camera", name: l("Camera", "Caméra") },
+  { id: "coffee", name: l("Cup", "Tasse") },
+  { id: "home", name: l("House", "Maison") },
 ] as const;
 
 export type LogoFontId = (typeof LOGO_FONTS)[number]["id"];
@@ -64,17 +66,17 @@ export type LogoSpec = {
 };
 
 // Ready-made color pairs the creator offers next to the color pickers.
-export const LOGO_PALETTES: { name: string; primary: string; accent: string }[] = [
-  { name: "Black & gold", primary: "#111111", accent: "#F6D43A" },
-  { name: "Ink & red", primary: "#141414", accent: "#E0222B" },
-  { name: "Navy & gold", primary: "#14213D", accent: "#FCA311" },
-  { name: "Forest", primary: "#1B4332", accent: "#95D5B2" },
-  { name: "Terracotta", primary: "#3D2C29", accent: "#E07A5F" },
-  { name: "Blush", primary: "#4A2C3A", accent: "#F4A6B8" },
-  { name: "Ocean", primary: "#0B2545", accent: "#13C4A3" },
-  { name: "Violet", primary: "#231942", accent: "#9F86C0" },
-  { name: "Mono", primary: "#111111", accent: "#8A8A8A" },
-  { name: "White on black", primary: "#FFFFFF", accent: "#F6D43A" },
+export const LOGO_PALETTES: { name: L; primary: string; accent: string }[] = [
+  { name: l("Black & gold", "Noir et or"), primary: "#111111", accent: "#F6D43A" },
+  { name: l("Ink & red", "Encre et rouge"), primary: "#141414", accent: "#E0222B" },
+  { name: l("Navy & gold", "Marine et or"), primary: "#14213D", accent: "#FCA311" },
+  { name: l("Forest", "Forêt"), primary: "#1B4332", accent: "#95D5B2" },
+  { name: l("Terracotta", "Terracotta"), primary: "#3D2C29", accent: "#E07A5F" },
+  { name: l("Blush", "Rose poudré"), primary: "#4A2C3A", accent: "#F4A6B8" },
+  { name: l("Ocean", "Océan"), primary: "#0B2545", accent: "#13C4A3" },
+  { name: l("Violet", "Violet"), primary: "#231942", accent: "#9F86C0" },
+  { name: l("Mono", "Mono"), primary: "#111111", accent: "#8A8A8A" },
+  { name: l("White on black", "Blanc sur noir"), primary: "#FFFFFF", accent: "#F6D43A" },
 ];
 
 const HEX = /^#[0-9a-f]{6}$/i;

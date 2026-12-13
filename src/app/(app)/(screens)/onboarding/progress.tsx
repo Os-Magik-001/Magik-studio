@@ -1,19 +1,23 @@
+"use client";
+
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { cx } from "@/components/ui";
 import { SegmentedNav } from "@/components/segmented";
+import { useT } from "@/components/i18n";
 import { STEPS, stepsDone, type OnboardingFacts, type StepKey } from "@/lib/onboarding";
 
 // The Onboarding app's three tabs.
 export function OnboardingTabs({ active }: { active: "clients" | "packs" | "invoices" }) {
+  const t = useT();
   return (
     <div className="mb-6">
       <SegmentedNav
         active={active}
         items={[
-          { key: "clients", label: "Clients", href: "/onboarding" },
-          { key: "packs", label: "Packs", href: "/onboarding/packs" },
-          { key: "invoices", label: "Invoices", href: "/onboarding/invoices" },
+          { key: "clients", label: t("Clients", "Clients"), href: "/onboarding" },
+          { key: "packs", label: t("Packs", "Forfaits"), href: "/onboarding/packs" },
+          { key: "invoices", label: t("Invoices", "Factures"), href: "/onboarding/invoices" },
         ]}
       />
     </div>
@@ -22,14 +26,16 @@ export function OnboardingTabs({ active }: { active: "clients" | "packs" | "invo
 
 // Ten dots: the seller's five steps, then the client's five.
 export function LaneProgress({ facts, current }: { facts: OnboardingFacts; current: StepKey | "done" }) {
+  const t = useT();
   const done = stepsDone(facts);
+  const count = STEPS.filter((s) => done[s.key]).length;
   return (
-    <div className="flex items-center gap-1" aria-label={`${STEPS.filter((s) => done[s.key]).length} of ${STEPS.length} steps done`}>
+    <div className="flex items-center gap-1" aria-label={t(`${count} of ${STEPS.length} steps done`, `${count} étape${count > 1 ? "s" : ""} sur ${STEPS.length} terminée${count > 1 ? "s" : ""}`)}>
       {STEPS.map((s, i) => (
         <span key={s.key} className="flex items-center">
           {i === 5 && <span aria-hidden className="mx-1 h-3 w-px bg-white/20" />}
           <span
-            title={s.label}
+            title={t(s.label)}
             className={cx(
               "block h-[7px] w-[7px] rounded-full",
               done[s.key] ? (s.lane === "seller" ? "bg-accent" : "bg-success") : current === s.key ? "bg-white/70 ring-2 ring-white/25" : "bg-white/15",
@@ -44,6 +50,7 @@ export function LaneProgress({ facts, current }: { facts: OnboardingFacts; curre
 // The client's file: the two lanes as a sidebar, each step a link.
 // clientId null: a client not created yet (the first step of a new client).
 export function StepRail({ clientId, facts, active, current }: { clientId: string | null; facts: OnboardingFacts; active: StepKey; current: StepKey | "done" }) {
+  const t = useT();
   const done = stepsDone(facts);
   const lane = (key: "seller" | "client", title: string) => (
     <div>
@@ -75,11 +82,11 @@ export function StepRail({ clientId, facts, active, current }: { clientId: strin
                         : "text-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]",
                   )}
                 >
-                  {done[s.key] ? <Check size={13} strokeWidth={3} aria-label="Done" /> : i}
+                  {done[s.key] ? <Check size={13} strokeWidth={3} aria-label={t("Done", "Terminé")} /> : i}
                 </span>
                 <span className="min-w-0">
-                  <span className={cx("block truncate text-[13px] font-medium", active === s.key ? "text-ink" : "text-ink-2")}>{s.label}</span>
-                  <span className="block truncate text-[11.5px] text-muted">{s.hint}</span>
+                  <span className={cx("block truncate text-[13px] font-medium", active === s.key ? "text-ink" : "text-ink-2")}>{t(s.label)}</span>
+                  <span className="block truncate text-[11.5px] text-muted">{t(s.hint)}</span>
                 </span>
               </Link>
             </li>
@@ -89,9 +96,9 @@ export function StepRail({ clientId, facts, active, current }: { clientId: strin
     </div>
   );
   return (
-    <nav aria-label="Onboarding steps" className="flex flex-col gap-4">
-      {lane("seller", "Seller")}
-      {lane("client", "Client")}
+    <nav aria-label={t("Onboarding steps", "Étapes de l'accueil client")} className="flex flex-col gap-4">
+      {lane("seller", t("Seller", "Vendeur"))}
+      {lane("client", t("Client", "Client"))}
     </nav>
   );
 }

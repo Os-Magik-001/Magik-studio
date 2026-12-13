@@ -40,6 +40,10 @@ export type ScriptFacts = {
 
 export type Script = { steps: { label: string; say: string }[]; voicemail: string };
 
+// The language the script opens in: the contact's own when they told it (the quiz is taken in
+// one; French is never a default), else the caller's, the language their screens are in.
+export const tongueFor = (contact: { locale: string | null; quiz: boolean }, caller: Tongue): Tongue => (contact.locale === "fr" ? "fr" : contact.quiz ? "en" : caller);
+
 const LABELS: Record<string, L> = {
   open: { en: "Open", fr: "Ouverture" },
   why: { en: "Why you're calling", fr: "Pourquoi vous appelez" },

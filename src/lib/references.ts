@@ -44,7 +44,7 @@ export function describeReferences(rows: ReferenceRow[], agent: "script" | "moti
   const told = rows.filter((r) => asReferenceBreakdown(r.analysis) || r.note).map((r, i) => {
     const b = asReferenceBreakdown(r.analysis);
     const s = asReferenceStats(r.stats);
-    const wants = r.focus.length ? `The studio wants from it: ${r.focus.map(focusLabel).join(", ")}.` : "The studio didn't say what it wants from it: take what fits.";
+    const wants = r.focus.length ? `The studio wants from it: ${r.focus.map((f) => focusLabel(f).en).join(", ")}.` : "The studio didn't say what it wants from it: take what fits.";
     const missing = b
       ? null
       : r.status === "done"
@@ -74,7 +74,7 @@ export function describeReferences(rows: ReferenceRow[], agent: "script" | "moti
       b?.borrow.length && `Borrow:\n${list(b.borrow)}`,
       b?.avoid.length && `Avoid:\n${list(b.avoid)}`,
     ].filter(Boolean);
-    const by = [PLATFORM_LABEL[r.platform as ReferencePlatform] ?? r.platform, r.owner, r.title && `“${r.title}”`].filter(Boolean).join(" · ");
+    const by = [PLATFORM_LABEL[r.platform as ReferencePlatform]?.en ?? r.platform, r.owner, r.title && `“${r.title}”`].filter(Boolean).join(" · ");
     return `<reference n="${i + 1}" for="${r.video_id ? "this video" : "all the client's videos"}" link="${r.url}">\n${by}\n${lines.join("\n")}\n</reference>`;
   });
   return told.length ? told.join("\n\n") : null;

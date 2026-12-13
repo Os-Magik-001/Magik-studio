@@ -6,6 +6,7 @@ import { SetupFrame } from "@/components/setup/setup-frame";
 import { bookingCalendar, busyFor, slugOf } from "@/lib/crm/data";
 import { freeSlots } from "@/lib/crm/slots";
 import { Picker } from "./picker";
+import { getT } from "@/lib/i18n-server";
 
 export const instant = false;
 
@@ -30,13 +31,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 // number, and the call is in the seller's calendar. Only free times are shown: the seller's
 // hours, minus what their calendar already holds.
 export default async function BookPage({ params }: { params: Promise<{ slug: string }> }) {
-  const [found, brand] = await Promise.all([load((await params).slug), getBrand()]);
+  const [found, brand, t] = await Promise.all([load((await params).slug), getBrand(), getT()]);
   if (!found) {
     return (
       <SetupFrame>
         <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">
-          <h1 className="font-display text-[26px] font-semibold text-ink">This booking link is closed</h1>
-          <p className="mt-2 text-[14.5px] text-muted">Ask {brand.studio} for a new one.</p>
+          <h1 className="font-display text-[26px] font-semibold text-ink">{t("This booking link is closed", "Ce lien de réservation est fermé")}</h1>
+          <p className="mt-2 text-[14.5px] text-muted">{t(`Ask ${brand.studio} for a new one.`, `Demandez-en un nouveau à ${brand.studio}.`)}</p>
         </div>
       </SetupFrame>
     );

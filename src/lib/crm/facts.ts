@@ -1,7 +1,7 @@
 import "server-only";
 import { ENGINE, LEVELS, brakeOf, levelOf, readAnswers } from "@/lib/lead-quiz";
 import type { Db } from "@/lib/supabase/admin";
-import type { QuizFacts, ScriptFacts } from "./script";
+import { tongueFor, type QuizFacts, type ScriptFacts } from "./script";
 
 // What is known about a contact, gathered for their call script: the quiz's findings when they
 // came in through it, their last call, and a meeting ahead.
@@ -25,8 +25,9 @@ export function quizFacts(lead: { answers: unknown; wants_call: boolean; call_ti
 
 export type Scripted = { facts: ScriptFacts; tongue: "en" | "fr" };
 
-// The script facts of several contacts at once (the call list), by contact id.
-export async function scriptFacts(db: Db, leadIds: string[], who: { seller: string; studio: string; hasLink: boolean }, now: number): Promise<Map<string, Scripted>> {
+// The script facts of several contacts at once (the call list), by contact id. `lang`: the
+// caller's language, the script's when the contact's own isn't known.
+export async function scriptFacts(db: Db, leadIds: string[], who: { seller: string; studio: string; hasLink: boolean }, now: number, lang: "en" | "fr"): Promise<Map<string, Scripted>> {
   const out = new Map<string, Scripted>();
   if (!leadIds.length) return out;
   const [{ data: leads }, { data: calls }, { data: meetings }] = await Promise.all([
@@ -41,7 +42,7 @@ export async function scriptFacts(db: Db, leadIds: string[], who: { seller: stri
     const own = [lead.first_name, lead.last_name].filter(Boolean).join(" ").toLowerCase();
     const business = lead.business && ![own, lead.first_name.toLowerCase()].includes(lead.business.trim().toLowerCase()) ? lead.business : null;
     out.set(lead.id, {
-      tongue: lead.locale === "fr" ? "fr" : "en",
+      tongue: tongueFor({ locale: lead.locale, quiz: !!quiz }, lang),
       facts: {
         seller: who.seller,
         studio: who.studio,

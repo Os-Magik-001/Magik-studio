@@ -9,8 +9,12 @@ import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, cx } from "@/c
 import { deleteLibraryItem, setLibraryItemActive } from "@/app/actions/library";
 import { AddLibraryItemForm, EditLibraryItemForm } from "./forms";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Library" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Library", "Bibliothèque") };
+}
 
 const youtubeId = (url: string) => url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{11})/)?.[1] ?? null;
 const TINT: Record<string, string> = {
@@ -21,6 +25,7 @@ const TINT: Record<string, string> = {
 };
 
 export default async function LibraryPage() {
+  const t = await getT();
   await requireApp("library");
   await requireRole("admin", "editor");
   const supabase = await createClient();
@@ -33,14 +38,14 @@ export default async function LibraryPage() {
   return (
     <WindowPage>
       <PageHeader
-        eyebrow="References"
-        title="Library"
-        description="Videos new clients pick from when they set up their space (“videos to match”). Their picks become references the agents study."
+        eyebrow={t("References", "Références")}
+        title={t("Library", "Bibliothèque")}
+        description={t("Videos new clients pick from during setup. Their picks become their references.", "Les vidéos que les nouveaux clients choisissent à la configuration. Leurs choix deviennent leurs références.")}
       />
       <div className="grid grid-cols-1 gap-6 @min-[80rem]:grid-cols-[minmax(0,1fr)_380px]">
         <div>
           {!items?.length ? (
-            <EmptyState title="The library is empty">Add a few reels in different styles: clients pick the ones that feel like their brand.</EmptyState>
+            <EmptyState title={t("The library is empty", "La bibliothèque est vide")}>{t("Add a few reels in different styles: clients pick the ones that fit their brand.", "Ajoutez quelques reels de styles variés : les clients choisissent ceux qui ressemblent à leur marque.")}</EmptyState>
           ) : (
             <ul className="grid grid-cols-1 gap-4 @min-[30rem]:grid-cols-2 @min-[48rem]:grid-cols-3">
               {items.map((item) => {
@@ -50,34 +55,34 @@ export default async function LibraryPage() {
                   <li key={item.id} className={cx("frost overflow-hidden rounded-[18px]", !item.active && "opacity-55")}>
                     <div className="relative aspect-[4/5] bg-cover bg-center" style={{ backgroundImage: cover ? `url("${cover}")` : (TINT[item.platform] ?? "linear-gradient(135deg,#3a3a3c,#1c1c1e)") }}>
                       <div className="absolute top-2.5 left-2.5 flex gap-1.5">
-                        <Badge>{PLATFORM_LABEL[item.platform as ReferencePlatform] ?? "Link"}</Badge>
-                        {!item.active && <Badge tone="warning">Hidden</Badge>}
+                        <Badge>{t(PLATFORM_LABEL[item.platform as ReferencePlatform] ?? PLATFORM_LABEL.other)}</Badge>
+                        {!item.active && <Badge tone="warning">{t("Hidden", "Masquée")}</Badge>}
                       </div>
                     </div>
                     <div className="p-3.5">
                       <p className="line-clamp-2 text-[14px] font-semibold text-ink">{item.title}</p>
                       {!!item.tags.length && <p className="mt-0.5 truncate text-[12px] text-muted">{item.tags.join(" · ")}</p>}
                       <details className="mt-2">
-                        <summary className="cursor-pointer text-[12.5px] text-muted hover:text-ink">Edit</summary>
+                        <summary className="cursor-pointer text-[12.5px] text-muted hover:text-ink">{t("Edit", "Modifier")}</summary>
                         <div className="mt-2">
                           <EditLibraryItemForm item={item} />
                         </div>
                       </details>
                       <div className="mt-2 flex items-center gap-1">
-                        <a href={item.url} target="_blank" rel="noreferrer" aria-label="Watch" className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+                        <a href={item.url} target="_blank" rel="noreferrer" aria-label={t("Watch", "Regarder")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
                           <ExternalLink size={15} aria-hidden />
                         </a>
                         <form action={setLibraryItemActive}>
                           <input type="hidden" name="id" value={item.id} />
                           <input type="hidden" name="active" value={item.active ? "0" : "1"} />
                           <Button variant="ghost" size="sm">
-                            {item.active ? "Hide" : "Show"}
+                            {item.active ? t("Hide", "Masquer") : t("Show", "Afficher")}
                           </Button>
                         </form>
                         <form action={deleteLibraryItem} className="ml-auto">
                           <input type="hidden" name="id" value={item.id} />
                           <Button variant="ghost" size="sm" className="text-danger hover:text-danger">
-                            Delete
+                            {t("Delete", "Supprimer")}
                           </Button>
                         </form>
                       </div>
@@ -89,7 +94,7 @@ export default async function LibraryPage() {
           )}
         </div>
         <Card className="h-fit">
-          <CardHeader title="Add a video" />
+          <CardHeader title={t("Add a video", "Ajouter une vidéo")} />
           <div className="p-5">
             <AddLibraryItemForm />
           </div>

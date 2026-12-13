@@ -23,9 +23,11 @@ const longDate = (iso: string, lang: Lang) =>
   new Intl.DateTimeFormat(lang === "fr" ? "fr-CA" : "en-CA", { dateStyle: "long", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z"));
 
 // The invoice as the client receives it: a white page that prints (or saves as PDF) cleanly.
-// The studio's own document: no mention of how it was made.
-export function InvoiceDocument({ invoice }: { invoice: InvoiceRow }) {
-  const lang: Lang = invoice.language === "en" ? "en" : "fr";
+// The studio's own document: no mention of how it was made. Its labels, dates and amounts
+// follow `lang` (the viewer's language); without it, the language the invoice was issued in.
+// The lines and the note stay as they were written.
+export function InvoiceDocument({ invoice, lang: viewerLang }: { invoice: InvoiceRow; lang?: Lang }) {
+  const lang: Lang = viewerLang ?? (invoice.language === "en" ? "en" : "fr");
   const L = INVOICE_LABELS[lang];
   const lines = readLines(invoice.lines);
   const taxes = readTaxLines(invoice.taxes);

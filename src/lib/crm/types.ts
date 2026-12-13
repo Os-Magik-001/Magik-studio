@@ -1,39 +1,50 @@
 // The CRM's vocabulary: where a contact stands, how a call went, and a seller's booking hours.
-// Plain data, shared by the screens, the public booking page and the server.
+// Plain data, shared by the screens, the public booking page and the server. Names are in
+// English and French (an L): the screens show them with t().
+
+import { l, type L } from "../i18n.ts";
 
 // Where a contact stands (the lead's status): the pipeline's columns, in order.
 export const STAGES = [
-  { id: "new", name: "New", hint: "Not reached yet" },
-  { id: "contacted", name: "Contacted", hint: "In conversation" },
-  { id: "call_booked", name: "Meeting booked", hint: "A time is set" },
-  { id: "won", name: "Won", hint: "Became a client" },
-  { id: "lost", name: "Lost", hint: "Not going ahead" },
+  { id: "new", name: l("New", "Nouveau"), hint: l("Not reached yet", "Pas encore joint") },
+  { id: "contacted", name: l("Contacted", "Contacté"), hint: l("In conversation", "En discussion") },
+  { id: "call_booked", name: l("Meeting booked", "Rendez-vous fixé"), hint: l("A time is set", "Une heure est fixée") },
+  { id: "won", name: l("Won", "Gagné"), hint: l("Became a client", "Devenu client") },
+  { id: "lost", name: l("Lost", "Perdu"), hint: l("Not going ahead", "Ne donne pas suite") },
 ] as const;
 export type Stage = (typeof STAGES)[number]["id"];
 export const isStage = (v: string): v is Stage => STAGES.some((s) => s.id === v);
-export const stageName = (id: string) => STAGES.find((s) => s.id === id)?.name ?? id;
+export const stageName = (id: string): L => STAGES.find((s) => s.id === id)?.name ?? l(id, id);
 // Still being worked: these are the ones a seller calls.
 export const OPEN: Stage[] = ["new", "contacted", "call_booked"];
 
 // How a call went, and what it does to the contact.
 export const OUTCOMES = [
-  { id: "no_answer", name: "No answer", stage: "contacted", again: true },
-  { id: "voicemail", name: "Left a voicemail", stage: "contacted", again: true },
-  { id: "call_back", name: "Call back later", stage: "contacted", again: true },
-  { id: "talked", name: "Talked", stage: "contacted", again: true },
-  { id: "booked", name: "Booked a meeting", stage: "call_booked", again: false },
-  { id: "not_interested", name: "Not interested", stage: "lost", again: false },
-  { id: "wrong_number", name: "Wrong number", stage: null, again: false },
+  { id: "no_answer", name: l("No answer", "Pas de réponse"), stage: "contacted", again: true },
+  { id: "voicemail", name: l("Left a voicemail", "Message laissé"), stage: "contacted", again: true },
+  { id: "call_back", name: l("Call back later", "Rappeler plus tard"), stage: "contacted", again: true },
+  { id: "talked", name: l("Talked", "On s'est parlé"), stage: "contacted", again: true },
+  { id: "booked", name: l("Booked a meeting", "Rendez-vous fixé"), stage: "call_booked", again: false },
+  { id: "not_interested", name: l("Not interested", "Pas intéressé"), stage: "lost", again: false },
+  { id: "wrong_number", name: l("Wrong number", "Mauvais numéro"), stage: null, again: false },
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number]["id"];
 export const isOutcome = (v: string): v is Outcome => OUTCOMES.some((o) => o.id === v);
-export const outcomeName = (id: string) => OUTCOMES.find((o) => o.id === id)?.name ?? id;
+export const outcomeName = (id: string): L => OUTCOMES.find((o) => o.id === id)?.name ?? l(id, id);
 // The person picked up.
 export const REACHED: Outcome[] = ["talked", "booked", "not_interested", "call_back"];
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Day = (typeof DAYS)[number];
-export const DAY_NAME: Record<Day, string> = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
+export const DAY_NAME: Record<Day, L> = {
+  mon: l("Monday", "Lundi"),
+  tue: l("Tuesday", "Mardi"),
+  wed: l("Wednesday", "Mercredi"),
+  thu: l("Thursday", "Jeudi"),
+  fri: l("Friday", "Vendredi"),
+  sat: l("Saturday", "Samedi"),
+  sun: l("Sunday", "Dimanche"),
+};
 // From and to, in minutes after midnight, for each day a seller takes calls.
 export type Hours = Partial<Record<Day, [number, number]>>;
 export const LENGTHS = [15, 20, 30, 45, 60] as const;

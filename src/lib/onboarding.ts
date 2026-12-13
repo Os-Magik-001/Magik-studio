@@ -3,21 +3,23 @@
 // Shared by the Onboarding app, the desktop and the client's setup assistant, so they always
 // agree on where a client is.
 
+import { l, type L } from "@/lib/i18n";
+
 export type Lane = "seller" | "client";
 
 export const STEPS = [
-  { key: "infos", lane: "seller", label: "Client infos", hint: "Details entered" },
+  { key: "infos", lane: "seller", label: l("Client infos", "Infos client"), hint: l("Details entered", "Coordonnées saisies") },
   // Before the invoice, so the invoice can bill the pack's price.
-  { key: "pack", lane: "seller", label: "Choose pack", hint: "The offer sold" },
-  { key: "invoice", lane: "seller", label: "Invoice", hint: "Generated from the pack" },
-  { key: "contract", lane: "seller", label: "Contract", hint: "Added to the file" },
-  { key: "link", lane: "seller", label: "Send link", hint: "To the client" },
-  { key: "opened", lane: "client", label: "Get link", hint: "From the seller" },
-  { key: "account", lane: "client", label: "Open account", hint: "Client login" },
-  { key: "questions", lane: "client", label: "Questions", hint: "One at a time" },
-  { key: "references", lane: "client", label: "References", hint: "Videos to match" },
-  { key: "brand", lane: "client", label: "Brand setup", hint: "Logo uploaded or created" },
-] as const satisfies readonly { key: string; lane: Lane; label: string; hint: string }[];
+  { key: "pack", lane: "seller", label: l("Choose pack", "Choix du forfait"), hint: l("The offer sold", "L'offre vendue") },
+  { key: "invoice", lane: "seller", label: l("Invoice", "Facture"), hint: l("Generated from the pack", "Générée du forfait") },
+  { key: "contract", lane: "seller", label: l("Contract", "Contrat"), hint: l("Added to the file", "Ajouté au dossier") },
+  { key: "link", lane: "seller", label: l("Send link", "Envoi du lien"), hint: l("To the client", "Au client") },
+  { key: "opened", lane: "client", label: l("Get link", "Réception du lien"), hint: l("From the seller", "Du vendeur") },
+  { key: "account", lane: "client", label: l("Open account", "Ouverture du compte"), hint: l("Client login", "Connexion du client") },
+  { key: "questions", lane: "client", label: l("Questions", "Questions"), hint: l("One at a time", "Une à la fois") },
+  { key: "references", lane: "client", label: l("References", "Références"), hint: l("Videos to match", "Vidéos modèles") },
+  { key: "brand", lane: "client", label: l("Brand setup", "Identité de marque"), hint: l("Logo uploaded or created", "Logo téléversé ou créé") },
+] as const satisfies readonly { key: string; lane: Lane; label: L; hint: L }[];
 
 export type StepKey = (typeof STEPS)[number]["key"];
 
@@ -94,7 +96,8 @@ export const SETUP_QUESTION_KEYS = [
 // The first four are needed for the brand strategist; the rest can be skipped.
 export const REQUIRED_SETUP_QUESTIONS = 4;
 
-// Money is kept in cents.
-export function formatMoney(cents: number, currency = "CAD", locale = "en-CA") {
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(cents / 100);
+// Money is kept in cents. `locale`: the language ("en", "fr") or an Intl locale.
+export function formatMoney(cents: number, currency = "CAD", locale: string = "en-CA") {
+  const tag = locale === "fr" ? "fr-CA" : locale === "en" ? "en-CA" : locale;
+  return new Intl.NumberFormat(tag, { style: "currency", currency }).format(cents / 100);
 }

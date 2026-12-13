@@ -5,6 +5,7 @@ import { ColorField } from "@/components/color-field";
 import { cx } from "@/components/ui";
 import { COLOR_ROLES, FONT_ROLES, TYPE_FONTS, TYPE_PRESETS, sameTypography, type FontRole, type Typography } from "@/lib/typography";
 import { typeFontStyle } from "./type-fonts";
+import { useT } from "@/components/i18n";
 
 // Fonts and colors for an edit, picked before launching it: start from the client's brand kit
 // or a preset, then change any font or color. The preview sets the video's own title the way
@@ -12,9 +13,9 @@ import { typeFontStyle } from "./type-fonts";
 
 // The video's title as a brand guide would set it: the longest word after the first in the
 // accent face, the words around it in the title face.
-function sampleOf(title: string) {
+function sampleOf(title: string, fr: boolean) {
   const words = title.replace(/[|–—:]+/g, " ").split(/\s+/).filter(Boolean);
-  if (words.length < 2 || words.length > 7 || title.length > 44) return { top: "How I built", accent: "my dream", bottom: "business" };
+  if (words.length < 2 || words.length > 7 || title.length > 44) return fr ? { top: "Comment j'ai bâti", accent: "l'entreprise", bottom: "de mes rêves" } : { top: "How I built", accent: "my dream", bottom: "business" };
   const at = words.reduce((best, w, i) => (i > 0 && w.length > words[best].length ? i : best), 1);
   return { top: words.slice(0, at).join(" "), accent: words[at], bottom: words.slice(at + 1).join(" ") };
 }
@@ -22,7 +23,8 @@ function sampleOf(title: string) {
 // A phone frame of the video: the client's name in a box, the title where the engine puts it
 // (upper third), a caption in the lower third.
 function Preview({ value, title, clientName }: { value: Typography; title: string; clientName: string }) {
-  const s = sampleOf(title);
+  const t = useT();
+  const s = sampleOf(title, t.lang === "fr");
   const { colors } = value;
   const titleLine = { ...typeFontStyle("title", value.fonts.title), color: colors.title, fontSize: "min(17cqw, 46px)", lineHeight: 1, textTransform: "uppercase" } as const;
   return (
@@ -50,7 +52,7 @@ function Preview({ value, title, clientName }: { value: Typography; title: strin
         </svg>
       </div>
       <p className="absolute inset-x-[8%] bottom-[9%] text-[min(7.6cqw,20px)] leading-tight @2xl:bottom-[24%]" style={{ ...typeFontStyle("text", value.fonts.text), color: colors.text, textShadow: "0 1px 6px rgba(0,0,0,0.55)" }}>
-        Every caption looks <span style={{ color: colors.highlight }}>like this</span>
+        {t("Every caption looks", "Chaque sous-titre ressemble")} <span style={{ color: colors.highlight }}>{t("like this", "à ceci")}</span>
       </p>
     </div>
   );
@@ -74,7 +76,6 @@ function FontRow({ role, label, hint, value, onChange }: { role: FontRole; label
               <span className="text-[24px] leading-none text-ink" style={typeFontStyle(role, f.id)}>
                 {role === "title" ? "AB" : "Ag"}
               </span>
-              <span className="max-w-full truncate text-[11px] text-muted">{f.name}</span>
             </span>
           </label>
         ))}
@@ -98,20 +99,21 @@ export function TypographyPicker({
   name?: string;
 }) {
   const id = useId();
+  const t = useT();
   const [value, setValue] = useState(initial);
-  const presets = [...(brandKit ? [{ id: "kit", name: "Brand kit", typography: brandKit }] : []), ...TYPE_PRESETS];
+  const presets = [...(brandKit ? [{ id: "kit", name: t("The brand", "La marque"), typography: brandKit }] : []), ...TYPE_PRESETS];
 
   return (
     <section aria-labelledby={id} className="@container flex flex-col gap-4 rounded-[16px] border border-white/[0.08] bg-white/[0.035] p-4">
       <input type="hidden" name={name} value={JSON.stringify(value)} />
       <div className="flex flex-col gap-0.5">
         <h3 id={id} className="text-[14px] font-semibold text-ink">
-          Fonts &amp; colors
+          {t("Fonts & colors", "Polices et couleurs")}
         </h3>
-        <p className="text-xs text-muted">Every caption, title and card of the edit uses them.</p>
+        <p className="text-xs text-muted">{t("Every caption, title and card of the edit uses them.", "Tous les sous-titres, titres et cartes du montage les utilisent.")}</p>
       </div>
 
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Start from">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Start from", "Partir de")}>
         {presets.map((p) => {
           const on = sameTypography(value, p.typography);
           return (
@@ -142,14 +144,14 @@ export function TypographyPicker({
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           {FONT_ROLES.map((r) => (
-            <FontRow key={r.id} role={r.id} label={r.label} hint={r.hint} value={value.fonts[r.id]} onChange={(f) => setValue((v) => ({ ...v, fonts: { ...v.fonts, [r.id]: f } }))} />
+            <FontRow key={r.id} role={r.id} label={t(r.label)} hint={t(r.hint)} value={value.fonts[r.id]} onChange={(f) => setValue((v) => ({ ...v, fonts: { ...v.fonts, [r.id]: f } }))} />
           ))}
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3 @3xl:grid-cols-5">
         {COLOR_ROLES.map((r) => (
-          <ColorField key={r.id} label={r.label} hint={"hint" in r ? r.hint : undefined} value={value.colors[r.id]} onChange={(hex) => setValue((v) => ({ ...v, colors: { ...v.colors, [r.id]: hex } }))} />
+          <ColorField key={r.id} label={t(r.label)} hint={"hint" in r ? t(r.hint) : undefined} value={value.colors[r.id]} onChange={(hex) => setValue((v) => ({ ...v, colors: { ...v.colors, [r.id]: hex } }))} />
         ))}
       </div>
     </section>

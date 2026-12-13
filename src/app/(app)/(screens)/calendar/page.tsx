@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { getViewer } from "@/lib/auth";
+import { getT } from "@/lib/i18n-server";
 import { calendarEvents, invitable } from "@/lib/calendar-data";
 import { createClient } from "@/lib/supabase/server";
 import { WindowPage } from "@/components/desktop/window-page";
 import { CalendarApp } from "@/components/calendar/calendar-app";
 
-export const metadata: Metadata = { title: "Calendar" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Calendar", "Calendrier") };
+}
 
 const DAY = 86_400_000;
 

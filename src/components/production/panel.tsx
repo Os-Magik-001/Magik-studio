@@ -17,6 +17,8 @@ import { ScriptPdfLink } from "@/components/scripts/pdf-link";
 import { cx } from "@/components/ui";
 import { CreateVideosForm, PlanForm, ResearchForm, ScriptActions, ShootDayForm, StartProductionButton } from "./forms";
 import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
+import { l, plural, type L, type Lang } from "@/lib/i18n";
 
 // A client's production, from the onboarding to the shoot, on their page: the five steps, what
 // the agents are doing now, and one button for each next move. It starts by itself when the
@@ -25,8 +27,16 @@ import { friendlyError } from "@/lib/errors";
 // current: the next thing to do; ready: can be done now too (videos move at their own pace).
 type State = "done" | "busy" | "current" | "ready" | "todo" | "failed";
 const busy = (status?: string | null) => status === "queued" || status === "running";
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const crew = (keys: RosterKey[]) => keys.map((k) => ROSTER[k].name).join(" · ");
+// "3 videos" / "3 vidéos"; en() and fr() for counts inside a sentence of one language.
+const count = (lang: Lang, n: number, one: L, many: L) => `${n} ${plural(lang, n, one, many)}`;
+const en = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const fr = (n: number, one: string, many: string) => `${n} ${n <= 1 ? one : many}`;
+const VIDEO = [l("video", "vidéo"), l("videos", "vidéos")] as const;
+// The plan's month (planMonthLabel in @/lib/production), in French.
+const frenchMonth = () => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 20 ? 1 : 0), 1).toLocaleDateString("fr-CA", { month: "long", year: "numeric" });
+};
 
 function Dot({ n, state }: { n: number; state: State }) {
   return (
@@ -48,10 +58,18 @@ function Dot({ n, state }: { n: number; state: State }) {
   );
 }
 
-const STATE_LABEL: Record<State, string> = { done: "Done", busy: "Working", current: "Next", ready: "Ready", todo: "Later", failed: "Needs you" };
+const STATE_LABEL: Record<State, L> = {
+  done: l("Done", "Terminé"),
+  busy: l("Working", "En cours"),
+  current: l("Next", "Suivant"),
+  ready: l("Ready", "Prêt"),
+  todo: l("Later", "Plus tard"),
+  failed: l("Needs you", "À vous"),
+};
 
 // `who`: the agents (and people) who do the step.
-function Step({ n, title, who, state, summary, last, children }: { n: number; title: string; who: string; state: State; summary: ReactNode; last?: boolean; children?: ReactNode }) {
+async function Step({ n, title, who, state, summary, last, children }: { n: number; title: string; who: string; state: State; summary: ReactNode; last?: boolean; children?: ReactNode }) {
+  const t = await getT();
   const open = state !== "done" && state !== "todo";
   return (
     <li className="relative grid grid-cols-[32px_1fr] gap-x-4 px-5 py-5">
@@ -69,7 +87,7 @@ function Step({ n, title, who, state, summary, last, children }: { n: number; ti
               state === "todo" && "bg-white/8 text-muted",
             )}
           >
-            {STATE_LABEL[state]}
+            {t(STATE_LABEL[state])}
           </span>
           <span className="text-xs text-muted">{who}</span>
         </div>
@@ -79,7 +97,7 @@ function Step({ n, title, who, state, summary, last, children }: { n: number; ti
             <div className="mt-4 flex flex-col gap-4">{children}</div>
           ) : (
             <details className="mt-2">
-              <summary className="cursor-pointer text-[12.5px] font-medium text-accent">{state === "done" ? "Details and redo" : "Open"}</summary>
+              <summary className="cursor-pointer text-[12.5px] font-medium text-accent">{state === "done" ? t("Details and redo", "Détails et reprise") : t("Open", "Ouvrir")}</summary>
               <div className="mt-3 flex flex-col gap-4">{children}</div>
             </details>
           ))}
@@ -117,7 +135,10 @@ const SCRIPT_TONE: Record<ScriptStatus | "none" | "writing" | "failed", string> 
 };
 
 export async function ProductionPanel({ clientId, viewer }: { clientId: string; viewer: Viewer }) {
-  const supabase = await createClient();
+  const [supabase, t] = await Promise.all([createClient(), getT()]);
+  const n = (k: number, one: L, many: L) => count(t.lang, k, one, many);
+  const videosN = (k: number) => n(k, ...VIDEO);
+  const crew = (keys: RosterKey[]) => keys.map((k) => t(ROSTER[k].name)).join(" · ");
   const [{ data: client }, { data: form }, { data: strategy }, { data: reports }, { data: runs }, { data: videos }, { data: people }, { data: team }] = await Promise.all([
     supabase.from("clients").select("id, name, pack:packs(name, videos_per_month)").eq("id", clientId).single(),
     supabase.from("brand_questionnaires").select("answers").eq("client_id", clientId).maybeSingle(),
@@ -175,7 +196,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
     .flatMap((v) => v.shoots.filter((s) => Date.parse(s.starts_at) > Date.now() - 12 * 3600_000).map((s) => ({ at: s.starts_at, title: v.title, id: v.id, who: v.videographer_id })))
     .sort((a, b) => a.at.localeCompare(b.at));
   const later = all.filter((v) => !["script", "shoot"].includes(v.status));
-  const count = (status: string) => all.filter((v) => v.status === status).length;
+  const inStatus = (status: string) => all.filter((v) => v.status === status).length;
 
   // ------------------------------------------------------------ each step's state
   const s1: State =
@@ -192,14 +213,20 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
 
   // ------------------------------------------------------------ what's happening now
   const now: string[] = [];
-  if (busy(strategist?.status)) now.push(`${ROSTER.strategist.name}: ${strategist!.progress ?? (strategist!.status === "queued" ? "starting" : "at work")}`);
-  if (busy(report?.status)) now.push(`${ROSTER.researcher.name}: ${report!.progress ?? "waiting for the edit engine"}`);
-  if (busy(planner?.status)) now.push(`${ROSTER.planner.name}: ${planner!.progress ?? "starting"}`);
+  const line = (who: L, what: string) => t(`${who.en}: ${what}`, `${who.fr} : ${what}`);
+  if (busy(strategist?.status)) now.push(line(ROSTER.strategist.name, strategist!.progress ?? (strategist!.status === "queued" ? t("starting", "démarrage") : t("at work", "au travail"))));
+  if (busy(report?.status)) now.push(line(ROSTER.researcher.name, report!.progress ?? t("waiting for the edit engine", "en attente du moteur de montage")));
+  if (busy(planner?.status)) now.push(line(ROSTER.planner.name, planner!.progress ?? t("starting", "démarrage")));
   if (writing.size) {
     const running = [...writing.values()].filter((r) => r.status === "running").length;
-    now.push(`${ROSTER.scriptwriter.name}: ${plural(writing.size, "script")} to go${running ? `, ${running} being written` : ""}`);
+    now.push(
+      line(
+        ROSTER.scriptwriter.name,
+        t(`${en(writing.size, "script")} to go${running ? `, ${running} being written` : ""}`, `${fr(writing.size, "script", "scripts")} à écrire${running ? `, ${running} en cours` : ""}`),
+      ),
+    );
   }
-  const month = planMonthLabel();
+  const month = t.lang === "fr" ? frenchMonth() : planMonthLabel();
   const packCount = client.pack?.videos_per_month ?? 4;
   const defaultEditor = editors.find((e) => teamIds.has(e.id))?.id ?? editors[0]?.id ?? "";
   const defaultVideographer = videographers.find((e) => teamIds.has(e.id))?.id ?? videographers[0]?.id ?? "";
@@ -216,14 +243,16 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_140%_at_0%_0%,rgb(var(--accent-rgb)/0.12),transparent_55%)]" />
         <div className="relative flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="kicker">Production · {month}</div>
+            <div className="kicker">
+              {t("Production", "Production")} · {month}
+            </div>
             <h2 id="production-title" className="mt-0.5 font-display text-[20px] font-bold tracking-[-0.01em] text-ink">
-              From the onboarding to the shoot
+              {t("From the onboarding to the shoot", "De l'accueil client au tournage")}
             </h2>
-            <p className="mt-0.5 max-w-xl text-[13px] text-muted">The agents do the work in the background; each step is one click. It starts by itself when the client finishes onboarding.</p>
+            <p className="mt-0.5 max-w-xl text-[13px] text-muted">{t("The agents work in the background; each step is one click.", "Les agents travaillent en arrière-plan; chaque étape se fait en un clic.")}</p>
           </div>
           <Link href={`/agents?client=${client.id}`} className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-            Watch the agents <ArrowRight size={13} aria-hidden />
+            {t("Watch the agents", "Voir les agents")} <ArrowRight size={13} aria-hidden />
           </Link>
         </div>
         <div className="relative mt-3 flex flex-col gap-1">
@@ -239,7 +268,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         {/* 1. The brand and the research */}
         <Step
           n={1}
-          title="Brand strategy & trend research"
+          title={t("Brand strategy & trend research", "Stratégie de marque et recherche de tendances")}
           who={crew(["strategist", "researcher"])}
           state={states[0]}
           summary={
@@ -249,69 +278,100 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                 {doneReport && (
                   <span className="text-muted">
                     {" "}
-                    · {plural(reels.length, "top reel")} studied
-                    {findings ? `, ${plural(findings.hooks.length, "hook")} and ${plural(findings.ideas.length, "idea")} found` : ""}
+                    ·{" "}
+                    {t(
+                      `${en(reels.length, "top reel")} studied${findings ? `, ${en(findings.hooks.length, "hook")} and ${en(findings.ideas.length, "idea")} found` : ""}`,
+                      `${fr(reels.length, "meilleur reel étudié", "meilleurs reels étudiés")}${findings ? `, ${fr(findings.hooks.length, "accroche", "accroches")} et ${fr(findings.ideas.length, "idée trouvée", "idées trouvées")}` : ""}`,
+                    )}
                   </span>
                 )}
               </>
             ) : answered < 4 ? (
-              `Waiting for the client's answers (${answered} of 4 at least). They answer during onboarding, or you can on Brand & strategy.`
+              t(`Waiting for the client's answers (${answered} of 4 at least), at onboarding or on Brand & strategy.`, `En attente des réponses du client (${answered} sur 4 au moins), à l'accueil client ou dans Marque et stratégie.`)
             ) : (
-              "The questionnaire is ready: the strategist turns it into the niche, the charte graphique and the content pillars, then the researcher studies the niche's top reels."
+              t("The questionnaire is ready: the strategist turns it into the strategy, then the researcher studies the niche's top reels.", "Le questionnaire est prêt : le stratège en fait la stratégie, puis le chercheur étudie les meilleurs reels du créneau.")
             )
           }
         >
-          {busy(strategist?.status) && <Working>{strategist!.progress ?? "The brand strategist is starting"}…</Working>}
+          {busy(strategist?.status) && <Working>{strategist!.progress ?? t("The brand strategist is starting", "Le stratège de marque démarre")}…</Working>}
           {strategist?.status === "failed" &&
             (strategy ? (
               // Run again over a strategy that exists: say it failed, or the button seems to do nothing.
-              <Problem>The strategist couldn&apos;t update the strategy: {(friendlyError(strategist.error) ?? "it couldn't finish").replace(/\.$/, "")}. The earlier strategy is kept.</Problem>
+              <Problem>
+                {t("The strategist couldn't update the strategy:", "Le stratège n'a pas pu mettre à jour la stratégie :")}{" "}
+                {(friendlyError(strategist.error, t.lang) ?? t("it couldn't finish", "il n'a pas pu terminer")).replace(/\.$/, "")}. {t("The earlier strategy is kept.", "La stratégie précédente est conservée.")}
+              </Problem>
             ) : (
-              <Problem>{friendlyError(strategist.error) ?? "The brand strategist couldn't finish."}</Problem>
+              <Problem>{friendlyError(strategist.error, t.lang) ?? t("The brand strategist couldn't finish.", "Le stratège de marque n'a pas pu terminer.")}</Problem>
             ))}
-          {busy(report?.status) && <Working>{report!.status === "queued" ? "The research waits for the edit engine (it runs on the studio's Mac)" : (report!.progress ?? "Researching")}…</Working>}
-          {report?.status === "failed" && <Problem>The research failed: {(friendlyError(report.error) ?? "unknown error").replace(/\.$/, "")}. Try again below, or plan from the strategy alone.</Problem>}
+          {busy(report?.status) && (
+            <Working>
+              {report!.status === "queued"
+                ? t("The research waits for the edit engine (it runs on the studio's Mac)", "La recherche attend le moteur de montage (il tourne sur le Mac du studio)")
+                : (report!.progress ?? t("Researching", "Recherche en cours"))}
+              …
+            </Working>
+          )}
+          {report?.status === "failed" && (
+            <Problem>
+              {t("The research failed:", "La recherche a échoué :")} {(friendlyError(report.error, t.lang) ?? t("unknown error", "erreur inconnue")).replace(/\.$/, "")}.{" "}
+              {t("Try again below, or plan from the strategy alone.", "Réessayez ci-dessous, ou planifiez à partir de la stratégie seule.")}
+            </Problem>
+          )}
           {!busy(strategist?.status) && (answered >= 4 || strategy) && (
             <div className="flex flex-wrap items-center gap-3">
               <StartProductionButton clientId={client.id} again={!!strategy} />
               <Link href={`/clients/${client.id}/brand`} className="text-[13px] font-medium text-accent hover:underline">
-                {strategy ? "Read the strategy" : "Open the questionnaire"}
+                {strategy ? t("Read the strategy", "Lire la stratégie") : t("Open the questionnaire", "Ouvrir le questionnaire")}
               </Link>
             </div>
           )}
           {answered < 4 && !strategy && (
             <Link href={`/clients/${client.id}/brand`} className="text-[13px] font-medium text-accent hover:underline">
-              Open the questionnaire
+              {t("Open the questionnaire", "Ouvrir le questionnaire")}
             </Link>
           )}
           {strategy && !busy(report?.status) && (
-            <ResearchForm clientId={client.id} hashtags={strategy.keywords} accounts={strategy.reference_accounts} label={doneReport ? "Research again" : "Start the research"} />
+            <ResearchForm clientId={client.id} hashtags={strategy.keywords} accounts={strategy.reference_accounts} label={doneReport ? t("Research again", "Relancer la recherche") : t("Start the research", "Lancer la recherche")} />
           )}
         </Step>
 
         {/* 2. The month's plan */}
         <Step
           n={2}
-          title="Plan the month"
+          title={t("Plan the month", "Planifier le mois")}
           who={crew(["planner"])}
           state={states[1]}
           summary={
             plan ? (
               <>
-                {plan.summary} <span className="text-muted">({plural(plan.ideas.length, "idea")}, {plural(plan.ideas.filter((i) => i.video_id).length, "video")} created)</span>
+                {plan.summary}{" "}
+                <span className="text-muted">
+                  ({n(plan.ideas.length, l("idea", "idée"), l("ideas", "idées"))},{" "}
+                  {n(plan.ideas.filter((i) => i.video_id).length, l("video created", "vidéo créée"), l("videos created", "vidéos créées"))})
+                </span>
               </>
             ) : all.length && !plan ? (
-              `${plural(all.length, "video")} added by hand. Plan the month for more ideas.`
+              t(`${videosN(all.length)} added by hand. Plan the month for more ideas.`, `${fr(all.length, "vidéo ajoutée", "vidéos ajoutées")} à la main. Planifiez le mois pour plus d'idées.`)
             ) : strategy ? (
-              `The content planner turns the strategy${doneReport ? " and the research" : ""} into ${plural(packCount, "video")} for ${month}, each with its hook and brief.`
+              t(
+                `The content planner turns the strategy${doneReport ? " and the research" : ""} into ${videosN(packCount)} for ${month}, each with its hook and brief.`,
+                `Le planificateur de contenu transforme la stratégie${doneReport ? " et la recherche" : ""} en ${videosN(packCount)} pour ${month}, chacune avec son accroche et son brief.`,
+              )
             ) : (
-              "Waiting for the brand strategy."
+              t("Waiting for the brand strategy.", "En attente de la stratégie de marque.")
             )
           }
         >
-          {busy(planner?.status) && <Working>{planner!.progress ?? "The content planner is starting"}…</Working>}
-          {planner?.status === "failed" && !busy(planner.status) && <Problem>{friendlyError(planner.error) ?? "The content planner couldn't finish."}</Problem>}
-          {strategy && busy(report?.status) && !plan && <p className="text-[13px] text-muted">The research is still running: plan now from the strategy, or wait a few minutes for sharper ideas.</p>}
+          {busy(planner?.status) && <Working>{planner!.progress ?? t("The content planner is starting", "Le planificateur de contenu démarre")}…</Working>}
+          {planner?.status === "failed" && !busy(planner.status) && (
+            <Problem>{friendlyError(planner.error, t.lang) ?? t("The content planner couldn't finish.", "Le planificateur de contenu n'a pas pu terminer.")}</Problem>
+          )}
+          {strategy && busy(report?.status) && !plan && (
+            <p className="text-[13px] text-muted">
+              {t("The research is still running: plan now from the strategy, or wait a few minutes for sharper ideas.", "La recherche est en cours : planifiez maintenant à partir de la stratégie, ou attendez quelques minutes pour des idées plus précises.")}
+            </p>
+          )}
           {plan && planRun && (
             <CreateVideosForm
               key={planRun.id}
@@ -331,15 +391,21 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
         {/* 3. Scripts and the client's approval */}
         <Step
           n={3}
-          title="Scripts & the client's approval"
-          who={`${crew(["scriptwriter", "motion"])} · the client approves`}
+          title={t("Scripts & the client's approval", "Scripts et approbation du client")}
+          who={`${crew(["scriptwriter", "motion"])} · ${t("the client approves", "le client approuve")}`}
           state={states[2]}
           summary={
             preShoot.length
-              ? `${plural(preShoot.filter((v) => v.scripts?.body.trim()).length, "script")} written of ${preShoot.length} · ${approved.length} approved${toSend ? ` · ${toSend} ready to send` : ""}${toRevise ? ` · ${toRevise} with changes asked` : ""}`
+              ? (() => {
+                  const written = preShoot.filter((v) => v.scripts?.body.trim()).length;
+                  return t(
+                    `${en(written, "script")} written of ${preShoot.length} · ${approved.length} approved${toSend ? ` · ${toSend} ready to send` : ""}${toRevise ? ` · ${toRevise} with changes asked` : ""}`,
+                    `${fr(written, "script écrit", "scripts écrits")} sur ${preShoot.length} · ${fr(approved.length, "approuvé", "approuvés")}${toSend ? ` · ${fr(toSend, "prêt à envoyer", "prêts à envoyer")}` : ""}${toRevise ? ` · ${toRevise} avec modifications demandées` : ""}`,
+                  );
+                })()
               : later.length
-                ? "Every script is approved."
-                : "The scripts come once the videos exist."
+                ? t("Every script is approved.", "Tous les scripts sont approuvés.")
+                : t("The scripts come once the videos exist.", "Les scripts viennent une fois les vidéos créées.")
           }
         >
           {preShoot.length > 0 && (
@@ -354,14 +420,14 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                     </Link>
                     <span className={cx("text-[12.5px]", SCRIPT_TONE[st])}>
                       {st === "writing"
-                        ? `${run?.status === "queued" ? "In line" : (run?.progress ?? "Writing")}…`
+                        ? `${run?.status === "queued" ? t("In line", "En file") : (run?.progress ?? t("Writing", "Écriture"))}…`
                         : st === "failed"
-                          ? (friendlyError(run?.error) ?? "Couldn't write it")
+                          ? (friendlyError(run?.error, t.lang) ?? t("Couldn't write it", "Impossible de l'écrire"))
                           : st === "none"
                             ? v.brief?.trim()
-                              ? "No script yet"
-                              : "Needs a brief"
-                            : SCRIPT_STATUS_LABEL[st]}
+                              ? t("No script yet", "Pas encore de script")
+                              : t("Needs a brief", "Brief requis")
+                            : t(SCRIPT_STATUS_LABEL[st])}
                     </span>
                     {v.scripts?.body.trim() && st !== "writing" && <ScriptPdfLink videoId={v.id} label="PDF" className="h-7 px-2.5 text-[12px]" />}
                   </li>
@@ -371,25 +437,34 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
           )}
           {/* Writing needs the AI; sending and approving don't. */}
           <ScriptActions clientId={client.id} toWrite={connected ? toWrite : 0} toRevise={connected ? toRevise : 0} toSend={toSend} toApprove={toApprove} />
-          {toSend > 0 && <p className="text-xs text-muted">Read them first: each opens on its video page. The client gets one message for all of them and approves each script on their side.</p>}
-          {toApprove > 0 && <p className="text-xs text-muted">No login for the client, or they said yes another way? Skip their approval: the scripts count as approved by the studio and the shoot can be scheduled.</p>}
+          {toSend > 0 && (
+            <p className="text-xs text-muted">{t("Read them first on their video pages. The client gets one message for all of them.", "Lisez-les d'abord sur la page de chaque vidéo. Le client reçoit un seul message pour tous.")}</p>
+          )}
+          {toApprove > 0 && (
+            <p className="text-xs text-muted">
+              {t("Client has no login, or said yes another way? Skip their approval: it counts as the studio's.", "Le client n'a pas de compte, ou a dit oui autrement? Passez son approbation : elle compte comme celle du studio.")}
+            </p>
+          )}
         </Step>
 
         {/* 4. The shoot */}
         <Step
           n={4}
-          title="Send the shoots to the videographer"
-          who="The videographer"
+          title={t("Send the shoots to the videographer", "Envoyer les tournages au vidéaste")}
+          who={t("The videographer", "Le vidéaste")}
           state={states[3]}
           summary={
             upcoming.length ? (
               <>
-                Next shoot: <LocalDate value={upcoming[0].at} preset="full" /> · {plural(upcoming.filter((u) => u.at === upcoming[0].at).length, "video")}
+                {t("Next shoot:", "Prochain tournage :")} <LocalDate value={upcoming[0].at} preset="full" /> · {videosN(upcoming.filter((u) => u.at === upcoming[0].at).length)}
               </>
             ) : toShoot.length ? (
-              `${plural(toShoot.length, "video")} to schedule. The videographer gets the script, the shot list and the shoot plan of each.`
+              t(
+                `${videosN(toShoot.length)} to schedule. The videographer gets the script, the shot list and the shoot plan of each.`,
+                `${videosN(toShoot.length)} à planifier. Le vidéaste reçoit le script, la liste de plans et le plan de tournage de chacune.`,
+              )
             ) : (
-              "Once a script is approved, schedule its shoot here."
+              t("Once a script is approved, schedule its shoot here.", "Une fois un script approuvé, planifiez son tournage ici.")
             )
           }
         >
@@ -403,7 +478,7 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
                   <Link href={`/videos/${u.id}#shoot`} className="text-ink-2 hover:text-accent">
                     {u.title}
                   </Link>
-                  {u.who && <span className="text-muted">· {nameOf.get(u.who) ?? "videographer"}</span>}
+                  {u.who && <span className="text-muted">· {nameOf.get(u.who) ?? t("videographer", "vidéaste")}</span>}
                 </li>
               ))}
             </ul>
@@ -417,34 +492,36 @@ export async function ProductionPanel({ clientId, viewer }: { clientId: string; 
               defaultVideographer={toShoot.every((v) => v.videographer_id) ? "" : defaultVideographer}
             />
           )}
-          {!toShoot.length && approved.some((v) => !soon(v)) && <p className="text-[13px] text-muted">Every approved video has had its shoot. Add another shoot on a video&apos;s page.</p>}
+          {!toShoot.length && approved.some((v) => !soon(v)) && (
+            <p className="text-[13px] text-muted">{t("Every approved video has had its shoot. Add another on a video's page.", "Chaque vidéo approuvée a eu son tournage. Ajoutez-en un autre sur la page d'une vidéo.")}</p>
+          )}
         </Step>
 
         {/* 5. The edit and the delivery */}
         <Step
           n={5}
-          title="Edit & delivery"
-          who={`${crew(["engine", "sound"])} · the editor checks`}
+          title={t("Edit & delivery", "Montage et livraison")}
+          who={`${crew(["engine", "sound"])} · ${t("the editor checks", "le monteur vérifie")}`}
           state={states[4]}
           last
           summary={
             later.length
               ? [
-                  count("footage_in") && `${count("footage_in")} with footage in`,
-                  count("editing") && `${count("editing")} editing`,
-                  count("editor_check") && `${count("editor_check")} at the editor's check`,
-                  count("client_review") && `${count("client_review")} with the client`,
-                  count("approved") && `${count("approved")} approved`,
-                  count("delivered") && `${count("delivered")} delivered`,
+                  inStatus("footage_in") && t(`${inStatus("footage_in")} with footage in`, `${inStatus("footage_in")} avec images reçues`),
+                  inStatus("editing") && t(`${inStatus("editing")} editing`, `${inStatus("editing")} en montage`),
+                  inStatus("editor_check") && t(`${inStatus("editor_check")} at the editor's check`, `${inStatus("editor_check")} en vérification du monteur`),
+                  inStatus("client_review") && t(`${inStatus("client_review")} with the client`, `${inStatus("client_review")} chez le client`),
+                  inStatus("approved") && t(`${inStatus("approved")} approved`, fr(inStatus("approved"), "approuvée", "approuvées")),
+                  inStatus("delivered") && t(`${inStatus("delivered")} delivered`, fr(inStatus("delivered"), "livrée", "livrées")),
                 ]
                   .filter(Boolean)
                   .join(" · ")
-              : "When the videographer marks the footage complete, the edit starts by itself; the editor checks each cut before the client sees it."
+              : t("The edit starts once the footage is complete; the editor checks each cut before the client sees it.", "Le montage démarre dès que les images sont complètes; le monteur vérifie chaque version avant le client.")
           }
         >
           {later.length > 0 && (
             <Link href="/pipeline" className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-              Open the pipeline <ArrowRight size={13} aria-hidden />
+              {t("Open the pipeline", "Ouvrir le pipeline")} <ArrowRight size={13} aria-hidden />
             </Link>
           )}
         </Step>

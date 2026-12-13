@@ -8,10 +8,14 @@ import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { bookingCalendar, crmViewer, slugOf } from "@/lib/crm/data";
 import type { BookingCalendar } from "@/lib/crm/types";
+import { getT } from "@/lib/i18n-server";
 import { CrmShell } from "../shell";
 import { BookingForm } from "./form";
 
-export const metadata: Metadata = { title: "My calendar" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("My calendar", "Mon calendrier") };
+}
 
 // The clock, read once per request.
 const nowMs = () => Date.now();
@@ -20,24 +24,25 @@ const nowMs = () => Date.now();
 // hours the seller sets. What is already in their calendar is never offered.
 export default async function BookingPage() {
   const { viewer, db } = await crmViewer();
-  const [saved, origin, { data: booked }] = await Promise.all([
+  const [saved, origin, { data: booked }, t] = await Promise.all([
     bookingCalendar(db, { profileId: viewer.id }),
     siteOrigin(),
     db.from("calendar_events").select("id, title, starts_at, lead_id").eq("owner_id", viewer.id).not("lead_id", "is", null).gte("ends_at", new Date(nowMs()).toISOString()).order("starts_at").limit(12),
+    getT(),
   ]);
-  const calendar: BookingCalendar = saved ?? { slug: slugOf(displayName(viewer)) || "call", title: "Discovery call", minutes: 30, hours: { mon: [540, 1020], tue: [540, 1020], wed: [540, 1020], thu: [540, 1020], fri: [540, 1020] }, timezone: "", noticeHours: 4, daysAhead: 21, active: false };
+  const calendar: BookingCalendar = saved ?? { slug: slugOf(displayName(viewer)) || "call", title: t("Discovery call", "Appel découverte"), minutes: 30, hours: { mon: [540, 1020], tue: [540, 1020], wed: [540, 1020], thu: [540, 1020], fri: [540, 1020] }, timezone: "", noticeHours: 4, daysAhead: 21, active: false };
   return (
     <WindowPage>
       <CrmShell active="booking">
         <div className="grid gap-5 @min-[62rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <Card>
-            <CardHeader title="Your booking link" description="Share it: people pick a free time, and the call lands in your calendar." />
+            <CardHeader title={t("Your booking link", "Votre lien de réservation")} description={t("People pick a free time; the call lands in your calendar.", "Les gens choisissent une heure libre ; l'appel s'ajoute à votre calendrier.")} />
             <div className="p-5">
               <BookingForm calendar={calendar} origin={origin} isNew={!saved} />
             </div>
           </Card>
           <Card className="self-start">
-            <CardHeader title="Booked with you" />
+            <CardHeader title={t("Booked with you", "Réservés avec vous")} />
             {(booked ?? []).length ? (
               <ul className="divide-y divide-white/[0.06]">
                 {(booked ?? []).map((b) => (
@@ -52,11 +57,11 @@ export default async function BookingPage() {
                 ))}
               </ul>
             ) : (
-              <p className="p-5 text-[13px] text-muted">Nothing booked yet.</p>
+              <p className="p-5 text-[13px] text-muted">{t("Nothing booked yet.", "Aucune réservation pour l'instant.")}</p>
             )}
             <p className="border-t border-white/[0.06] px-5 py-3 text-[13px]">
               <Link href="/calendar" className="inline-flex items-center gap-1.5 font-medium text-accent">
-                Open your full calendar <ArrowRight size={14} aria-hidden />
+                {t("Open your full calendar", "Ouvrir tout votre calendrier")} <ArrowRight size={14} aria-hidden />
               </Link>
             </p>
           </Card>

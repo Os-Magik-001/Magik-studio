@@ -7,11 +7,15 @@ import { siteOrigin } from "@/lib/invites";
 import { appKeys } from "@/lib/analytics/apps";
 import { resolveScope } from "@/lib/analytics/connect";
 import { scopeParam } from "@/lib/analytics/types";
+import { getT } from "@/lib/i18n-server";
 import { PageHeader } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
 import { SetupGuide } from "./guide";
 
-export const metadata: Metadata = { title: "Analytics set up" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Analytics set up", "Configuration des statistiques") };
+}
 
 // The studio's keys, entered once by a studio manager: a guide that says where to click at Meta
 // or Google, what to copy, and where to paste it.
@@ -19,6 +23,7 @@ export default async function AnalyticsSetupPage({ searchParams }: { searchParam
   await requireApp("analytics");
   const viewer = await requireRole("admin");
   const q = await searchParams;
+  const t = await getT();
   const provider = q.p === "google" ? "google" : "meta";
   const scope = await resolveScope(viewer, q.for);
   if (!scope) notFound();
@@ -29,9 +34,9 @@ export default async function AnalyticsSetupPage({ searchParams }: { searchParam
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={<Link href={`/analytics/pages?for=${at}`}>Analytics · Pages</Link>}
-        title={provider === "meta" ? "Set up Instagram and Facebook" : "Set up Website, Google Search and YouTube"}
-        description="Once for the whole studio. About 10 minutes."
+        eyebrow={<Link href={`/analytics/pages?for=${at}`}>{t("Analytics · Pages", "Statistiques · Pages")}</Link>}
+        title={provider === "meta" ? t("Set up Instagram and Facebook", "Configurer Instagram et Facebook") : t("Set up Website, Google Search and YouTube", "Configurer Site web, Recherche Google et YouTube")}
+        description={t("Once for the whole studio. About 10 minutes.", "Une fois pour tout le studio. Environ 10 minutes.")}
       />
       <SetupGuide key={provider} provider={provider} scope={at} address={`${origin}/api/connect/${provider}/callback`} savedId={mine?.own ? mine.id : null} fromServer={!!mine && !mine.own} />
     </WindowPage>

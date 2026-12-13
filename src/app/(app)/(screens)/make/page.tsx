@@ -11,10 +11,15 @@ import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui
 import { WindowPage } from "@/components/desktop/window-page";
 import { madeStatus } from "./status";
 import { NewVideoForm } from "./forms";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Make a video" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Make a video", "Faire une vidéo") };
+}
 
 export default async function MakePage() {
+  const t = await getT();
   await requireApp("make");
   await requireRole("admin", "editor");
   const supabase = await createClient();
@@ -31,22 +36,24 @@ export default async function MakePage() {
   return (
     <WindowPage>
       <PageHeader
-        title="Make a video"
-        description="Footage in, finished video out. The edit engine cuts it, scores it and sets its titles and captions, without the client steps: no brief, no script approval, no client review. Only the team sees these videos."
+        title={t("Make a video", "Faire une vidéo")}
+        description={t("Footage in, finished video out, without the client steps. Only the team sees these videos.", "Des images en entrée, une vidéo finie en sortie, sans les étapes client. Seule l'équipe voit ces vidéos.")}
       />
       {rows.some((r) => r.state.busy) && <AutoRefresh seconds={10} />}
       <div className="grid items-start gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="@min-[64rem]:order-2">
-          <CardHeader title="New video" description="Name it, then add the footage on its page." />
+          <CardHeader title={t("New video", "Nouvelle vidéo")} description={t("Name it, then add the footage on its page.", "Nommez-la, puis ajoutez les images sur sa page.")} />
           <div className="p-5">
             <NewVideoForm clients={clients ?? []} />
           </div>
         </Card>
         <Card className="min-w-0">
-          <CardHeader title="Videos" description={rows.length ? `${rows.length} made here` : undefined} />
+          <CardHeader title={t("Videos", "Vidéos")} description={rows.length ? t(`${rows.length} made here`, `${rows.length} faite${rows.length > 1 ? "s" : ""} ici`) : undefined} />
           {!rows.length ? (
             <div className="p-5">
-              <EmptyState title="Nothing made yet">Start a video on the right: name it, add the footage, say what you want, and the engine makes it.</EmptyState>
+              <EmptyState title={t("Nothing made yet", "Aucune vidéo pour l'instant")}>
+                {t("Name a video, add the footage, say what you want: the engine makes it.", "Nommez une vidéo, ajoutez les images, dites ce que vous voulez : le moteur la fait.")}
+              </EmptyState>
             </div>
           ) : (
             <ul className="divide-y divide-line">
@@ -56,10 +63,10 @@ export default async function MakePage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink">{v.title}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-muted">
-                        {v.client?.name ?? "The studio"} · {FORMAT_LABEL[v.format]} · {v.aspect} · <LocalDate value={v.updated_at} preset="short" />
+                        {v.client?.name ?? t("The studio", "Le studio")} · {t(FORMAT_LABEL[v.format])} · {v.aspect} · <LocalDate value={v.updated_at} preset="short" />
                       </p>
                     </div>
-                    <Badge tone={v.state.tone}>{v.state.label}</Badge>
+                    <Badge tone={v.state.tone}>{t(v.state.label)}</Badge>
                     <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden />
                   </Link>
                 </li>

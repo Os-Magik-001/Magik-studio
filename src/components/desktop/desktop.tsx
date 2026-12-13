@@ -33,24 +33,21 @@ import { Dock } from "@/components/shell/dock";
 import { Spotlight, type QuickAction } from "@/components/shell/spotlight";
 import { Motchi } from "@/components/motchi/motchi";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
+import { l } from "@/lib/i18n";
 
 const MENU_H = 46;
 
+const NEW_CLIENT = { label: l("New client", "Nouveau client"), hint: l("Start an onboarding: details, pack, invoice, contract, link", "Lancer un accueil : infos, forfait, facture, contrat, lien"), href: "/onboarding/new" };
+const NEW_EVENT = { label: l("New event", "Nouvel événement"), hint: l("Calendar", "Calendrier"), href: "/calendar?new=1" };
 const QUICK_ACTIONS: Partial<Record<ShellViewer["role"], QuickAction[]>> = {
-  admin: [
-    { label: "New client", hint: "Start an onboarding: details, pack, invoice, contract, link", href: "/onboarding/new" },
-    { label: "New event", hint: "Calendar", href: "/calendar?new=1" },
-    { label: "Add a team member", hint: "Team", href: "/team" },
-  ],
-  editor: [{ label: "New event", hint: "Calendar", href: "/calendar?new=1" }],
-  seller: [
-    { label: "New client", hint: "Start an onboarding: details, pack, invoice, contract, link", href: "/onboarding/new" },
-    { label: "New event", hint: "Calendar", href: "/calendar?new=1" },
-  ],
-  videographer: [{ label: "New event", hint: "Calendar", href: "/calendar?new=1" }],
+  admin: [NEW_CLIENT, NEW_EVENT, { label: l("Add a team member", "Ajouter un membre"), hint: l("Team", "Équipe"), href: "/team" }],
+  editor: [NEW_EVENT],
+  seller: [NEW_CLIENT, NEW_EVENT],
+  videographer: [NEW_EVENT],
   client: [
-    { label: "Videos waiting for me", hint: "Your videos", href: "/review" },
-    { label: "Where are my videos?", hint: "Pipeline", href: "/pipeline" },
+    { label: l("Videos waiting for me", "Vidéos qui m'attendent"), hint: l("Your videos", "Vos vidéos"), href: "/review" },
+    { label: l("Where are my videos?", "Où en sont mes vidéos ?"), hint: l("Pipeline", "Production"), href: "/pipeline" },
   ],
 };
 
@@ -175,7 +172,11 @@ export function Desktop({
   );
 
   const product = brand.product;
-  const titleFor = useCallback((appId: string | null) => (appId ? (appById(appId)?.name ?? product) : product), [product]);
+  const t = useT();
+  const titleFor = useCallback((appId: string | null) => {
+    const app = appId ? appById(appId) : null;
+    return app ? t(app.name) : product;
+  }, [product, t]);
 
   // Puts the router on a window's page, so that window is the one forms and refreshes act on.
   const routeTo = useCallback(

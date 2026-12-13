@@ -7,8 +7,10 @@ import { cx } from "@/components/ui";
 import { AppIcon } from "@/components/shell/app-icon";
 import { searchDesktop, type SpotlightHit } from "@/app/actions/desktop";
 import { useDesktop } from "@/components/desktop/context";
+import { useT } from "@/components/i18n";
+import type { L } from "@/lib/i18n";
 
-export type QuickAction = { label: string; hint: string; href: string };
+export type QuickAction = { label: L; hint: L; href: string };
 
 type Row =
   | { kind: "app"; app: AppDef }
@@ -28,6 +30,7 @@ export function Spotlight({
   onClose: () => void;
 }) {
   const d = useDesktop();
+  const t = useT();
   // An app: its window comes forward, or opens.
   const onOpenApp = (app: AppDef) => {
     const main = d.wins.filter((w) => w.appId === app.id && !w.doc).sort((a, b) => b.z - a.z)[0];
@@ -61,11 +64,11 @@ export function Spotlight({
     const q = query.trim().toLowerCase();
     const matches = (s: string) => !q || s.toLowerCase().includes(q);
     return [
-      ...apps.filter((a) => matches(a.name) || matches(a.hint)).map((app) => ({ kind: "app" as const, app })),
-      ...actions.filter((a) => matches(a.label) || matches(a.hint)).map((action) => ({ kind: "action" as const, action })),
+      ...apps.filter((a) => matches(t(a.name)) || matches(t(a.hint)) || matches(a.name.en)).map((app) => ({ kind: "app" as const, app })),
+      ...actions.filter((a) => matches(t(a.label)) || matches(t(a.hint))).map((action) => ({ kind: "action" as const, action })),
       ...hits.map((hit) => ({ kind: "hit" as const, hit })),
     ];
-  }, [apps, actions, hits, query]);
+  }, [apps, actions, hits, query, t]);
 
   const choose = (row: Row | undefined) => {
     if (!row) return;
@@ -80,7 +83,7 @@ export function Spotlight({
       className="fixed inset-0 z-[9800] flex justify-center px-4 pt-[16vh]"
       onPointerDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-label="Search" className="glass-pop animate-pop-in h-fit w-full max-w-[640px] overflow-hidden rounded-[22px]">
+      <div role="dialog" aria-label={t("Search", "Rechercher")} className="glass-pop animate-pop-in h-fit w-full max-w-[640px] overflow-hidden rounded-[22px]">
         <div className="flex items-center gap-3 px-5">
           <Search size={20} className="shrink-0 text-muted" aria-hidden />
           <input
@@ -103,8 +106,8 @@ export function Spotlight({
                 choose(rows[active]);
               }
             }}
-            placeholder="Search apps, clients, videos and events"
-            aria-label="Search apps, clients, videos and events"
+            placeholder={t("Search apps, clients, videos and events", "Rechercher apps, clients, vidéos et événements")}
+            aria-label={t("Search apps, clients, videos and events", "Rechercher apps, clients, vidéos et événements")}
             className="h-[58px] flex-1 bg-transparent text-[20px] font-light text-ink placeholder:text-muted/70 focus:outline-none"
           />
           {pending && <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/25 border-t-white/80" aria-hidden />}
@@ -115,9 +118,9 @@ export function Spotlight({
               const selected = i === active;
               const [label, hint, icon] =
                 row.kind === "app"
-                  ? [row.app.name, row.app.hint, <AppIcon key="i" icon={row.app.icon} size={30} />]
+                  ? [t(row.app.name), t(row.app.hint), <AppIcon key="i" icon={row.app.icon} size={30} />]
                   : row.kind === "action"
-                    ? [row.action.label, row.action.hint, <span key="i" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-white/10"><ArrowRight size={16} aria-hidden /></span>]
+                    ? [t(row.action.label), t(row.action.hint), <span key="i" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-white/10"><ArrowRight size={16} aria-hidden /></span>]
                     : [
                         row.hit.title,
                         row.hit.subtitle,
@@ -148,7 +151,7 @@ export function Spotlight({
           </ul>
         )}
         {query.trim().length >= 2 && !pending && rows.length === 0 && (
-          <p className="border-t border-white/10 px-5 py-4 text-[13px] text-muted">Nothing matches “{query.trim()}”.</p>
+          <p className="border-t border-white/10 px-5 py-4 text-[13px] text-muted">{t("Nothing matches", "Aucun résultat pour")} « {query.trim()} ».</p>
         )}
       </div>
     </div>

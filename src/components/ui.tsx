@@ -11,7 +11,7 @@ const variantClass: Record<Variant, string> = {
   // Liquid Glass: only the primary action is tinted; everything else is clear glass or plain.
   primary: "glass-tint font-semibold hover:brightness-[1.07] hover:-translate-y-px active:translate-y-0 active:scale-[0.97]",
   // Quiet inside a window: a soft fill, no rim of its own.
-  secondary: "bg-white/[0.085] text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07),inset_0_1px_0_rgba(255,255,255,0.07)] hover:bg-white/[0.14] active:scale-[0.97]",
+  secondary: "btn-secondary bg-white/[0.085] text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07),inset_0_1px_0_rgba(255,255,255,0.07)] hover:bg-white/[0.14] active:scale-[0.97]",
   ghost: "text-ink-2 hover:bg-white/8 hover:text-ink",
   danger: "bg-danger text-white font-semibold hover:brightness-110 active:scale-[0.97] shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]",
   success: "bg-success text-success-ink font-semibold hover:brightness-110 active:scale-[0.97] shadow-[inset_0_1px_0_rgba(255,255,255,0.45)]",
@@ -45,7 +45,7 @@ export function LinkButton({
 
 // macOS text fields: a soft well, a gold focus ring.
 const fieldClass =
-  "w-full rounded-[12px] border border-white/[0.09] bg-white/[0.06] px-3.5 text-[14px] text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] placeholder:text-muted/70 transition-[border-color,box-shadow,background-color] duration-200 ease-out hover:border-white/20 hover:bg-white/[0.075] focus:border-accent/70 focus:bg-white/[0.08] focus:shadow-[0_0_0_4px_rgb(var(--accent-rgb)/0.18)] focus:outline-none";
+  "field w-full rounded-[12px] border border-white/[0.09] bg-white/[0.06] px-3.5 text-[14px] text-ink shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)] placeholder:text-muted/70 transition-[border-color,box-shadow,background-color] duration-200 ease-out hover:border-white/20 hover:bg-white/[0.075] focus:border-accent/70 focus:bg-white/[0.08] focus:shadow-[0_0_0_4px_rgb(var(--accent-rgb)/0.18)] focus:outline-none";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cx(fieldClass, className?.includes("h-") ? undefined : "h-10", className)} {...props} />;
@@ -78,7 +78,7 @@ export function CardHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+    <div className="card-head flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
       <div className="min-w-0">
         <h2 className="text-[15.5px] font-semibold tracking-[-0.01em] text-ink">{title}</h2>
         {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
@@ -127,7 +127,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           {eyebrow && <div className="kicker mb-1.5 [&_a:hover]:text-ink">{eyebrow}</div>}
-          <h1 className="font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">{title}</h1>
+          <h1 className="page-title font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">{title}</h1>
           {description && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

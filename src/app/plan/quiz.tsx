@@ -5,16 +5,33 @@ import { ArrowLeft, ArrowRight, Check, CircleCheck, X } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Input, cx } from "@/components/ui";
 import { Field } from "@/components/field";
+import { LangProvider, useT } from "@/components/i18n";
 import { CHAPTERS, COPY, LEVELS, QUESTIONS, buildMap, levelOf, whatIf, type Answers, type Locale, type Tier } from "@/lib/lead-quiz";
 import { submitLead } from "@/app/actions/leads";
+import { setLanguage } from "@/app/actions/language";
 
 // The growth map, one screen at a time: an opening, ten taps, the level revealed with "who is
 // it for", then the map. Nothing is sent before the person opens their map.
 
 type Result = { tier: Tier; pack: string; features: string[] };
 
+// The quiz keeps its own language (a link can ask for one with ?lang=fr); what's inside it
+// (form messages, buttons) follows the same, and a choice is remembered for the next visit.
 export function PlanQuiz({ studio, initialLocale, source }: { studio: string; initialLocale: Locale; source: string }) {
   const [locale, setLocale] = useState<Locale>(initialLocale);
+  const choose = (code: Locale) => {
+    if (code === locale) return;
+    setLocale(code);
+    setLanguage(code).catch(() => {});
+  };
+  return (
+    <LangProvider lang={locale}>
+      <Quiz studio={studio} source={source} locale={locale} setLocale={choose} />
+    </LangProvider>
+  );
+}
+
+function Quiz({ studio, source, locale, setLocale }: { studio: string; source: string; locale: Locale; setLocale: (code: Locale) => void }) {
   // -1: the opening. 0..9: the questions. 10: the level, and who the map is for. 11: the map.
   const [step, setStep] = useState(-1);
   const [answers, setAnswers] = useState<Partial<Answers>>({});
@@ -32,7 +49,7 @@ export function PlanQuiz({ studio, initialLocale, source }: { studio: string; in
   }, [step]);
 
   const language = (
-    <div role="radiogroup" aria-label="Language" className="inline-flex h-8 rounded-full bg-white/[0.07] p-[3px] text-[12.5px] font-medium">
+    <div role="radiogroup" aria-label={locale === "fr" ? "Langue" : "Language"} className="inline-flex h-8 rounded-full bg-white/[0.07] p-[3px] text-[12.5px] font-medium">
       {(["en", "fr"] as const).map((code) => (
         <button key={code} type="button" role="radio" aria-checked={locale === code} onClick={() => setLocale(code)} className={cx("rounded-full px-3 uppercase", locale === code ? "bg-white/[0.16] text-ink" : "text-muted hover:text-ink")}>
           {code}
@@ -367,11 +384,12 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 
 // The seven levels as a rising trail, with where the business stands on it.
 function Trail({ level, names }: { level: number; names: string[] }) {
+  const youAreHere = useT()("you are here", "vous êtes ici");
   const x = (k: number) => 4 + k * (92 / 6);
   const y = (k: number) => 80 - k * 10.5;
   const path = (to: number) => Array.from({ length: to }, (_, k) => `${k ? "L" : "M"}${x(k)} ${y(k)}`).join(" ");
   return (
-    <div className="relative mt-5 h-[92px]" role="img" aria-label={names.map((n, k) => `${k + 1}. ${n}${k + 1 === level ? " (you are here)" : ""}`).join(", ")}>
+    <div className="relative mt-5 h-[92px]" role="img" aria-label={names.map((n, k) => `${k + 1}. ${n}${k + 1 === level ? ` (${youAreHere})` : ""}`).join(", ")}>
       <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
         <path d={path(7)} fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         <path d={path(level)} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />

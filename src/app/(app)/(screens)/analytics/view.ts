@@ -1,6 +1,7 @@
 import type { Role } from "@/lib/auth";
 import type { Board } from "@/lib/analytics/board";
 import { KIND, type AccountRow, type Period } from "@/lib/analytics/types";
+import { l, type T } from "@/lib/i18n";
 
 // What every tab of the Analytics app is handed.
 export type Ctx = {
@@ -12,20 +13,22 @@ export type Ctx = {
   canManage: boolean;
   // The same screen with some of its address changed.
   link: (patch: Record<string, string | undefined>) => string;
+  // The person's language.
+  t: T;
 };
 
-export const versus = (days: number) => `vs the ${days} days before`;
+export const versus = (days: number, t: T) => t(`vs the ${days} days before`, `vs les ${days} jours d'avant`);
 
 // A page's name in a chart: the platform, or the page's own name when two share a platform.
-export function seriesName(a: AccountRow, all: AccountRow[]) {
-  return all.filter((x) => x.kind === a.kind).length > 1 ? `${KIND[a.kind].name} · ${a.name}` : KIND[a.kind].name;
+export function seriesName(a: AccountRow, all: AccountRow[], t: T) {
+  return all.filter((x) => x.kind === a.kind).length > 1 ? `${t(KIND[a.kind].name)} · ${a.name}` : t(KIND[a.kind].name);
 }
 
 export const TABS = [
-  { key: "overview", label: "Overview" },
-  { key: "content", label: "Content" },
-  { key: "audience", label: "Audience" },
-  { key: "website", label: "Website" },
-  { key: "plan", label: "Plan" },
+  { key: "overview", label: l("Overview", "Vue d'ensemble") },
+  { key: "content", label: l("Content", "Contenu") },
+  { key: "audience", label: l("Audience", "Audience") },
+  { key: "website", label: l("Website", "Site web") },
+  { key: "plan", label: l("Plan", "Plan") },
 ] as const;
 export type Tab = (typeof TABS)[number]["key"];

@@ -14,13 +14,15 @@ import { markContractSigned, removeContract, setInvoiceStatus } from "@/app/acti
 import { ClientInfosForm, ContractUploadForm, GenerateInvoiceForm, LinkPanel, PackChooser } from "../forms";
 import { LaneProgress, StepRail } from "../progress";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
   const { clientId } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(clientId)) return { title: "Onboarding" };
+  const t = await getT();
+  if (!/^[0-9a-f-]{36}$/i.test(clientId)) return { title: t("Onboarding", "Accueil client") };
   await requireRole("admin", "seller");
   const { data } = await (await agencyDb()).from("clients").select("name").eq("id", clientId).maybeSingle();
-  return { title: data?.name ?? "Onboarding" };
+  return { title: data?.name ?? t("Onboarding", "Accueil client") };
 }
 
 export default async function ClientOnboardingPage({
@@ -30,6 +32,7 @@ export default async function ClientOnboardingPage({
   params: Promise<{ clientId: string }>;
   searchParams: Promise<{ step?: string }>;
 }) {
+  const t = await getT();
   const viewer = await requireRole("admin", "seller");
   const [{ clientId }, { step: askedStep }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
@@ -81,18 +84,18 @@ export default async function ClientOnboardingPage({
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={<Link href="/onboarding">Onboarding</Link>}
+        eyebrow={<Link href="/onboarding">{t("Onboarding", "Accueil client")}</Link>}
         title={client.name}
-        description={[client.contact_name, client.email, client.phone].filter(Boolean).join(" · ") || "No contact details yet"}
+        description={[client.contact_name, client.email, client.phone].filter(Boolean).join(" · ") || t("No contact details yet", "Aucune coordonnée pour l'instant")}
         actions={
           <div className="flex items-center gap-3">
             <LaneProgress facts={facts} current={current} />
-            {current === "done" ? <Badge tone="success">Finished</Badge> : <Badge tone={stepByKey(current).lane === "seller" ? "accent" : "neutral"}>{stepByKey(current).lane === "seller" ? "Your turn" : "With the client"}</Badge>}
+            {current === "done" ? <Badge tone="success">{t("Finished", "Terminé")}</Badge> : <Badge tone={stepByKey(current).lane === "seller" ? "accent" : "neutral"}>{stepByKey(current).lane === "seller" ? t("Your turn", "À vous") : t("With the client", "Chez le client")}</Badge>}
           </div>
         }
       />
       {!progress && (
-        <p className="mb-5 rounded-[14px] bg-warning-soft px-4 py-3 text-[13px] text-warning">This client isn&apos;t in onboarding: start it from the Onboarding list.</p>
+        <p className="mb-5 rounded-[14px] bg-warning-soft px-4 py-3 text-[13px] text-warning">{t("This client isn't in onboarding: start it from the Onboarding list.", "Ce client n'est pas en accueil : lancez-le depuis la liste Accueil client.")}</p>
       )}
       <div className="grid gap-6 @min-[64rem]:grid-cols-[250px_1fr]">
         <aside>
@@ -103,13 +106,13 @@ export default async function ClientOnboardingPage({
           <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">
-                {stepByKey(active).lane === "seller" ? "Seller" : "Client"} · Step {STEPS.findIndex((s) => s.key === active) + 1} of 10
+                {stepByKey(active).lane === "seller" ? t("Seller", "Vendeur") : t("Client", "Client")} · {t(`Step ${STEPS.findIndex((s) => s.key === active) + 1} of 10`, `Étape ${STEPS.findIndex((s) => s.key === active) + 1} sur 10`)}
               </p>
-              <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">{stepByKey(active).label}</h2>
+              <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">{t(stepByKey(active).label)}</h2>
             </div>
             {done[active] && (
               <span className="flex items-center gap-1 text-[13px] font-semibold text-success">
-                <Check size={15} strokeWidth={3} aria-hidden /> Done
+                <Check size={15} strokeWidth={3} aria-hidden /> {t("Done", "Terminé")}
               </span>
             )}
           </div>
@@ -122,76 +125,86 @@ export default async function ClientOnboardingPage({
                 <PackChooser clientId={client.id} packs={(packs ?? []).filter((p) => p.active || p.id === client.pack_id)} currentPackId={client.pack_id} currency={currency} />
                 {viewer.role === "admin" && (
                   <p className="mt-4 text-[13px] text-muted">
-                    Packs and prices are set in <Link href="/onboarding/packs" className="text-accent hover:underline">Packs</Link>.
+                    {t("Packs and prices are set in ", "Les forfaits et les prix se règlent dans ")}
+                    <Link href="/onboarding/packs" className="text-accent hover:underline">
+                      {t("Packs", "Forfaits")}
+                    </Link>
+                    .
                   </p>
                 )}
               </>
             ) : (
-              <EmptyState title="No packs yet">
+              <EmptyState title={t("No packs yet", "Aucun forfait pour l'instant")}>
                 {viewer.role === "admin" ? (
                   <>
-                    Add the studio&apos;s offers in <Link href="/onboarding/packs" className="text-accent hover:underline">Packs</Link> first.
+                    {t("Add the studio's offers in ", "Ajoutez d'abord les offres du studio dans ")}
+                    <Link href="/onboarding/packs" className="text-accent hover:underline">
+                      {t("Packs", "Forfaits")}
+                    </Link>
+                    {t(" first.", ".")}
                   </>
                 ) : (
-                  "Ask the studio manager to add the offers in Packs."
+                  t("Ask the studio manager to add the offers in Packs.", "Demandez au gestionnaire du studio d'ajouter les offres dans Forfaits.")
                 )}
               </EmptyState>
             ))}
 
           {active === "invoice" &&
             (!pack ? (
-              <EmptyState title="Choose the pack first">The invoice bills the pack&apos;s price.</EmptyState>
+              <EmptyState title={t("Choose the pack first", "Choisissez d'abord le forfait")}>{t("The invoice bills the pack's price.", "La facture reprend le prix du forfait.")}</EmptyState>
             ) : (
               <div className="flex flex-col gap-5">
                 {invoice ? (
                   <div className="rounded-[16px] bg-white/[0.05] p-5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-[13px] text-muted">Invoice {invoice.number}</p>
-                        <p className="mt-1 font-display text-[30px] leading-none font-bold text-ink tabular-nums">{formatMoney(invoice.total_cents, invoice.currency)}</p>
+                        <p className="text-[13px] text-muted">{t("Invoice", "Facture")} {invoice.number}</p>
+                        <p className="mt-1 font-display text-[30px] leading-none font-bold text-ink tabular-nums">{formatMoney(invoice.total_cents, invoice.currency, t.lang)}</p>
                         <p className="mt-1.5 text-[12.5px] text-muted">
-                          {pack.name} · taxes included · <LocalDate value={invoice.created_at} preset="date" prefix="issued " />
+                          {pack.name} · {t("taxes included", "taxes incluses")} · <LocalDate value={invoice.created_at} preset="date" prefix={t("issued ", "émise le ")} />
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-2">
                         <Badge tone={invoice.status === "paid" ? "success" : invoice.status === "sent" ? "accent" : "neutral"}>
-                          {invoice.status === "paid" ? "Paid" : invoice.status === "sent" ? "Sent" : "Ready to send"}
+                          {invoice.status === "paid" ? t("Paid", "Payée") : invoice.status === "sent" ? t("Sent", "Envoyée") : t("Ready to send", "Prête à envoyer")}
                         </Badge>
                         {invoice.written_by_claude && (
                           <span className="flex items-center gap-1 text-[11.5px] text-muted">
-                            <Sparkles size={12} aria-hidden /> Worded by the agents
+                            <Sparkles size={12} aria-hidden /> {t("Worded by the agents", "Rédigée par les agents")}
                           </span>
                         )}
                       </div>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <a href={`/invoices/${invoice.id}`} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
-                        <ExternalLink size={14} aria-hidden /> Open the invoice
+                        <ExternalLink size={14} aria-hidden /> {t("Open the invoice", "Ouvrir la facture")}
                       </a>
                       {invoice.status === "issued" && (
                         <form action={setInvoiceStatus}>
                           <input type="hidden" name="invoiceId" value={invoice.id} />
                           <input type="hidden" name="status" value="sent" />
-                          <Button variant="secondary">Mark as sent</Button>
+                          <Button variant="secondary">{t("Mark as sent", "Marquer comme envoyée")}</Button>
                         </form>
                       )}
                       {invoice.status !== "paid" && (
                         <form action={setInvoiceStatus}>
                           <input type="hidden" name="invoiceId" value={invoice.id} />
                           <input type="hidden" name="status" value="paid" />
-                          <Button variant="secondary">Mark as paid</Button>
+                          <Button variant="secondary">{t("Mark as paid", "Marquer comme payée")}</Button>
                         </form>
                       )}
                     </div>
                   </div>
                 ) : (
                   <p className="text-[13.5px] text-ink-2">
-                    The invoice is generated from the pack ({pack.name}, {formatMoney(pack.price_cents, currency)}) and the studio&apos;s invoice details, with taxes, in{" "}
-                    {client.language === "en" ? "English" : "French"}. The client also finds it in their Documents app.
+                    {t(
+                      `Made from the pack (${pack.name}, ${formatMoney(pack.price_cents, currency, t.lang)}), with taxes, in ${client.language === "en" ? "English" : "French"}. The client also finds it in Documents.`,
+                      `Faite à partir du forfait (${pack.name}, ${formatMoney(pack.price_cents, currency, t.lang)}), avec les taxes, en ${client.language === "en" ? "anglais" : "français"}. Le client la retrouve aussi dans Documents.`,
+                    )}
                   </p>
                 )}
                 <GenerateInvoiceForm clientId={client.id} again={!!invoice} />
-                {invoice && <p className="text-[12px] text-muted">A new invoice replaces this one (it&apos;s kept, marked void).</p>}
+                {invoice && <p className="text-[12px] text-muted">{t("A new invoice replaces this one (it's kept, marked void).", "Une nouvelle facture remplace celle-ci (conservée, marquée annulée).")}</p>}
               </div>
             ))}
 
@@ -207,36 +220,36 @@ export default async function ClientOnboardingPage({
                     <p className="text-[12.5px] text-muted">
                       {contract.status === "signed" ? (
                         contract.signed_outside ? (
-                          "Marked as signed by the studio"
+                          t("Marked as signed by the studio", "Marqué comme signé par le studio")
                         ) : (
                           <>
-                            Signed in the app by {contract.signed_name}
+                            {t("Signed in the app by", "Signé dans l'app par")} {contract.signed_name}
                             {contract.signed_at && <LocalDate value={contract.signed_at} preset="datetime" prefix=", " />}
                           </>
                         )
                       ) : (
-                        "The client signs it after opening their account"
+                        t("The client signs it after opening their account", "Le client le signe après avoir ouvert son compte")
                       )}
                     </p>
                   </div>
-                  <Badge tone={contract.status === "signed" ? "success" : "warning"}>{contract.status === "signed" ? "Signed" : "Awaiting signature"}</Badge>
+                  <Badge tone={contract.status === "signed" ? "success" : "warning"}>{contract.status === "signed" ? t("Signed", "Signé") : t("Awaiting signature", "En attente de signature")}</Badge>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {contractUrl && (
                     <a href={contractUrl} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
-                      <ExternalLink size={14} aria-hidden /> Open the PDF
+                      <ExternalLink size={14} aria-hidden /> {t("Open the PDF", "Ouvrir le PDF")}
                     </a>
                   )}
                   {contract.status !== "signed" && (
                     <form action={markContractSigned}>
                       <input type="hidden" name="contractId" value={contract.id} />
-                      <Button variant="secondary">It&apos;s signed (on paper)</Button>
+                      <Button variant="secondary">{t("It's signed (on paper)", "Il est signé (sur papier)")}</Button>
                     </form>
                   )}
                   {!(contract.status === "signed" && !contract.signed_outside) && (
                     <form action={removeContract}>
                       <input type="hidden" name="contractId" value={contract.id} />
-                      <Button variant="ghost">Replace the file</Button>
+                      <Button variant="ghost">{t("Replace the file", "Remplacer le fichier")}</Button>
                     </form>
                   )}
                 </div>
@@ -250,17 +263,20 @@ export default async function ClientOnboardingPage({
               {invite && link !== "none" && (
                 <div className="flex flex-wrap gap-x-6 gap-y-1 text-[13px] text-ink-2">
                   <span>
-                    Link: <strong className="text-ink">{link === "active" ? "open" : link === "used" ? "used" : link === "expired" ? "expired" : "replaced"}</strong>
+                    {t("Link:", "Lien :")}{" "}
+                    <strong className="text-ink">
+                      {link === "active" ? t("open", "actif") : link === "used" ? t("used", "utilisé") : link === "expired" ? t("expired", "expiré") : t("replaced", "remplacé")}
+                    </strong>
                   </span>
-                  {invite.sent_at && <LocalDate value={invite.sent_at} preset="datetime" prefix="Sent " />}
-                  {link === "active" && <LocalDate value={invite.expires_at} preset="date" prefix="Works until " />}
-                  {invite.opened_at && <LocalDate value={invite.opened_at} preset="datetime" prefix="Opened " />}
+                  {invite.sent_at && <LocalDate value={invite.sent_at} preset="datetime" prefix={t("Sent ", "Envoyé le ")} />}
+                  {link === "active" && <LocalDate value={invite.expires_at} preset="date" prefix={t("Works until ", "Valide jusqu'au ")} />}
+                  {invite.opened_at && <LocalDate value={invite.opened_at} preset="datetime" prefix={t("Opened ", "Ouvert le ")} />}
                 </div>
               )}
               {accounts?.length ? (
-                <p className="text-[13.5px] text-success">The client has opened their account: the link&apos;s job is done.</p>
+                <p className="text-[13.5px] text-success">{t("The client has opened their account: the link's job is done.", "Le client a ouvert son compte : le lien a fait son travail.")}</p>
               ) : !client.email ? (
-                <EmptyState title="Add the client's email first">The link goes to them by email or text.</EmptyState>
+                <EmptyState title={t("Add the client's email first", "Ajoutez d'abord le courriel du client")}>{t("The link goes to them by email or text.", "Le lien lui est envoyé par courriel ou texto.")}</EmptyState>
               ) : (
                 <LinkPanel
                   clientId={client.id}
@@ -275,7 +291,11 @@ export default async function ClientOnboardingPage({
           )}
 
           {active === "opened" && (
-            <ClientStatus ok={done.opened} yes={invite?.opened_at ? <LocalDate value={invite.opened_at} preset="datetime" prefix="Opened the link " /> : "Opened the link"} no="Waiting for the client to open the link." />
+            <ClientStatus
+              ok={done.opened}
+              yes={invite?.opened_at ? <LocalDate value={invite.opened_at} preset="datetime" prefix={t("Opened the link ", "Lien ouvert le ")} /> : t("Opened the link", "Lien ouvert")}
+              no={t("Waiting for the client to open the link.", "En attente de l'ouverture du lien par le client.")}
+            />
           )}
 
           {active === "account" &&
@@ -287,14 +307,14 @@ export default async function ClientOnboardingPage({
                     <div>
                       <p className="text-[14px] font-medium text-ink">{a.full_name ?? a.email}</p>
                       <p className="text-[12.5px] text-muted">
-                        {a.email} · <LocalDate value={a.created_at} preset="date" prefix="since " />
+                        {a.email} · <LocalDate value={a.created_at} preset="date" prefix={t("since ", "depuis le ")} />
                       </p>
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <ClientStatus ok={false} yes="" no="Waiting for the client to open their account from the link." />
+              <ClientStatus ok={false} yes="" no={t("Waiting for the client to open their account from the link.", "En attente de l'ouverture du compte par le client.")} />
             ))}
 
           {active === "questions" &&
@@ -302,13 +322,13 @@ export default async function ClientOnboardingPage({
               <dl className="flex flex-col divide-y divide-white/[0.07]">
                 {QUESTIONS.filter((q) => answers[q.key]).map((q) => (
                   <div key={q.key} className="py-3">
-                    <dt className="text-[12px] font-semibold tracking-wide text-muted uppercase">{q.label}</dt>
+                    <dt className="text-[12px] font-semibold tracking-wide text-muted uppercase">{t(q.label)}</dt>
                     <dd className="mt-1 text-[13.5px] whitespace-pre-line text-ink">{answers[q.key]}</dd>
                   </div>
                 ))}
               </dl>
             ) : (
-              <ClientStatus ok={false} yes="" no="The client answers the questions one at a time after opening their account." />
+              <ClientStatus ok={false} yes="" no={t("The client answers the questions one at a time after opening their account.", "Le client répond aux questions une à une après avoir ouvert son compte.")} />
             ))}
 
           {active === "references" &&
@@ -316,19 +336,19 @@ export default async function ClientOnboardingPage({
               <ul className="flex flex-col gap-2">
                 {refs.map((r) => (
                   <li key={r.id} className="flex items-start gap-3 rounded-[14px] bg-white/[0.05] px-4 py-3">
-                    <Badge>{PLATFORM_LABEL[r.platform as ReferencePlatform] ?? "Link"}</Badge>
+                    <Badge>{PLATFORM_LABEL[r.platform as ReferencePlatform] ? t(PLATFORM_LABEL[r.platform as ReferencePlatform]) : t("Link", "Lien")}</Badge>
                     <div className="min-w-0 flex-1">
                       <a href={r.url} target="_blank" rel="noreferrer" className="block truncate text-[13.5px] font-medium text-ink hover:text-accent">
                         {r.title ?? r.url}
                       </a>
                       {r.note && <p className="mt-0.5 text-[12.5px] text-muted">“{r.note}”</p>}
-                      {r.library_id && <p className="mt-0.5 text-[11.5px] text-muted">From the studio&apos;s library</p>}
+                      {r.library_id && <p className="mt-0.5 text-[11.5px] text-muted">{t("From the studio's library", "De la bibliothèque du studio")}</p>}
                     </div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <ClientStatus ok={false} yes="" no="The client picks videos from the library or pastes their own links." />
+              <ClientStatus ok={false} yes="" no={t("The client picks videos from the library or pastes their own links.", "Le client choisit des vidéos dans la bibliothèque ou colle ses propres liens.")} />
             ))}
 
           {active === "brand" &&
@@ -336,10 +356,10 @@ export default async function ClientOnboardingPage({
               <div className="flex flex-wrap items-center gap-6">
                 {kit?.logo_path && signed.get(kit.logo_path) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={signed.get(kit.logo_path)} alt={`${client.name} logo`} className="h-36 w-64 rounded-[16px] bg-white object-contain p-5" />
+                  <img src={signed.get(kit.logo_path)} alt={t(`${client.name} logo`, `Logo de ${client.name}`)} className="h-36 w-64 rounded-[16px] bg-white object-contain p-5" />
                 ) : null}
                 <div className="flex flex-col gap-2">
-                  <Badge tone="success">{kit?.logo_source === "created" ? "Logo created in the setup" : "Logo uploaded"}</Badge>
+                  <Badge tone="success">{kit?.logo_source === "created" ? t("Logo created in the setup", "Logo créé pendant la configuration") : t("Logo uploaded", "Logo téléversé")}</Badge>
                   {!!kit?.colors?.length && (
                     <div className="flex gap-1.5">
                       {kit.colors.map((c) => (
@@ -350,19 +370,19 @@ export default async function ClientOnboardingPage({
                   {!!kit?.fonts?.length && <p className="text-[13px] text-muted">{kit.fonts.join(", ")}</p>}
                   {viewer.role === "admin" && (
                     <Link href={`/clients/${client.id}`} className="text-[13px] text-accent hover:underline">
-                      Open the client folder
+                      {t("Open the client folder", "Ouvrir le dossier du client")}
                     </Link>
                   )}
                 </div>
               </div>
             ) : (
-              <ClientStatus ok={false} yes="" no="Last step for the client: they upload their logo, or create one from templates if they don't have a brand." />
+              <ClientStatus ok={false} yes="" no={t("Last step: the client uploads their logo, or creates one.", "Dernière étape : le client téléverse son logo, ou en crée un.")} />
             ))}
 
           {next && done[active] && (
             <div className="mt-7 flex justify-end border-t border-white/[0.07] pt-5">
               <LinkButton href={`/onboarding/${client.id}?step=${next.key}`} variant="secondary">
-                {next.lane === "client" && stepByKey(active).lane === "seller" ? "See the client's steps" : `Next: ${next.label}`} <ArrowRight size={15} aria-hidden />
+                {next.lane === "client" && stepByKey(active).lane === "seller" ? t("See the client's steps", "Voir les étapes du client") : t(`Next: ${next.label.en}`, `Suivant : ${next.label.fr}`)} <ArrowRight size={15} aria-hidden />
               </LinkButton>
             </div>
           )}

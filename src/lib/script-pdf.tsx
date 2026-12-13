@@ -4,6 +4,7 @@ import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from "@r
 import type { ScriptBeat, ShootPlan } from "@/lib/agent-types";
 import { speakerLines } from "@/lib/script-view";
 import type { ScriptStatus } from "@/lib/workflow";
+import { localeOf, type Lang } from "@/lib/i18n";
 
 // A script as a PDF to download, print or forward: the client's copy has the script and what
 // we'll film; the crew's adds the shoot plan. It is a client document, so it names the studio and
@@ -67,25 +68,45 @@ const s = StyleSheet.create({
   footer: { position: "absolute", bottom: 26, left: 50, right: 50, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: MUTED },
 });
 
-// The script's words, like the app's: spoken lines and on-screen text in the video's language,
-// the rest in English.
+// The headings follow the reader's language (the request's); the script's own text stays as it
+// was written.
 const WORDS = {
-  script: "Script",
-  beats: (n: number) => `${n} beats`,
-  about: (n: number) => `about ${n} seconds`,
-  updated: "Updated",
-  see: "WE SEE",
-  said: "SAID",
-  screen: "ON SCREEN",
-  film: "WHAT WE'LL FILM",
-  plan: "SHOOT PLAN",
-  camera: "CAMERA",
-  action: "ACTION",
-  lines: "LINES",
-  notes: "NOTES",
-  broll: "B-ROLL",
-  props: "PROPS & WARDROBE",
-  status: { draft: "Draft", client_review: "For your approval", changes_requested: "Changes requested", approved: "Approved" } as Record<ScriptStatus, string>,
+  en: {
+    script: "Script",
+    beats: (n: number) => `${n} beats`,
+    about: (n: number) => `about ${n} seconds`,
+    updated: "Updated",
+    see: "WE SEE",
+    said: "SAID",
+    screen: "ON SCREEN",
+    film: "WHAT WE'LL FILM",
+    plan: "SHOOT PLAN",
+    camera: "CAMERA",
+    action: "ACTION",
+    lines: "LINES",
+    notes: "NOTES",
+    broll: "B-ROLL",
+    props: "PROPS & WARDROBE",
+    status: { draft: "Draft", client_review: "For your approval", changes_requested: "Changes requested", approved: "Approved" } as Record<ScriptStatus, string>,
+  },
+  fr: {
+    script: "Script",
+    beats: (n: number) => `${n} séquence${n > 1 ? "s" : ""}`,
+    about: (n: number) => `environ ${n} secondes`,
+    updated: "Mis à jour le",
+    see: "ON VOIT",
+    said: "DIT",
+    screen: "À L'ÉCRAN",
+    film: "CE QU'ON VA FILMER",
+    plan: "PLAN DE TOURNAGE",
+    camera: "CAMÉRA",
+    action: "ACTION",
+    lines: "RÉPLIQUES",
+    notes: "NOTES",
+    broll: "PLANS DE COUPE",
+    props: "ACCESSOIRES ET COSTUMES",
+    status: { draft: "Brouillon", client_review: "Pour votre approbation", changes_requested: "Modifications demandées", approved: "Approuvé" } as Record<ScriptStatus, string>,
+  },
 };
 
 export type ScriptPdfInput = {
@@ -101,15 +122,17 @@ export type ScriptPdfInput = {
   plan: ShootPlan | null;
   // The crew's copy: the shoot plan under the script.
   withPlan: boolean;
+  // The language of the headings.
+  lang: Lang;
 };
 
 function ScriptPdf(p: ScriptPdfInput) {
-  const w = WORDS;
+  const w = WORDS[p.lang];
   const seconds = p.plan?.length_seconds ? Math.round(p.plan.length_seconds) : null;
-  const date = new Date(p.updatedAt).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric", timeZone: "America/Toronto" });
+  const date = new Date(p.updatedAt).toLocaleDateString(localeOf(p.lang), { year: "numeric", month: "long", day: "numeric", timeZone: "America/Toronto" });
   const meta = [w.script, w.status[p.status], p.beats.length ? w.beats(p.beats.length) : null, seconds ? w.about(seconds) : null, `${w.updated} ${date}`].filter(Boolean).join("  ·  ");
   return (
-    <Document title={`${p.client} · ${p.title} · ${w.script}`} author={p.studio} creator={p.studio} producer={p.studio} subject={w.script} language="en-CA">
+    <Document title={`${p.client} · ${p.title} · ${w.script}`} author={p.studio} creator={p.studio} producer={p.studio} subject={w.script} language={p.lang === "fr" ? "fr-CA" : "en-CA"}>
       <Page size="LETTER" style={s.page}>
         <View style={s.brand} fixed>
           <Text style={s.brandName}>{p.studio.toUpperCase()}</Text>

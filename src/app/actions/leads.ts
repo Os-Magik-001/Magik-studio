@@ -7,6 +7,7 @@ import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { COPY, TIER_LABEL, readAnswers, scoreLead, type Locale } from "@/lib/lead-quiz";
+import { getT } from "@/lib/i18n-server";
 
 // Leads: the businesses that finish the studio's public quiz (/plan), and what sales do with
 // them in the Sales app. The quiz is answered without an account; everything else needs the
@@ -77,7 +78,7 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
     (sales ?? []).map((p) => ({
       user_id: p.id,
       kind: "lead_new",
-      title: `${TIER_LABEL[result.tier]} lead: ${firstName} (${business})`,
+      title: `${TIER_LABEL[result.tier].en} lead: ${firstName} (${business})`,
       body: [`Score ${result.score}`, wantsCall ? `wants a call${TIMES.includes(callTime) ? ` in the ${callTime}` : ""}` : null, result.reasons.at(-2), result.reasons[0]].filter(Boolean).join(" · "),
     })),
   ).catch(() => null);
@@ -89,16 +90,17 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
 // Where a lead stands with sales, and their notes on it.
 export async function updateLead(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "seller");
+  const t = await getT();
   const id = text(formData, "leadId");
   const status = text(formData, "status");
-  if (!UUID.test(id) || !STATUSES.includes(status)) return fail("Pick where this lead stands.");
+  if (!UUID.test(id) || !STATUSES.includes(status)) return fail(t("Pick where this lead stands.", "Choisissez où en est ce prospect."));
   const { error } = await (await agencyDb())
     .from("leads")
     .update({ status, notes: optionalText(formData, "notes")?.slice(0, 4000) ?? null })
     .eq("id", id);
-  if (error) return fail("Couldn't save.");
+  if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
   refresh();
-  return done("Saved.");
+  return done(t("Saved.", "Enregistré."));
 }
 
 export async function deleteLead(formData: FormData) {

@@ -10,12 +10,17 @@ import { WindowPage } from "@/components/desktop/window-page";
 import { AddMemberForm } from "./add-member-form";
 import { MemberActions } from "./member-actions";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Team" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Team", "Équipe") };
+}
 
 type Show = "all" | "studio" | "clients" | "paused";
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const t = await getT();
   const viewer = await requireRole("admin");
   const { show: asked } = await searchParams;
   const show: Show = asked === "studio" || asked === "clients" || asked === "paused" ? asked : "all";
@@ -30,25 +35,29 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const all = people ?? [];
   const list = all.filter((p) => (show === "studio" ? p.role !== "client" : show === "clients" ? p.role === "client" : show === "paused" ? !!p.paused_at : true));
   const paused = all.filter((p) => p.paused_at).length;
+  const { product } = await getBrand();
 
   return (
     <WindowPage>
-      <PageHeader title="Team" description={`Everyone who uses ${(await getBrand()).product}. Each role sees only what that person needs. Pause an account to stop someone signing in for a while, or delete it for good.`} />
+      <PageHeader
+        title={t("Team", "Équipe")}
+        description={t(`Everyone who uses ${product}. Each role sees only what it needs.`, `Tous ceux qui utilisent ${product}. Chaque rôle ne voit que ce dont il a besoin.`)}
+      />
       <div className="mb-5">
         <SegmentedNav
           active={show}
           items={[
-            { key: "all", label: "Everyone", href: "/team", count: all.length },
-            { key: "studio", label: "Studio", href: "/team?show=studio", count: all.filter((p) => p.role !== "client").length },
-            { key: "clients", label: "Clients", href: "/team?show=clients", count: all.filter((p) => p.role === "client").length },
-            ...(paused ? [{ key: "paused", label: "Paused", href: "/team?show=paused", count: paused }] : []),
+            { key: "all", label: t("Everyone", "Tout le monde"), href: "/team", count: all.length },
+            { key: "studio", label: t("Studio", "Studio"), href: "/team?show=studio", count: all.filter((p) => p.role !== "client").length },
+            { key: "clients", label: t("Clients", "Clients"), href: "/team?show=clients", count: all.filter((p) => p.role === "client").length },
+            ...(paused ? [{ key: "paused", label: t("Paused", "En pause"), href: "/team?show=paused", count: paused }] : []),
           ]}
         />
       </div>
       <div className="grid grid-cols-1 gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           {list.length === 0 ? (
-            <p className="px-5 py-8 text-center text-[13.5px] text-muted">Nobody here.</p>
+            <p className="px-5 py-8 text-center text-[13.5px] text-muted">{t("Nobody here.", "Personne ici.")}</p>
           ) : (
             <ul className="divide-y divide-line">
               {list.map((p) => {
@@ -60,18 +69,18 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium text-ink">{displayName(p)}</span>
-                          {p.id === viewer.id && <span className="text-[12px] text-muted">(you)</span>}
+                          {p.id === viewer.id && <span className="text-[12px] text-muted">{t("(you)", "(vous)")}</span>}
                         </div>
                         <div className="truncate text-xs text-muted">
                           {p.email}
-                          {seen ? <LocalDate value={seen} preset="short" prefix=" · last signed in " /> : " · never signed in"}
+                          {seen ? <LocalDate value={seen} preset="short" prefix={t(" · last signed in ", " · dernière connexion le ")} /> : t(" · never signed in", " · jamais connecté")}
                         </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 @min-[40rem]:pt-1">
-                      {p.paused_at && <Badge tone="warning">Paused</Badge>}
+                      {p.paused_at && <Badge tone="warning">{t("Paused", "En pause")}</Badge>}
                       <Badge tone={p.role === "admin" ? "accent" : "neutral"}>
-                        {ROLE_LABEL[p.role]}
+                        {t(ROLE_LABEL[p.role])}
                         {p.client && ` · ${p.client.name}`}
                       </Badge>
                     </div>
@@ -85,7 +94,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
           )}
         </Card>
         <Card className="h-fit">
-          <CardHeader title="Add someone" description="They sign in with their email and the password you set here." />
+          <CardHeader title={t("Add someone", "Ajouter une personne")} description={t("They sign in with their email and the password you set here.", "La personne se connecte avec son courriel et le mot de passe choisi ici.")} />
           <div className="p-5">
             <AddMemberForm clients={clients ?? []} />
           </div>

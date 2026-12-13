@@ -5,6 +5,7 @@ import { Clock, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { useHydrated } from "@/components/local-date";
 import { formatDate } from "@/lib/dates";
+import { useT } from "@/components/i18n";
 
 export type ShootRow = {
   id: string;
@@ -22,9 +23,10 @@ export type ShootRow = {
 // Groups by the viewer's own calendar day, so a shoot never lands on the wrong date.
 export function ShootList({ shoots }: { shoots: ShootRow[] }) {
   const local = useHydrated();
+  const t = useT();
   const byDay = new Map<string, ShootRow[]>();
   for (const s of shoots) {
-    const day = formatDate(s.startsAt, "day", local);
+    const day = formatDate(s.startsAt, "day", local, t.lang);
     byDay.set(day, [...(byDay.get(day) ?? []), s]);
   }
 
@@ -42,8 +44,8 @@ export function ShootList({ shoots }: { shoots: ShootRow[] }) {
                 >
                   <div className="flex w-40 shrink-0 items-center gap-1.5 text-sm font-medium text-ink">
                     <Clock size={14} className="text-muted" aria-hidden />
-                    {formatDate(s.startsAt, "time", local)}
-                    {s.endsAt && `–${formatDate(s.endsAt, "time", local)}`}
+                    {formatDate(s.startsAt, "time", local, t.lang)}
+                    {s.endsAt && `–${formatDate(s.endsAt, "time", local, t.lang)}`}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-muted">{s.clientName}</div>
@@ -53,13 +55,17 @@ export function ShootList({ shoots }: { shoots: ShootRow[] }) {
                         <MapPin size={12} aria-hidden /> {s.location}
                       </div>
                     )}
-                    {s.needs && <div className="mt-1 text-[13px] text-muted">Bring: {s.needs}</div>}
+                    {s.needs && (
+                      <div className="mt-1 text-[13px] text-muted">
+                        {t("Bring:", "À apporter :")} {s.needs}
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-start gap-1 @min-[40rem]:items-end">
                     {s.scriptApproved ? (
-                      <Badge tone="success">Script approved</Badge>
+                      <Badge tone="success">{t("Script approved", "Script approuvé")}</Badge>
                     ) : (
-                      <Badge tone="warning">Script not approved yet</Badge>
+                      <Badge tone="warning">{t("Script not approved yet", "Script pas encore approuvé")}</Badge>
                     )}
                     {s.videographer && <span className="text-xs text-muted">{s.videographer}</span>}
                   </div>

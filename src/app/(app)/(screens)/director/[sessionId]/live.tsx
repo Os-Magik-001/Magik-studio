@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleAlert, Square, SwitchCamera } from "lucide-react";
 import { cx } from "@/components/ui";
+import { useT } from "@/components/i18n";
 import { faceDetector, findFace, frameLight, grey, shift, type Crop, type Grey, type Look } from "@/lib/director/check";
 import { advise, measuresOf, type Advice, type Box, type Sample } from "@/lib/director/coach";
 import { TEXT_ROOM } from "@/lib/director/judge";
@@ -54,6 +55,7 @@ export function LiveCamera({
   onTake: (file: File, look: Look) => void;
   onClose: () => void;
 }) {
+  const t = useT();
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const [phase, setPhase] = useState<Phase>("starting");
@@ -90,6 +92,8 @@ export function LiveCamera({
     auto: true,
     holdUntil: 0,
     shot,
+    // The person's language, for what the loop and the camera say.
+    t,
   });
   // The stage's latest callbacks and settings, read by the loop without restarting it.
   const handlers = useRef({ onSay, onRecordStart, onTake });
@@ -97,6 +101,7 @@ export function LiveCamera({
     handlers.current = { onSay, onRecordStart, onTake };
     live.current.auto = auto;
     live.current.holdUntil = holdUntil;
+    live.current.t = t;
   });
 
   const setStage = useCallback((next: Phase) => {
@@ -139,7 +144,14 @@ export function LiveCamera({
         } catch (e) {
           if (cancelled) return;
           const name = e instanceof DOMException ? e.name : "";
-          setProblem(name === "NotAllowedError" ? "The camera isn't allowed. Allow it in your browser's settings for this site, then try again." : name === "NotFoundError" ? "No camera found on this device." : "The camera couldn't start. Close other apps using it, then try again.");
+          const t = live.current.t;
+          setProblem(
+            name === "NotAllowedError"
+              ? t("The camera isn't allowed. Allow it in your browser's settings for this site, then try again.", "La caméra n'est pas autorisée. Autorisez-la dans les réglages de votre navigateur pour ce site, puis réessayez.")
+              : name === "NotFoundError"
+                ? t("No camera found on this device.", "Aucune caméra trouvée sur cet appareil.")
+                : t("The camera couldn't start. Close other apps using it, then try again.", "La caméra n'a pas pu démarrer. Fermez les autres apps qui l'utilisent, puis réessayez."),
+          );
           setStage("failed");
           return;
         }
@@ -214,7 +226,7 @@ export function LiveCamera({
       recorder = new MediaRecorder(source, { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 8_000_000 });
     } catch {
       stopCopy();
-      setProblem("This browser can't film here. Use the camera app instead.");
+      setProblem(l.t("This browser can't film here. Use the camera app instead.", "Ce navigateur ne peut pas filmer ici. Utilisez plutôt l'app Appareil photo."));
       return;
     }
     hush();
@@ -301,7 +313,8 @@ export function LiveCamera({
       // camera's own picture size isn't always turned with it).
       const phone = isPhone();
       const held = phone ? { cameraWidth: window.innerWidth, cameraHeight: window.innerHeight } : { cameraWidth: el.videoWidth, cameraHeight: el.videoHeight };
-      const next = advise(l.samples, l.shot, { ...held, phone, mirrored, aspect, faceCheck: !!l.detector }, now);
+      const lang = l.t.lang;
+      const next = advise(l.samples, l.shot, { ...held, phone, mirrored, aspect, faceCheck: !!l.detector }, now, lang);
       if (next.key !== l.adviceKey) {
         l.adviceKey = next.key;
         l.keySince = now;
@@ -331,14 +344,14 @@ export function LiveCamera({
       if (!quiet && steady && worthSaying && (next.key !== l.spokenKey || (!next.ready && now - l.spokenAt > 7000)) && now - l.spokenAt > 2200) {
         l.spokenKey = next.key;
         l.spokenAt = now;
-        handlers.current.onSay(next.ready ? "That looks right. Film when you're ready." : next.say);
+        handlers.current.onSay(next.ready ? (lang === "fr" ? "C'est bon. Filmez quand vous voulez." : "That looks right. Film when you're ready.") : next.say);
       }
       l.readySince = next.ready ? l.readySince || now : 0;
       if (l.auto && !quiet && next.ready && now - l.readySince > 900) {
         setStage("countdown");
         setCount(COUNT_FROM);
         l.spokenKey = "ready";
-        handlers.current.onSay("Hold it there.");
+        handlers.current.onSay(lang === "fr" ? "Restez comme ça." : "Hold it there.");
         let n = COUNT_FROM;
         const step = () => {
           n -= 1;
@@ -374,14 +387,14 @@ export function LiveCamera({
         <span aria-hidden className="absolute inset-x-0 top-2/3 h-px bg-white/20" />
         {shot.textRoom && (
           <span aria-hidden className={cx("absolute inset-x-0 top-0 flex items-start justify-center border-b border-dashed pt-1.5 text-[10px] font-semibold tracking-[0.12em] text-white/90 uppercase", roomTight ? "border-danger bg-danger/20" : "border-white/50 bg-white/[0.06]")} style={{ height: `${TEXT_ROOM * 100}%` }}>
-            text goes here
+            {t("text goes here", "le texte va ici")}
           </span>
         )}
         {shown && shot.subject === "face" && <span aria-hidden className={cx("absolute rounded-[10px] border-2 transition-all duration-150", ready ? "border-success" : "border-white/80")} style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }} />}
 
         <span className={cx("absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-[0.1em] uppercase", recording ? "bg-danger text-white" : "bg-black/55 text-white backdrop-blur")}>
           <span className={cx("h-2 w-2 rounded-full", recording ? "animate-pulse bg-white" : phase === "watching" || phase === "countdown" ? "bg-success" : "bg-white/50")} aria-hidden />
-          {recording ? `Rec ${elapsed.toFixed(1)}s${auto ? ` / ${shot.hold}s` : ""}` : phase === "starting" ? "Starting the camera" : "Live"}
+          {recording ? `Rec ${elapsed.toFixed(1)}s${auto ? ` / ${shot.hold}s` : ""}` : phase === "starting" ? t("Starting the camera", "Démarrage de la caméra") : t("Live", "En direct")}
         </span>
 
         {phase === "countdown" && (
@@ -409,22 +422,22 @@ export function LiveCamera({
 
       <div className="flex flex-wrap items-center justify-center gap-2.5">
         {recording ? (
-          <button type="button" onClick={stop} aria-label="Stop filming" className="flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white shadow-lg">
+          <button type="button" onClick={stop} aria-label={t("Stop filming", "Arrêter de filmer")} className="flex h-14 w-14 items-center justify-center rounded-full bg-danger text-white shadow-lg">
             <Square size={20} fill="currentColor" aria-hidden />
           </button>
         ) : (
-          <button type="button" onClick={record} disabled={phase !== "watching" && phase !== "countdown"} aria-label="Film now" className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white/80 disabled:opacity-40">
+          <button type="button" onClick={record} disabled={phase !== "watching" && phase !== "countdown"} aria-label={t("Film now", "Filmer maintenant")} className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white/80 disabled:opacity-40">
             <span className="h-10 w-10 rounded-full bg-danger" aria-hidden />
           </button>
         )}
         <button type="button" onClick={() => setAuto(!auto)} aria-pressed={auto} disabled={recording} className={cx("h-9 rounded-full px-3.5 text-[13px] font-medium", auto ? "bg-accent-soft text-accent" : "bg-white/[0.07] text-ink-2")}>
-          {auto ? "Films by itself when it's right" : "I start and stop it"}
+          {auto ? t("Films by itself when it's right", "Filme seul quand tout est bon") : t("I start and stop it", "Je démarre et j'arrête")}
         </button>
-        <button type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")} disabled={recording} aria-label="Switch camera" className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.07] text-ink-2 hover:text-ink disabled:opacity-40">
+        <button type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")} disabled={recording} aria-label={t("Switch camera", "Changer de caméra")} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.07] text-ink-2 hover:text-ink disabled:opacity-40">
           <SwitchCamera size={16} aria-hidden />
         </button>
         <button type="button" onClick={onClose} disabled={recording} className="h-9 px-2 text-[12.5px] text-muted hover:text-ink disabled:opacity-40">
-          Use the camera app instead
+          {t("Use the camera app instead", "Utiliser plutôt l'app Appareil photo")}
         </button>
       </div>
       {problem && phase !== "failed" && <p className="text-[12.5px] text-warning">{problem}</p>}

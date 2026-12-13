@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarClock } from "lucide-react";
 import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 import { siteOrigin } from "@/lib/invites";
 import { scriptFacts } from "@/lib/crm/facts";
 import { EmptyState } from "@/components/ui";
@@ -24,6 +25,7 @@ const nowMs = () => Date.now();
 // has reached), the meetings of the day, and the day's numbers.
 export default async function CrmToday() {
   const { viewer, db } = await crmViewer();
+  const t = await getT();
   const now = nowMs();
   const dayAgo = new Date(now - 24 * 3_600_000).toISOString();
   const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand] = await Promise.all([
@@ -42,7 +44,7 @@ export default async function CrmToday() {
   const fresh = mine.filter((c) => c.status === "new" && !c.followUpAt && !c.lastContactAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const queue = [...due, ...fresh].slice(0, 60);
   // What to say to each of them, from what is known about them.
-  const scripts = await scriptFacts(db, queue.map((c) => c.id), { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now);
+  const scripts = await scriptFacts(db, queue.map((c) => c.id), { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now, t.lang);
   const items: CallItem[] = queue.map((c) => ({
     id: c.id,
     script: scripts.get(c.id) ?? null,
@@ -59,27 +61,27 @@ export default async function CrmToday() {
     <WindowPage>
       <CrmShell active="today">
         <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
-          <StatTile label="To call now" value={String(items.length)} hint={later ? `${later} more later` : undefined} />
-          <StatTile label="Calls in 24 hours" value={String(today.length)} hint={`${(calls ?? []).length} this week`} />
-          <StatTile label="Reached in 24 hours" value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
-          <StatTile label="Meetings ahead" value={String((meetings ?? []).length)} />
+          <StatTile label={t("To call now", "À appeler maintenant")} value={String(items.length)} hint={later ? t(`${later} more later`, `Encore ${later} plus tard`) : undefined} />
+          <StatTile label={t("Calls in 24 hours", "Appels en 24 heures")} value={String(today.length)} hint={t(`${(calls ?? []).length} this week`, `${(calls ?? []).length} cette semaine`)} />
+          <StatTile label={t("Reached in 24 hours", "Joints en 24 heures")} value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
+          <StatTile label={t("Meetings ahead", "Rendez-vous à venir")} value={String((meetings ?? []).length)} />
         </div>
 
         <div className="mt-6 grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <section>
-            <h2 className="mb-3 text-[17px] font-semibold text-ink">Call list</h2>
+            <h2 className="mb-3 text-[17px] font-semibold text-ink">{t("Call list", "Liste d'appels")}</h2>
             {items.length ? (
               <CallList items={items} />
             ) : (
-              <EmptyState title="Nobody to call right now">
-                {contacts.length ? "Call-backs show up here when they are due. New contacts too." : "Add your first contact, or share your booking link."}
+              <EmptyState title={t("Nobody to call right now", "Personne à appeler pour l'instant")}>
+                {contacts.length ? t("Call-backs and new contacts show up here when due.", "Les rappels et les nouveaux contacts s'affichent ici au bon moment.") : t("Add your first contact, or share your booking link.", "Ajoutez votre premier contact, ou partagez votre lien de réservation.")}
               </EmptyState>
             )}
           </section>
 
           <div className="flex min-w-0 flex-col gap-5">
             <section className="frost rounded-[20px] p-5">
-              <h2 className="text-[15px] font-semibold text-ink">Next meetings</h2>
+              <h2 className="text-[15px] font-semibold text-ink">{t("Next meetings", "Prochains rendez-vous")}</h2>
               {(meetings ?? []).length ? (
                 <ul className="mt-3 flex flex-col gap-2.5">
                   {(meetings ?? []).map((m) => (
@@ -95,22 +97,22 @@ export default async function CrmToday() {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-[13px] text-muted">None booked yet.</p>
+                <p className="mt-2 text-[13px] text-muted">{t("None booked yet.", "Aucun pour l'instant.")}</p>
               )}
             </section>
 
             <section className="frost rounded-[20px] p-5">
-              <h2 className="text-[15px] font-semibold text-ink">Your booking link</h2>
+              <h2 className="text-[15px] font-semibold text-ink">{t("Your booking link", "Votre lien de réservation")}</h2>
               {calendar?.active ? (
                 <div className="mt-3">
                   <CopyLink url={`${origin}/book/${calendar.slug}`} />
                 </div>
               ) : (
-                <p className="mt-2 text-[13px] text-muted">People can pick a time with you on their own.</p>
+                <p className="mt-2 text-[13px] text-muted">{t("People pick a time with you on their own.", "Les gens choisissent eux-mêmes une heure avec vous.")}</p>
               )}
               <p className="mt-3 text-[13px]">
                 <Link href="/crm/booking" className="inline-flex items-center gap-1.5 font-medium text-accent">
-                  {calendar?.active ? "Change your hours" : "Open your calendar"} <ArrowRight size={14} aria-hidden />
+                  {calendar?.active ? t("Change your hours", "Modifier vos heures") : t("Open your calendar", "Ouvrir votre calendrier")} <ArrowRight size={14} aria-hidden />
                 </Link>
               </p>
             </section>

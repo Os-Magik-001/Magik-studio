@@ -79,12 +79,13 @@ export type Finding = { key: "framing" | "headroom" | "light" | "steadiness" | "
 
 export type Verdict = {
   good: boolean;
-  // One or two words on the take's badge: "too tight", "good shot".
+  // One or two words on the take's badge: "too tight", "good shot". In English, as saved with
+  // the take; shown with takeWords() (judge.ts).
   badge: string;
-  // What the director says.
+  // What the director says, in the person's language.
   say: string;
   findings: Finding[];
-  // Kept, with something the editor should know ("a little shaky").
+  // Kept, with something the editor should know ("a little shaky"). English, like the badge.
   note: string | null;
 };
 

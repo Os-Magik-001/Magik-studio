@@ -9,6 +9,7 @@ import { Badge, Button, Card, Textarea, cx } from "@/components/ui";
 import { VersionStatusBadge } from "@/components/status";
 import { addComment, decideVersion, requestFixes, sendVersionToClient, setCommentResolved } from "@/app/actions/workflow";
 import { formatTimecode, type VersionStatus } from "@/lib/workflow";
+import { useT } from "@/components/i18n";
 
 type Point = [number, number];
 type Stroke = Point[];
@@ -52,6 +53,7 @@ const INK = "#ff4d4f";
 export function ReviewRoom(props: Props) {
   const { videoId, versions, selectedId, comments, permissions, revisions } = props;
   const router = useRouter();
+  const t = useT();
   const version = versions.find((v) => v.id === selectedId)!;
   const others = versions.filter((v) => v.id !== selectedId && v.url);
 
@@ -163,7 +165,7 @@ export function ReviewRoom(props: Props) {
       <div className="flex min-w-0 flex-col gap-3">
         {/* Version stack */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="glass flex gap-1 rounded-full p-1" role="tablist" aria-label="Versions">
+          <div className="glass flex gap-1 rounded-full p-1" role="tablist" aria-label={t("Versions", "Versions")}>
             {versions.map((v) => (
               <button
                 key={v.id}
@@ -185,7 +187,7 @@ export function ReviewRoom(props: Props) {
           {others.length > 0 && (
             <label className="ml-auto flex items-center gap-2 text-[13px] text-ink-2">
               <Columns2 size={14} aria-hidden />
-              <span className="sr-only @min-[40rem]:not-sr-only">Compare with</span>
+              <span className="sr-only @min-[40rem]:not-sr-only">{t("Compare with", "Comparer avec")}</span>
               <select
                 value={compareId ?? ""}
                 onChange={(e) => {
@@ -194,7 +196,7 @@ export function ReviewRoom(props: Props) {
                 }}
                 className="glass h-9 rounded-full px-3 text-[13px]"
               >
-                <option value="">Off</option>
+                <option value="">{t("Off", "Non")}</option>
                 {others.map((o) => (
                   <option key={o.id} value={o.id}>
                     v{o.number}
@@ -239,7 +241,7 @@ export function ReviewRoom(props: Props) {
           <div className="glass mt-3 flex items-center gap-3 rounded-full py-1.5 pr-1.5 pl-1.5 text-stage-ink">
             <button
               onClick={togglePlay}
-              aria-label={playing ? "Pause" : "Play"}
+              aria-label={playing ? t("Pause", "Pause") : t("Play", "Lecture")}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
             >
               {playing ? <Pause size={16} /> : <Play size={16} className="translate-x-px" />}
@@ -265,8 +267,8 @@ export function ReviewRoom(props: Props) {
                 setDrawMode((d) => !d);
               }}
               aria-pressed={drawMode}
-              aria-label="Draw on the frame"
-              title="Draw on the frame"
+              aria-label={t("Draw on the frame", "Dessiner sur l'image")}
+              title={t("Draw on the frame", "Dessiner sur l'image")}
               className={cx(
                 "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
                 drawMode ? "bg-[#ff4d4f] text-white" : "bg-white/10 hover:bg-white/20",
@@ -278,18 +280,22 @@ export function ReviewRoom(props: Props) {
           {(drawMode || strokes.length > 0) && (
             <div className="mt-2 flex items-center gap-3 text-xs text-stage-muted">
               <span>
-                {drawMode ? "Circle or point at what to change, then write your comment." : "Drawing attached to your comment."}
+                {drawMode
+                  ? t("Circle or point at what to change, then write your comment.", "Encerclez ou pointez ce qu'il faut changer, puis écrivez votre commentaire.")
+                  : t("Drawing attached to your comment.", "Dessin joint à votre commentaire.")}
               </span>
               {strokes.length > 0 && (
                 <button onClick={() => setStrokes([])} className="inline-flex items-center gap-1 text-stage-ink hover:underline">
-                  <Trash2 size={12} /> Clear
+                  <Trash2 size={12} /> {t("Clear", "Effacer")}
                 </button>
               )}
             </div>
           )}
         </div>
         {version.notes && !permissions.isClient && (
-          <p className="text-[13px] text-muted">Version notes: {version.notes}</p>
+          <p className="text-[13px] text-muted">
+            {t("Version notes:", "Notes de version :")} {version.notes}
+          </p>
         )}
       </div>
 
@@ -298,16 +304,19 @@ export function ReviewRoom(props: Props) {
         {permissions.canDecide && <DecisionPanel versionId={version.id} revisions={revisions} openCount={openCount} />}
         {permissions.isClient && version.status === "changes_requested" && (
           <Card className="p-4">
-            <h2 className="font-serif text-xl text-ink">Changes requested</h2>
+            <h2 className="font-serif text-xl text-ink">{t("Changes requested", "Modifications demandées")}</h2>
             <p className="mt-1 text-[13px] text-muted">
-              You asked for changes on v{version.number}. We&apos;ll let you know as soon as the next version is ready.
+              {t(
+                `You asked for changes on v${version.number}. We'll let you know as soon as the next version is ready.`,
+                `Vous avez demandé des modifications sur la v${version.number}. Nous vous avertirons dès que la prochaine version sera prête.`,
+              )}
             </p>
           </Card>
         )}
         {permissions.isClient && version.status === "approved" && (
           <Card className="p-4">
-            <h2 className="font-serif text-xl text-ink">Approved</h2>
-            <p className="mt-1 text-[13px] text-muted">You approved v{version.number}. Thank you!</p>
+            <h2 className="font-serif text-xl text-ink">{t("Approved", "Approuvée")}</h2>
+            <p className="mt-1 text-[13px] text-muted">{t(`You approved v${version.number}. Thank you!`, `Vous avez approuvé la v${version.number}. Merci!`)}</p>
           </Card>
         )}
         {permissions.canDraftCheck && <DraftCheckPanel versionId={version.id} openCount={openCount} />}
@@ -317,8 +326,8 @@ export function ReviewRoom(props: Props) {
             {replyTo && (
               <div className="mb-2 flex items-center gap-2 text-xs text-muted">
                 <MessageSquareReply size={12} aria-hidden />
-                Replying to {replyTo.authorName}
-                <button onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="ml-auto hover:text-ink">
+                {t("Replying to", "Réponse à")} {replyTo.authorName}
+                <button onClick={() => setReplyTo(null)} aria-label={t("Cancel reply", "Annuler la réponse")} className="ml-auto hover:text-ink">
                   <X size={12} />
                 </button>
               </div>
@@ -331,30 +340,30 @@ export function ReviewRoom(props: Props) {
                 if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void post();
               }}
               rows={3}
-              placeholder={replyTo ? "Write a reply…" : "Pause on the moment and say what to change…"}
-              aria-label="Comment"
+              placeholder={replyTo ? t("Write a reply…", "Écrivez une réponse…") : t("Pause on the moment and say what to change…", "Mettez en pause au bon moment et dites ce qu'il faut changer…")}
+              aria-label={t("Comment", "Commentaire")}
             />
             <div className="mt-2 flex items-center gap-2">
               {!replyTo && (
                 <label className="flex items-center gap-1.5 text-xs text-ink-2">
                   <input type="checkbox" checked={pinToTime} onChange={(e) => setPinToTime(e.target.checked)} />
-                  at <span className="font-mono">{formatTimecode(time * 1000)}</span>
+                  {t("at", "à")} <span className="font-mono">{formatTimecode(time * 1000)}</span>
                 </label>
               )}
-              {strokes.length > 0 && !replyTo && <Badge tone="danger">+ drawing</Badge>}
+              {strokes.length > 0 && !replyTo && <Badge tone="danger">{t("+ drawing", "+ dessin")}</Badge>}
               <Button size="sm" variant="primary" className="ml-auto" disabled={posting || !body.trim()} onClick={() => void post()}>
-                {posting ? "Posting…" : "Comment"}
+                {posting ? t("Posting…", "Envoi…") : t("Comment", "Commenter")}
               </Button>
             </div>
             {postError && <p className="mt-2 text-[13px] text-danger">{postError}</p>}
           </div>
 
           <div className="flex items-center justify-between px-4 pt-3 text-[13px]">
-            <span className="font-medium text-ink">Comments</span>
-            <span className="text-muted">{openCount} open</span>
+            <span className="font-medium text-ink">{t("Comments", "Commentaires")}</span>
+            <span className="text-muted">{t(`${openCount} open`, `${openCount} ouvert${openCount > 1 ? "s" : ""}`)}</span>
           </div>
           {topLevel.length === 0 ? (
-            <p className="px-4 py-6 text-center text-[13px] text-muted">No comments on v{version.number} yet.</p>
+            <p className="px-4 py-6 text-center text-[13px] text-muted">{t(`No comments on v${version.number} yet.`, `Aucun commentaire sur la v${version.number} pour l'instant.`)}</p>
           ) : (
             <ul className="flex max-h-[60vh] flex-col overflow-y-auto p-2">
               {topLevel.map((c) => (
@@ -411,6 +420,7 @@ function Stage({
   drawMode: boolean;
   onStroke?: (s: Stroke) => void;
 }) {
+  const t = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [natural, setNatural] = useState<[number, number]>(aspect);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -486,7 +496,7 @@ function Stage({
           />
         ) : (
           <div className="flex h-full items-center justify-center p-6 text-center text-sm text-stage-muted">
-            This version&apos;s file couldn&apos;t be loaded.
+            {t("This version's file couldn't be loaded.", "Le fichier de cette version n'a pas pu être chargé.")}
           </div>
         )}
         <svg
@@ -544,6 +554,7 @@ function Timeline({
   onSeek: (s: number) => void;
   onMarker: (c: ReviewComment) => void;
 }) {
+  const t = useT();
   const pct = (s: number) => (duration ? Math.min(100, (s / duration) * 100) : 0);
   return (
     <div className="relative h-9 min-w-0 flex-1">
@@ -554,7 +565,7 @@ function Timeline({
         step={0.04}
         value={time}
         onChange={(e) => onSeek(Number(e.target.value))}
-        aria-label="Seek"
+        aria-label={t("Seek", "Position")}
         className="absolute inset-x-0 top-1/2 h-9 w-full -translate-y-1/2 cursor-pointer opacity-0"
       />
       <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/15">
@@ -565,7 +576,7 @@ function Timeline({
           key={c.id}
           onClick={() => onMarker(c)}
           title={`${formatTimecode(c.timecodeMs!)} · ${c.authorName}: ${c.body}`}
-          aria-label={`Comment at ${formatTimecode(c.timecodeMs!)}`}
+          aria-label={t(`Comment at ${formatTimecode(c.timecodeMs!)}`, `Commentaire à ${formatTimecode(c.timecodeMs!)}`)}
           className={cx(
             "absolute top-0 h-2.5 w-2.5 -translate-x-1/2 rounded-full ring-2 ring-stage",
             c.resolved ? "bg-stage-muted" : c.authorIsClient ? "bg-[#ff4d4f]" : "bg-accent",
@@ -591,19 +602,20 @@ function CommentItem({
   onSelect: () => void;
   onReply?: () => void;
 }) {
+  const t = useT();
   return (
     <div className={cx("rounded-xl p-2.5", active && "bg-surface-2", c.resolved && "opacity-60")}>
       <div className="flex items-center gap-2 text-xs">
         <span className="font-medium text-ink">{c.authorName}</span>
-        {c.authorIsClient && <Badge tone="danger">Client</Badge>}
-        {c.internal && <Badge>Internal</Badge>}
+        {c.authorIsClient && <Badge tone="danger">{t("Client", "Client")}</Badge>}
+        {c.internal && <Badge>{t("Internal", "Interne")}</Badge>}
         {c.timecodeMs !== null && (
           <button onClick={onSelect} className="font-mono text-accent hover:underline">
             {formatTimecode(c.timecodeMs)}
           </button>
         )}
         {c.drawing && (
-          <button onClick={onSelect} title="Has a drawing" className="text-[#ff4d4f]">
+          <button onClick={onSelect} title={t("Has a drawing", "Contient un dessin")} className="text-[#ff4d4f]">
             <PenLine size={12} />
           </button>
         )}
@@ -612,17 +624,17 @@ function CommentItem({
       <div className="mt-1.5 flex gap-3 text-xs text-muted">
         {onReply && (
           <button onClick={onReply} className="hover:text-ink">
-            Reply
+            {t("Reply", "Répondre")}
           </button>
         )}
         {canResolve && (
           <form action={setCommentResolved}>
             <input type="hidden" name="commentId" value={c.id} />
             <input type="hidden" name="resolved" value={c.resolved ? "0" : "1"} />
-            <button className="hover:text-ink">{c.resolved ? "Reopen" : "Resolve"}</button>
+            <button className="hover:text-ink">{c.resolved ? t("Reopen", "Rouvrir") : t("Resolve", "Résoudre")}</button>
           </form>
         )}
-        {!canResolve && c.resolved && <span>Resolved</span>}
+        {!canResolve && c.resolved && <span>{t("Resolved", "Résolu")}</span>}
       </div>
     </div>
   );
@@ -637,32 +649,39 @@ function DecisionPanel({
   revisions: { used: number; included: number };
   openCount: number;
 }) {
+  const t = useT();
   const [asking, setAsking] = useState(false);
   const nextRound = revisions.used + 1;
   const extra = nextRound > revisions.included;
   return (
     <Card className="p-4">
-      <h2 className="font-serif text-xl text-ink">Your decision</h2>
-      <p className="mt-1 text-[13px] text-muted">Approve this version, or send your comments back for changes.</p>
+      <h2 className="font-serif text-xl text-ink">{t("Your decision", "Votre décision")}</h2>
+      <p className="mt-1 text-[13px] text-muted">{t("Approve this version, or send your comments back for changes.", "Approuvez cette version, ou renvoyez vos commentaires pour des modifications.")}</p>
       {asking ? (
         <ActionForm action={decideVersion} className="mt-4 flex flex-col gap-3">
           <input type="hidden" name="versionId" value={versionId} />
           <input type="hidden" name="decision" value="changes" />
           <p className="text-[13px] text-ink-2">
             {openCount > 0
-              ? `Your ${openCount} open comment${openCount === 1 ? "" : "s"} will be sent with this request.`
-              : "Add a comment on the moment you want changed, or describe it here."}
+              ? t(
+                  `Your ${openCount} open comment${openCount === 1 ? "" : "s"} will be sent with this request.`,
+                  openCount === 1 ? "Votre commentaire ouvert sera envoyé avec cette demande." : `Vos ${openCount} commentaires ouverts seront envoyés avec cette demande.`,
+                )
+              : t("Add a comment on the moment you want changed, or describe it here.", "Commentez le moment à changer, ou décrivez-le ici.")}
           </p>
-          <Textarea name="note" rows={3} placeholder="Anything else? (optional)" />
+          <Textarea name="note" rows={3} placeholder={t("Anything else? (optional)", "Autre chose? (facultatif)")} />
           {extra && (
             <p className="rounded-xl bg-warning-soft px-3 py-2 text-[13px] text-warning">
-              This would be change round {nextRound}. Your plan includes {revisions.included}, so this round may be billed as extra work.
+              {t(
+                `This would be change round ${nextRound}. Your plan includes ${revisions.included}, so this round may be billed as extra work.`,
+                `Ce serait votre ${nextRound}${nextRound === 1 ? "re" : "e"} série de modifications. Votre forfait en inclut ${revisions.included} : celle-ci pourrait être facturée en supplément.`,
+              )}
             </p>
           )}
           <div className="flex gap-2">
-            <SubmitButton pendingText="Sending…">Send changes</SubmitButton>
+            <SubmitButton pendingText={t("Sending…", "Envoi…")}>{t("Send changes", "Envoyer les modifications")}</SubmitButton>
             <Button type="button" variant="ghost" onClick={() => setAsking(false)}>
-              Cancel
+              {t("Cancel", "Annuler")}
             </Button>
           </div>
         </ActionForm>
@@ -671,12 +690,12 @@ function DecisionPanel({
           <ActionForm action={decideVersion}>
             <input type="hidden" name="versionId" value={versionId} />
             <input type="hidden" name="decision" value="approve" />
-            <SubmitButton variant="success" pendingText="Approving…">
-              Approve
+            <SubmitButton variant="success" pendingText={t("Approving…", "Approbation…")}>
+              {t("Approve", "Approuver")}
             </SubmitButton>
           </ActionForm>
           <Button variant="secondary" onClick={() => setAsking(true)}>
-            Request changes
+            {t("Request changes", "Demander des modifications")}
           </Button>
         </div>
       )}
@@ -685,24 +704,27 @@ function DecisionPanel({
 }
 
 function DraftCheckPanel({ versionId, openCount }: { versionId: string; openCount: number }) {
+  const t = useT();
   const [fixing, setFixing] = useState(false);
   return (
     <Card className="p-4">
-      <h2 className="font-serif text-xl text-ink">Draft check</h2>
+      <h2 className="font-serif text-xl text-ink">{t("Draft check", "Vérification du brouillon")}</h2>
       <p className="mt-1 text-[13px] text-muted">
-        The client won&apos;t see this until you send it. Send it back to the edit engine in plain words if it isn&apos;t right.
+        {t("The client won't see this until you send it. If it isn't right, send it back to the engine in plain words.", "Le client ne la verra pas avant que vous l'envoyiez. Si elle n'est pas bonne, renvoyez-la au moteur en mots simples.")}
       </p>
       {fixing ? (
         <ActionForm action={requestFixes} className="mt-4 flex flex-col gap-3">
           <input type="hidden" name="versionId" value={versionId} />
-          <Textarea name="instructions" rows={3} required autoFocus placeholder="Tighten the intro, and use the brand's end card." />
+          <Textarea name="instructions" rows={3} required autoFocus placeholder={t("Tighten the intro, and use the brand's end card.", "Resserrer l'intro, et utiliser la carte de fin de la marque.")} />
           {openCount > 0 && (
-            <p className="text-xs text-muted">Your {openCount} open timecoded comments are included automatically.</p>
+            <p className="text-xs text-muted">
+              {t(`Your ${openCount} open timecoded comments are included automatically.`, openCount === 1 ? "Votre commentaire ouvert est inclus automatiquement." : `Vos ${openCount} commentaires ouverts sont inclus automatiquement.`)}
+            </p>
           )}
           <div className="flex gap-2">
-            <SubmitButton pendingText="Sending…">Ask the engine for fixes</SubmitButton>
+            <SubmitButton pendingText={t("Sending…", "Envoi…")}>{t("Ask the engine for fixes", "Demander des corrections au moteur")}</SubmitButton>
             <Button type="button" variant="ghost" onClick={() => setFixing(false)}>
-              Cancel
+              {t("Cancel", "Annuler")}
             </Button>
           </div>
         </ActionForm>
@@ -710,10 +732,10 @@ function DraftCheckPanel({ versionId, openCount }: { versionId: string; openCoun
         <div className="mt-4 flex flex-wrap gap-2">
           <ActionForm action={sendVersionToClient}>
             <input type="hidden" name="versionId" value={versionId} />
-            <SubmitButton pendingText="Sending…">Send to client</SubmitButton>
+            <SubmitButton pendingText={t("Sending…", "Envoi…")}>{t("Send to client", "Envoyer au client")}</SubmitButton>
           </ActionForm>
           <Button variant="secondary" onClick={() => setFixing(true)}>
-            Request fixes
+            {t("Request fixes", "Demander des corrections")}
           </Button>
         </div>
       )}

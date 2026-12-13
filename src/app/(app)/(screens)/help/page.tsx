@@ -1,24 +1,32 @@
 import type { Metadata } from "next";
 import { CircleHelp, Inbox, Keyboard, LayoutGrid, MousePointer2 } from "lucide-react";
 import { displayName, getViewer } from "@/lib/auth";
-import { TIPS, faqFor } from "@/lib/guide";
+import { faqFor, tipsFor } from "@/lib/guide";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AnswerForm, AskForm } from "./help-forms";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
+import { l, type L } from "@/lib/i18n";
 
-export const metadata: Metadata = { title: "Help" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Help", "Aide") };
+}
 
 // The questions and tips live with Motchi's guide (@/lib/guide), so the two always agree.
-const TIP_CARDS: { icon: typeof LayoutGrid; title: string; text: string }[] = [
-  { icon: MousePointer2, title: "Windows", text: TIPS.windows },
-  { icon: LayoutGrid, title: "Mission Control", text: TIPS.mission },
-  { icon: Keyboard, title: "Search", text: TIPS.search },
+const TIP_CARDS: { icon: typeof LayoutGrid; title: L; tip: keyof ReturnType<typeof tipsFor> }[] = [
+  { icon: MousePointer2, title: l("Windows", "Fenêtres"), tip: "windows" },
+  { icon: LayoutGrid, title: l("Mission Control", "Mission Control"), tip: "mission" },
+  { icon: Keyboard, title: l("Search", "Recherche"), tip: "search" },
 ];
 
+const TOPIC: Record<string, L> = { question: l("Question", "Question"), problem: l("Problem", "Problème"), idea: l("Idea", "Idée"), billing: l("Billing", "Facturation") };
+
 export default async function HelpPage() {
+  const t = await getT();
   const viewer = await getViewer();
   const brand = await getBrand();
   const supabase = await createClient();
@@ -30,21 +38,31 @@ export default async function HelpPage() {
   ]);
   return (
     <WindowPage>
-      <PageHeader title="Help" description={`How ${brand.product} works, the questions people ask most, and a way to reach the studio.`} />
+      <PageHeader
+        title={t("Help", "Aide")}
+        description={t(`How ${brand.product} works, common questions, and a way to reach the studio.`, `Comment fonctionne ${brand.product}, les questions fréquentes et un moyen de joindre le studio.`)}
+      />
 
       {inbox && (
         <Card className="mb-6">
-          <CardHeader title={`Inbox${inbox.length ? ` · ${inbox.length}` : ""}`} description="Questions people sent from Help. Your answer reaches them as a notification." />
+          <CardHeader
+            title={`${t("Inbox", "Boîte de réception")}${inbox.length ? ` · ${inbox.length}` : ""}`}
+            description={t("Questions sent from Help. Your answer reaches them as a notification.", "Les questions envoyées depuis l'Aide. Votre réponse leur arrive en notification.")}
+          />
           {inbox.length ? (
             <ul className="divide-y divide-white/[0.07]">
               {inbox.map((r) => (
                 <li key={r.id} className="flex flex-col gap-2 px-5 py-4">
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
                     <Inbox size={14} aria-hidden />
-                    <span className="font-medium text-ink">{r.user ? displayName(r.user) : "Someone"}</span>
-                    <Badge tone="accent">{r.topic}</Badge>
+                    <span className="font-medium text-ink">{r.user ? displayName(r.user) : t("Someone", "Quelqu'un")}</span>
+                    <Badge tone="accent">{TOPIC[r.topic] ? t(TOPIC[r.topic]) : r.topic}</Badge>
                     <LocalDate value={r.created_at} preset="short" />
-                    {r.page && <span className="truncate">· from {r.page}</span>}
+                    {r.page && (
+                      <span className="truncate">
+                        · {t("from", "depuis")} {r.page}
+                      </span>
+                    )}
                   </div>
                   <p className="text-[13.5px] whitespace-pre-line text-ink-2">{r.body}</p>
                   <AnswerForm id={r.id} />
@@ -52,28 +70,28 @@ export default async function HelpPage() {
               ))}
             </ul>
           ) : (
-            <p className="px-5 py-5 text-[13.5px] text-muted">Nothing waiting.</p>
+            <p className="px-5 py-5 text-[13.5px] text-muted">{t("Nothing waiting.", "Rien en attente.")}</p>
           )}
         </Card>
       )}
 
       <div className="grid gap-3 @min-[48rem]:grid-cols-3">
-        {TIP_CARDS.map((t) => (
-          <section key={t.title} className="frost rounded-[16px] p-4">
+        {TIP_CARDS.map((tip) => (
+          <section key={tip.title.en} className="frost rounded-[16px] p-4">
             <span className="mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.08] text-ink">
-              <t.icon size={17} aria-hidden />
+              <tip.icon size={17} aria-hidden />
             </span>
-            <h2 className="text-[14px] font-semibold text-ink">{t.title}</h2>
-            <p className="mt-1 text-[13px] text-muted">{t.text}</p>
+            <h2 className="text-[14px] font-semibold text-ink">{t(tip.title)}</h2>
+            <p className="mt-1 text-[13px] text-muted">{tipsFor(t.lang)[tip.tip]}</p>
           </section>
         ))}
       </div>
 
       <div className="mt-6 grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_380px]">
         <Card>
-          <CardHeader title="Questions people ask" />
+          <CardHeader title={t("Questions people ask", "Questions fréquentes")} />
           <div className="divide-y divide-white/[0.07]">
-            {faqFor(viewer.role, brand).map(([q, a]) => (
+            {faqFor(viewer.role, brand, t.lang).map(([q, a]) => (
               <details key={q} className="group px-5 py-3.5">
                 <summary className="flex cursor-pointer list-none items-center gap-2 text-[14px] font-medium text-ink">
                   <CircleHelp size={15} className="shrink-0 text-accent" aria-hidden />
@@ -86,20 +104,20 @@ export default async function HelpPage() {
         </Card>
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="Ask the studio" description="We answer in your notifications, usually the same day." />
+            <CardHeader title={t("Ask the studio", "Écrire au studio")} description={t("We answer in your notifications, usually the same day.", "Nous répondons dans vos notifications, souvent le jour même.")} />
             <div className="p-5">
               <AskForm />
             </div>
           </Card>
           {mine && mine.length > 0 && (
             <Card>
-              <CardHeader title="Your messages" />
+              <CardHeader title={t("Your messages", "Vos messages")} />
               <ul className="divide-y divide-white/[0.07]">
                 {mine.map((m) => (
                   <li key={m.id} className="px-5 py-3">
                     <div className="flex items-center gap-2 text-[12px] text-muted">
                       <LocalDate value={m.created_at} preset="short" />
-                      <Badge tone={m.status === "open" ? "accent" : "success"}>{m.status === "open" ? "Waiting" : m.status === "answered" ? "Answered" : "Closed"}</Badge>
+                      <Badge tone={m.status === "open" ? "accent" : "success"}>{m.status === "open" ? t("Waiting", "En attente") : m.status === "answered" ? t("Answered", "Répondu") : t("Closed", "Fermé")}</Badge>
                     </div>
                     <p className="mt-1 line-clamp-3 text-[13px] text-ink-2">{m.body}</p>
                   </li>

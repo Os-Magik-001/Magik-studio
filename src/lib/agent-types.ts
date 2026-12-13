@@ -1,8 +1,13 @@
 // Shapes the agents store, shared by the server code and the pages that show them.
 
+import type { BrandType } from "@/lib/typography";
+
 export type Charte = {
-  palette: { name: string; hex: string; role: string }[];
+  // `why`: one line on what the color does for the brand (strategies written since Dec 2026).
+  palette: { name: string; hex: string; role: string; why?: string }[];
   fonts: { headline: string; body: string; notes: string };
+  // The typography the strategist chose from the edit engine's fonts, and the studio's approval.
+  type?: BrandType;
   typography: string[];
   captions: { preset: string; highlight: string; notes: string };
   motion: string;

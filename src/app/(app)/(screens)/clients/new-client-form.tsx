@@ -4,14 +4,16 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Input } from "@/components/ui";
 import { Field } from "@/components/field";
 import { createClientAccount } from "@/app/actions/studio";
+import { useT } from "@/components/i18n";
 
 export function NewClientForm() {
+  const t = useT();
   return (
     <ActionForm action={createClientAccount} className="flex flex-col gap-3">
-      <Field label="Client name">
+      <Field label={t("Client name", "Nom du client")}>
         <Input name="name" required placeholder="Acme Coffee" />
       </Field>
-      <SubmitButton pendingText="Creating…">Create client</SubmitButton>
+      <SubmitButton pendingText={t("Creating…", "Création…")}>{t("Create client", "Créer le client")}</SubmitButton>
     </ActionForm>
   );
 }

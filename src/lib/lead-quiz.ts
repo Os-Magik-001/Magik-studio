@@ -540,10 +540,16 @@ export function whatIf(answers: Answers, brake: Engine, requests: number, purcha
 // ---------------------------------------------------------------- the score (for the studio)
 
 export type Tier = "qualified" | "possible" | "not_yet";
-export const TIER_LABEL: Record<Tier, string> = { qualified: "Qualified", possible: "Possible", not_yet: "Not yet" };
+export const TIER_LABEL: Record<Tier, L> = { qualified: l("Qualified", "Qualifié"), possible: l("Possible", "Possible"), not_yet: l("Not yet", "Pas encore") };
 
 // Where a lead stands with sales (leads.status).
-export const LEAD_STATUS: Record<string, string> = { new: "New", contacted: "Contacted", call_booked: "Call booked", won: "Became a client", lost: "Not going ahead" };
+export const LEAD_STATUS: Record<string, L> = {
+  new: l("New", "Nouveau"),
+  contacted: l("Contacted", "Contacté"),
+  call_booked: l("Call booked", "Appel prévu"),
+  won: l("Became a client", "Devenu client"),
+  lost: l("Not going ahead", "Sans suite"),
+};
 
 export type QuizPack = { id: string; name: string; priceCents: number; monthly: boolean };
 

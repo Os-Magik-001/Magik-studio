@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AudioLines, CalendarRange, Camera, ClipboardList, Compass, Cpu, Film, MonitorPlay, PenLine, Radar, WandSparkles, type LucideIcon } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
+import { useT } from "@/components/i18n";
+import { l, plural } from "@/lib/i18n";
 
 // The agents' mission control for one client: five stages read left to right, one card per agent
 // (or person), and the tracks that carry their work to the next one. Everything it shows comes
@@ -24,7 +26,7 @@ const CW = 190;
 const CH = 136;
 const COLS = [25, 265, 505, 745, 985];
 const ROWS = [58, 240, 422];
-const STAGES = ["01 · Brief", "02 · Brand & research", "03 · Plan & write", "04 · Shoot & edit", "05 · Deliver"];
+const STAGES = [l("01 · Brief", "01 · Brief"), l("02 · Brand & research", "02 · Marque et recherche"), l("03 · Plan & write", "03 · Plan et écriture"), l("04 · Shoot & edit", "04 · Tournage et montage"), l("05 · Deliver", "05 · Livraison")];
 
 const NODES: Record<NodeId, { col: number; row: number; icon: LucideIcon }> = {
   client: { col: 0, row: 0, icon: ClipboardList },
@@ -102,7 +104,7 @@ function track(pts: readonly Pt[]) {
 }
 
 const COLOR = { idle: "#54d6ff", busy: "var(--accent)", done: "#5fc48a", failed: "#f2685f" } as const;
-const STATE_TEXT = { idle: "Waiting", busy: "Working", done: "Done", failed: "Needs you" } as const;
+const STATE_TEXT = { idle: l("Waiting", "En attente"), busy: l("Working", "Au travail"), done: l("Done", "Terminé"), failed: l("Needs you", "À vérifier") } as const;
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 // A few packets fired once along a track, for something that just happened.
@@ -147,6 +149,8 @@ export function AgentHud({
   // The charte's colors, shown on the strategist's card.
   swatches: string[];
 }) {
+  const t = useT();
+  const skillCount = (n: number) => `${n} ${plural(t.lang, n, l("skill", "compétence"), l("skills", "compétences"))}`;
   const byId = useMemo(() => Object.fromEntries(nodes.map((n) => [n.id, n])) as Record<NodeId, HudNode>, [nodes]);
   const initial = nodes.find((n) => n.state === "busy")?.id ?? nodes.find((n) => n.state === "failed")?.id ?? [...nodes].reverse().find((n) => n.state === "done")?.id ?? "client";
   const [selected, setSelected] = useState<NodeId>(initial);
@@ -163,10 +167,10 @@ export function AgentHud({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="hud-frame min-w-0" aria-label="Agent graph">
+      <section className="hud-frame min-w-0" aria-label={t("Agent graph", "Graphe des agents")}>
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 pt-4">
           <div className="flex min-w-0 flex-col gap-1" aria-live="polite">
-            <span className="hud-label">Now</span>
+            <span className="hud-label">{t("Now", "En ce moment")}</span>
             {now.map((n, i) => (
               <span key={i} className="flex items-center gap-2 text-[13.5px]">
                 <span className={n.busy ? "hud-led" : "hud-led-idle"} data-state={n.busy ? "busy" : "idle"} aria-hidden />
@@ -179,7 +183,7 @@ export function AgentHud({
             {(["busy", "done", "idle", "failed"] as const).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full" style={{ background: COLOR[s], boxShadow: s === "idle" ? undefined : `0 0 8px ${COLOR[s]}` }} />
-                {STATE_TEXT[s]}
+                {t(STATE_TEXT[s])}
               </span>
             ))}
           </span>
@@ -201,23 +205,23 @@ export function AgentHud({
               <rect width={W} height={H} fill="url(#hud-grid)" />
               {/* The stages, in the order the work happens. */}
               {STAGES.map((label, i) => (
-                <g key={label}>
+                <g key={label.en}>
                   <rect x={COLS[i] - 12} y={34} width={CW + 24} height={H - 44} rx={18} fill={i % 2 ? "rgba(84,214,255,0.035)" : "rgba(84,214,255,0.018)"} stroke="rgba(84,214,255,0.08)" />
                   <text x={COLS[i] + CW / 2} y={22} textAnchor="middle" className="hud-stage">
-                    {label}
+                    {t(label)}
                   </text>
                 </g>
               ))}
               {/* Tracks. */}
               {links.map((l) => {
-                const t = tracks[l.id];
+                const tr = tracks[l.id];
                 const lit = touches(l.id);
                 const color = l.hot ? "var(--accent)" : "#54d6ff";
                 return (
                   <g key={l.id} className={hovered && !lit ? "hud-dim" : undefined}>
-                    <path id={`hud-link-${l.id}`} d={t.d} fill="none" stroke={color} strokeWidth={lit ? 2.6 : 1.6} strokeOpacity={l.active ? (lit ? 0.95 : 0.5) : lit ? 0.45 : 0.14} strokeLinejoin="round" strokeDasharray={l.active ? undefined : "4 6"} />
-                    {l.active && <path d={t.d} fill="none" stroke={color} strokeWidth={lit ? 2.6 : 1.6} strokeOpacity={0.95} strokeDasharray="3 17" className="hud-flow" />}
-                    <polygon points={t.arrow} fill={color} fillOpacity={l.active ? 0.95 : 0.3} />
+                    <path id={`hud-link-${l.id}`} d={tr.d} fill="none" stroke={color} strokeWidth={lit ? 2.6 : 1.6} strokeOpacity={l.active ? (lit ? 0.95 : 0.5) : lit ? 0.45 : 0.14} strokeLinejoin="round" strokeDasharray={l.active ? undefined : "4 6"} />
+                    {l.active && <path d={tr.d} fill="none" stroke={color} strokeWidth={lit ? 2.6 : 1.6} strokeOpacity={0.95} strokeDasharray="3 17" className="hud-flow" />}
+                    <polygon points={tr.arrow} fill={color} fillOpacity={l.active ? 0.95 : 0.3} />
                   </g>
                 );
               })}
@@ -255,7 +259,7 @@ export function AgentHud({
                   data-dim={dim || undefined}
                   style={{ left: pct(p.x, W), top: pct(p.y, H), width: pct(CW, W), height: pct(CH, H) }}
                   aria-pressed={selected === n.id}
-                  aria-label={`${n.title}: ${n.role}. ${STATE_TEXT[n.state]}.`}
+                  aria-label={t(`${n.title}: ${n.role}. ${t(STATE_TEXT[n.state])}.`, `${n.title} : ${n.role}. ${t(STATE_TEXT[n.state])}.`)}
                   title={n.role}
                   onClick={() => setSelected(n.id)}
                   onMouseEnter={() => setHovered(n.id)}
@@ -276,7 +280,7 @@ export function AgentHud({
                     {n.state === "busy" && n.progress ? n.progress : n.meta}
                   </span>
                   <span className="mt-auto flex items-center gap-2 pt-1 font-mono text-[10px] tracking-[0.14em] uppercase">
-                    <span style={{ color: COLOR[n.state] }}>{STATE_TEXT[n.state]}</span>
+                    <span style={{ color: COLOR[n.state] }}>{t(STATE_TEXT[n.state])}</span>
                     {n.id === "strategist" && swatches.length > 0 && (
                       <span className="flex gap-0.5" aria-hidden>
                         {swatches.slice(0, 6).map((c, i) => (
@@ -284,7 +288,7 @@ export function AgentHud({
                         ))}
                       </span>
                     )}
-                    {n.skills?.length ? <span className="ml-auto text-[#6f9bb3]">{n.skills.length === 1 ? "1 skill" : `${n.skills.length} skills`}</span> : null}
+                    {n.skills?.length ? <span className="ml-auto text-[#6f9bb3]">{skillCount(n.skills.length)}</span> : null}
                   </span>
                   {n.state === "busy" && <span className="hud-bar" aria-hidden />}
                 </button>
@@ -317,7 +321,7 @@ export function AgentHud({
               <h2 className="mt-0.5 font-display text-lg font-bold tracking-[0.02em] text-accent">{sel.title}</h2>
               <p className="text-[13px] text-[#a9cddd]">{sel.role}</p>
               <p className="mt-1 text-[13px]" style={{ color: COLOR[sel.state] }}>
-                {sel.state === "busy" ? `${sel.progress || "Working"}…` : `${STATE_TEXT[sel.state]} · ${sel.meta}`}
+                {sel.state === "busy" ? `${sel.progress || t("Working", "Au travail")}…` : `${t(STATE_TEXT[sel.state])} · ${sel.meta}`}
               </p>
             </div>
           </div>
@@ -325,8 +329,8 @@ export function AgentHud({
             {(gets.length > 0 || gives.length > 0) && (
               <div className="grid gap-4 @min-[40rem]:grid-cols-2">
                 {[
-                  { title: "Gets", list: gets, other: (l: HudLink) => ROUTES[l.id].a, arrow: "←" },
-                  { title: "Hands over", list: gives, other: (l: HudLink) => ROUTES[l.id].b, arrow: "→" },
+                  { title: t("Gets", "Reçoit"), list: gets, other: (l: HudLink) => ROUTES[l.id].a, arrow: "←" },
+                  { title: t("Hands over", "Transmet"), list: gives, other: (l: HudLink) => ROUTES[l.id].b, arrow: "→" },
                 ].map((col) =>
                   col.list.length ? (
                     <div key={col.title}>
@@ -353,7 +357,8 @@ export function AgentHud({
             {sel.skills && sel.skills.length > 0 && (
               <details className="rounded-xl border border-[rgba(84,214,255,0.18)] bg-[rgba(84,214,255,0.03)] px-4 py-3">
                 <summary className="cursor-pointer text-[13px] font-medium text-[#bfe6f5]">
-                  {sel.skills.length === 1 ? "1 skill" : `${sel.skills.length} skills`}: the studio&apos;s playbook it follows
+                  {skillCount(sel.skills.length)}
+                  {t(": the studio's playbook it follows", " : la méthode du studio qu'il suit")}
                 </summary>
                 <ul className="mt-3 flex flex-col gap-2">
                   {sel.skills.map((s) => (
@@ -365,14 +370,14 @@ export function AgentHud({
                 </ul>
               </details>
             )}
-            {panels[selected] ?? <p className="text-sm text-muted">Nothing here yet.</p>}
+            {panels[selected] ?? <p className="text-sm text-muted">{t("Nothing here yet.", "Rien pour l'instant.")}</p>}
           </div>
         </aside>
 
-        <section className="hud-frame px-5 py-4" aria-label="Comm log">
-          <div className="hud-label mb-3">Comm log · newest first</div>
+        <section className="hud-frame px-5 py-4" aria-label={t("Comm log", "Journal")}>
+          <div className="hud-label mb-3">{t("Comm log · newest first", "Journal · plus récent en premier")}</div>
           {events.length === 0 ? (
-            <p className="text-sm text-muted">No activity yet for this client.</p>
+            <p className="text-sm text-muted">{t("No activity yet for this client.", "Aucune activité pour ce client.")}</p>
           ) : (
             <ol className="flex max-h-[600px] flex-col gap-2.5 overflow-y-auto font-mono text-[12.5px]">
               {[...events].reverse().map((e, i) => (
@@ -391,8 +396,8 @@ export function AgentHud({
         </section>
       </div>
 
-      <section className="hud-frame px-5 py-4" aria-label="Telemetry">
-        <div className="hud-label mb-3">Telemetry</div>
+      <section className="hud-frame px-5 py-4" aria-label={t("Telemetry", "Télémétrie")}>
+        <div className="hud-label mb-3">{t("Telemetry", "Télémétrie")}</div>
         <div className="grid grid-cols-2 gap-4 @min-[40rem]:grid-cols-3 @min-[64rem]:grid-cols-6">
           {meters.map((m) => (
             <div key={m.label} className="flex flex-col gap-1.5">

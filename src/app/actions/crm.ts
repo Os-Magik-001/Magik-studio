@@ -9,6 +9,7 @@ import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-
 import { bookingCalendar, busyFor, contactById, crmViewer, sellers, slugOf } from "@/lib/crm/data";
 import { isFree, validZone } from "@/lib/crm/slots";
 import { DAYS, LENGTHS, OUTCOMES, fullName, isOutcome, isStage, minutesOf, type Hours } from "@/lib/crm/types";
+import { getT } from "@/lib/i18n-server";
 
 // The CRM's actions. Everything a seller does to a contact goes through crmViewer() (the studio
 // manager and sellers only). Booking a call from a seller's public link is the one thing
@@ -24,16 +25,18 @@ const future = (value: string) => {
 // A new contact, or a change to one.
 export async function saveContact(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const { viewer, db } = await crmViewer();
+  const t = await getT();
   const id = text(formData, "leadId");
   const firstName = text(formData, "firstName").slice(0, 80);
   const lastName = optionalText(formData, "lastName")?.slice(0, 80) ?? null;
   const email = optionalText(formData, "email")?.toLowerCase().slice(0, 200) ?? null;
   const phone = optionalText(formData, "phone")?.slice(0, 40) ?? null;
-  if (!firstName) return fail("Add their first name.");
-  if (!email && !phone) return fail("Add a phone number or an email.");
-  if (email && !EMAIL.test(email)) return fail("Check the email address.");
+  if (!firstName) return fail(t("Add their first name.", "Ajoutez son prénom."));
+  if (!email && !phone) return fail(t("Add a phone number or an email.", "Ajoutez un numéro de téléphone ou un courriel."));
+  if (email && !EMAIL.test(email)) return fail(t("Check the email address.", "Vérifiez l'adresse courriel."));
   const business = text(formData, "business").slice(0, 160) || [firstName, lastName].filter(Boolean).join(" ");
-  const amount = Number(text(formData, "value").replace(/[^\d.]/g, ""));
+  // "2,000.50" or, in French, "2 000,50": a comma before one or two last digits marks the cents.
+  const amount = Number(text(formData, "value").replace(/\s/g, "").replace(/,(\d{1,2})$/, ".$1").replace(/[^\d.]/g, ""));
   const value = text(formData, "value") && Number.isFinite(amount) ? Math.round(Math.min(amount, 1e9) * 100) : null;
   const owner = text(formData, "ownerId");
   const people = await sellers(db);
@@ -41,27 +44,28 @@ export async function saveContact(_: ActionResult, formData: FormData): Promise<
   const fields = { first_name: firstName, last_name: lastName, business, email, phone, value_cents: value, owner_id: ownerId, notes: optionalText(formData, "notes")?.slice(0, 4000) ?? null };
 
   if (id) {
-    if (!UUID.test(id)) return fail("That contact can't be found.");
+    if (!UUID.test(id)) return fail(t("That contact can't be found.", "Ce contact est introuvable."));
     const { error } = await db.from("leads").update(fields).eq("id", id);
-    if (error) return fail("Couldn't save.");
+    if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
     refresh();
-    return done("Saved.");
+    return done(t("Saved.", "Enregistré."));
   }
   const { data, error } = await db
     .from("leads")
     .insert({ ...fields, owner_id: ownerId ?? viewer.id, source: "manual" })
     .select("id")
     .maybeSingle();
-  if (error || !data) return fail("Couldn't add the contact.");
+  if (error || !data) return fail(t("Couldn't add the contact.", "Impossible d'ajouter le contact."));
   redirect(`/crm/contacts/${data.id}`);
 }
 
 // A contact moves to another column of the pipeline.
 export async function moveContact(leadId: string, stage: string): Promise<ActionResult> {
   const { db } = await crmViewer();
-  if (!UUID.test(leadId) || !isStage(stage)) return fail("Pick where this contact stands.");
+  const t = await getT();
+  if (!UUID.test(leadId) || !isStage(stage)) return fail(t("Pick where this contact stands.", "Choisissez où en est ce contact."));
   const { error } = await db.from("leads").update({ status: stage, ...(stage === "won" || stage === "lost" ? { follow_up_at: null } : {}) }).eq("id", leadId);
-  if (error) return fail("Couldn't move it.");
+  if (error) return fail(t("Couldn't move it.", "Impossible de le déplacer."));
   refresh();
   return done();
 }
@@ -69,13 +73,14 @@ export async function moveContact(leadId: string, stage: string): Promise<Action
 // When to call a contact next (null: no reminder).
 export async function setFollowUp(leadId: string, when: string | null): Promise<ActionResult> {
   const { viewer, db } = await crmViewer();
-  if (!UUID.test(leadId)) return fail("That contact can't be found.");
+  const t = await getT();
+  if (!UUID.test(leadId)) return fail(t("That contact can't be found.", "Ce contact est introuvable."));
   const at = when ? future(when) : null;
-  if (when && !at) return fail("Pick a date and a time.");
+  if (when && !at) return fail(t("Pick a date and a time.", "Choisissez une date et une heure."));
   const contact = await contactById(db, leadId);
-  if (!contact) return fail("That contact can't be found.");
+  if (!contact) return fail(t("That contact can't be found.", "Ce contact est introuvable."));
   const { error } = await db.from("leads").update({ follow_up_at: at, owner_id: contact.ownerId ?? viewer.id }).eq("id", leadId);
-  if (error) return fail("Couldn't save.");
+  if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
   refresh();
   return done();
 }
@@ -87,18 +92,19 @@ export type CallReport = { leadId: string; outcome: string; seconds: number; not
 // seller's calendar. A contact nobody owned becomes the caller's.
 export async function logCall(report: CallReport): Promise<ActionResult> {
   const { viewer, db } = await crmViewer();
-  if (!isOutcome(report.outcome)) return fail("Pick how the call went.");
+  const t = await getT();
+  if (!isOutcome(report.outcome)) return fail(t("Pick how the call went.", "Choisissez comment s'est passé l'appel."));
   const contact = await contactById(db, report.leadId);
-  if (!contact) return fail("That contact can't be found.");
+  if (!contact) return fail(t("That contact can't be found.", "Ce contact est introuvable."));
   const outcome = OUTCOMES.find((o) => o.id === report.outcome)!;
   const meeting = outcome.id === "booked" ? report.meeting : null;
   const meetingStart = meeting ? future(meeting.startsAt) : null;
-  if (outcome.id === "booked" && !meetingStart) return fail("Pick the day and time of the meeting.");
+  if (outcome.id === "booked" && !meetingStart) return fail(t("Pick the day and time of the meeting.", "Choisissez le jour et l'heure du rendez-vous."));
   const notes = String(report.notes ?? "").trim().slice(0, 4000) || null;
   const now = new Date().toISOString();
 
   const { error } = await db.from("lead_calls").insert({ lead_id: contact.id, seller_id: viewer.id, outcome: outcome.id, seconds: Math.max(0, Math.min(86_400, Math.round(Number(report.seconds) || 0))), notes, called_at: now });
-  if (error) return fail("Couldn't save the call.");
+  if (error) return fail(t("Couldn't save the call.", "Impossible d'enregistrer l'appel."));
 
   // A deal already won or lost keeps its place, except that a meeting or a clear no says more.
   const settled = contact.status === "won" || contact.status === "lost";
@@ -111,7 +117,7 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
     const name = fullName({ first_name: contact.firstName, last_name: contact.lastName });
     await db.from("calendar_events").insert({
       owner_id: viewer.id,
-      title: `Meeting with ${name}`.slice(0, 200),
+      title: t(`Meeting with ${name}`, `Rendez-vous avec ${name}`).slice(0, 200),
       description: [contact.business !== name ? contact.business : null, contact.phone, contact.email, notes].filter(Boolean).join("\n").slice(0, 4000) || null,
       starts_at: meetingStart,
       ends_at: new Date(Date.parse(meetingStart) + minutes * 60_000).toISOString(),
@@ -120,7 +126,7 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
     });
   }
   refresh();
-  return done("Saved.");
+  return done(t("Saved.", "Enregistré."));
 }
 
 // A contact removed for good, with its calls. The studio manager's.
@@ -136,33 +142,34 @@ export async function deleteContact(formData: FormData) {
 // calls in.
 export async function saveBookingCalendar(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const { viewer, db } = await crmViewer();
+  const t = await getT();
   const slug = slugOf(text(formData, "slug"));
-  if (slug.length < 2) return fail("Give your link a name of at least two letters.");
+  if (slug.length < 2) return fail(t("Give your link a name of at least two letters.", "Donnez à votre lien un nom d'au moins deux lettres."));
   const title = text(formData, "title").slice(0, 80);
-  if (!title) return fail("Say what people are booking.");
+  if (!title) return fail(t("Say what people are booking.", "Dites ce que les gens réservent."));
   const minutes = Number(text(formData, "minutes"));
-  if (!(LENGTHS as readonly number[]).includes(minutes)) return fail("Pick how long a call is.");
+  if (!(LENGTHS as readonly number[]).includes(minutes)) return fail(t("Pick how long a call is.", "Choisissez la durée d'un appel."));
   const timezone = text(formData, "timezone");
-  if (!validZone(timezone)) return fail("Your time zone couldn't be read. Reload the page and try again.");
+  if (!validZone(timezone)) return fail(t("Your time zone couldn't be read. Reload the page and try again.", "Impossible de lire votre fuseau horaire. Rechargez la page et réessayez."));
   const hours: Hours = {};
   for (const day of DAYS) {
     if (text(formData, `${day}On`) !== "1") continue;
     const from = minutesOf(text(formData, `${day}From`));
     const to = minutesOf(text(formData, `${day}To`));
-    if (!Number.isFinite(from) || !Number.isFinite(to) || to - from < minutes) return fail("On each day you take calls, the end must come after the start.");
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to - from < minutes) return fail(t("On each day you take calls, the end must come after the start.", "Pour chaque jour d'appels, la fin doit venir après le début."));
     hours[day] = [from, to];
   }
   const active = text(formData, "active") === "1";
-  if (active && !Object.keys(hours).length) return fail("Tick at least one day to open your link.");
+  if (active && !Object.keys(hours).length) return fail(t("Tick at least one day to open your link.", "Cochez au moins un jour pour ouvrir votre lien."));
   const { data: taken } = await db.from("seller_calendars").select("profile_id").eq("slug", slug).neq("profile_id", viewer.id).maybeSingle();
-  if (taken) return fail("Someone in the studio already uses that link name. Pick another.");
+  if (taken) return fail(t("Someone in the studio already uses that link name. Pick another.", "Quelqu'un du studio utilise déjà ce nom de lien. Choisissez-en un autre."));
   const { error } = await db.from("seller_calendars").upsert(
     { profile_id: viewer.id, slug, title, minutes, hours, timezone, notice_hours: Math.max(0, Math.min(168, Math.round(Number(text(formData, "notice")) || 0))), days_ahead: Math.max(1, Math.min(90, Math.round(Number(text(formData, "ahead")) || 21))), active },
     { onConflict: "profile_id" },
   );
-  if (error) return fail("Couldn't save your calendar.");
+  if (error) return fail(t("Couldn't save your calendar.", "Impossible d'enregistrer votre calendrier."));
   refresh();
-  return done(active ? "Saved. Your link is open." : "Saved. Your link is closed for now.");
+  return done(active ? t("Saved. Your link is open.", "Enregistré. Votre lien est ouvert.") : t("Saved. Your link is closed for now.", "Enregistré. Votre lien est fermé pour l'instant."));
 }
 
 // Someone picks a time on a seller's link. The slot is checked again here, the person becomes a
@@ -170,26 +177,27 @@ export async function saveBookingCalendar(_: ActionResult, formData: FormData): 
 // the seller is told.
 export async function bookCall(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const db = await agencyDb();
+  const t = await getT();
   // A field people never see: bots fill it. They get a thank-you, and nothing is kept.
   if (text(formData, "website")) return done(undefined, { start: text(formData, "start") });
   const calendar = await bookingCalendar(db, { slug: slugOf(text(formData, "slug")) });
-  if (!calendar?.active) return fail("This booking link is closed.");
+  if (!calendar?.active) return fail(t("This booking link is closed.", "Ce lien de réservation est fermé."));
   const start = Number(text(formData, "start"));
   const firstName = text(formData, "firstName").slice(0, 80);
   const lastName = optionalText(formData, "lastName")?.slice(0, 80) ?? null;
   const email = text(formData, "email").toLowerCase().slice(0, 200);
   const phone = text(formData, "phone").slice(0, 40);
-  if (!firstName) return fail("Add your first name.");
-  if (!EMAIL.test(email)) return fail("Check your email address.");
-  if (phone.replace(/\D/g, "").length < 7) return fail("Add a phone number we can reach you at.");
+  if (!firstName) return fail(t("Add your first name.", "Ajoutez votre prénom."));
+  if (!EMAIL.test(email)) return fail(t("Check your email address.", "Vérifiez votre adresse courriel."));
+  if (phone.replace(/\D/g, "").length < 7) return fail(t("Add a phone number we can reach you at.", "Ajoutez un numéro où vous joindre."));
 
   const now = Date.now();
   // Far more than a studio's links get in an hour: beyond it, something is filling them in.
   const { count } = await db.from("calendar_events").select("id", { count: "exact", head: true }).not("lead_id", "is", null).gte("created_at", new Date(now - 3_600_000).toISOString());
-  if ((count ?? 0) >= 60) return fail("Too many bookings at once. Try again in a little while.");
+  if ((count ?? 0) >= 60) return fail(t("Too many bookings at once. Try again in a little while.", "Trop de réservations en même temps. Réessayez dans un moment."));
   const busy = await busyFor(db, calendar.profileId, now, now + (calendar.daysAhead + 2) * 86_400_000);
   if (!Number.isFinite(start) || !isFree(start, { hours: calendar.hours, timezone: calendar.timezone, minutes: calendar.minutes, noticeHours: calendar.noticeHours, daysAhead: calendar.daysAhead, busy, now })) {
-    return fail("That time was just taken. Pick another one.");
+    return fail(t("That time was just taken. Pick another one.", "Cette heure vient d'être prise. Choisissez-en une autre."));
   }
 
   const note = optionalText(formData, "note")?.slice(0, 1000) ?? null;
@@ -209,7 +217,7 @@ export async function bookCall(_: ActionResult, formData: FormData): Promise<Act
     color: "green",
     lead_id: lead?.id ?? null,
   });
-  if (error) return fail("Couldn't book that time. Try again.");
+  if (error) return fail(t("Couldn't book that time. Try again.", "Impossible de réserver cette heure. Réessayez."));
   const when = new Intl.DateTimeFormat("en-CA", { timeZone: calendar.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(start);
   await deliver([{ user_id: calendar.profileId, kind: "crm_booking", title: `${name} booked: ${calendar.title}`, body: `${when} · ${phone}` }]).catch(() => null);
   return done(undefined, { start: String(start) });
@@ -219,15 +227,16 @@ export async function bookCall(_: ActionResult, formData: FormData): Promise<Act
 // the other side.
 export async function commentOnCall(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const { viewer, db } = await crmViewer();
+  const t = await getT();
   const callId = text(formData, "callId");
   const body = text(formData, "body").slice(0, 2000);
-  if (!UUID.test(callId)) return fail("That call can't be found.");
-  if (!body) return fail("Write your comment first.");
+  if (!UUID.test(callId)) return fail(t("That call can't be found.", "Cet appel est introuvable."));
+  if (!body) return fail(t("Write your comment first.", "Écrivez d'abord votre commentaire."));
   const { data: call } = await db.from("lead_calls").select("id, seller_id, leads(first_name, last_name)").eq("id", callId).maybeSingle();
   // The manager comments on any call; a seller only on their own.
-  if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return fail("That call can't be found.");
+  if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return fail(t("That call can't be found.", "Cet appel est introuvable."));
   const { error } = await db.from("lead_call_comments").insert({ call_id: call.id, author_id: viewer.id, body });
-  if (error) return fail("Couldn't save your comment.");
+  if (error) return fail(t("Couldn't save your comment.", "Impossible d'enregistrer votre commentaire."));
 
   const { data: thread } = await db.from("lead_call_comments").select("author_id").eq("call_id", call.id);
   const tell = new Set<string>([call.seller_id, ...(thread ?? []).map((c) => c.author_id)].filter((id): id is string => !!id && id !== viewer.id));

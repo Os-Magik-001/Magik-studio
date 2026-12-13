@@ -11,8 +11,12 @@ import { BoardCard, Chip, Due, Stat, type BoardCardData } from "@/components/pip
 import { AutoRefresh } from "@/components/auto-refresh";
 import { WindowPage } from "@/components/desktop/window-page";
 import { ClientPipeline } from "./client-pipeline";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Pipeline" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Pipeline", "Production") };
+}
 
 type Filters = { client?: string; who?: string; view?: string; mine?: string; done?: string };
 
@@ -30,6 +34,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 }
 
 async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters> }) {
+  const t = await getT();
   const viewer = await requireRole("admin", "editor");
   const filters = await searchParams;
   const supabase = await createClient();
@@ -125,38 +130,40 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={viewer.role === "admin" ? "Every client" : "Your clients"}
-        title="Pipeline"
-        description="Where every video stands, what comes next and who it's waiting on."
+        eyebrow={viewer.role === "admin" ? t("Every client", "Tous les clients") : t("Your clients", "Vos clients")}
+        title={t("Pipeline", "Production")}
+        description={t("Where every video stands, what comes next and who it's waiting on.", "Où en est chaque vidéo, la suite et qui on attend.")}
         actions={
           viewer.role === "admin" ? (
             <LinkButton href="/clients" variant="primary">
-              New video
+              {t("New video", "Nouvelle vidéo")}
             </LinkButton>
           ) : null
         }
       />
       {working && <AutoRefresh seconds={15} />}
       {all.length === 0 ? (
-        <EmptyState title="No videos yet">
-          {viewer.role === "admin" ? "Create a client, then add their first video." : "When the studio manager assigns you a client, their videos show up here."}
+        <EmptyState title={t("No videos yet", "Aucune vidéo pour l'instant")}>
+          {viewer.role === "admin"
+            ? t("Create a client, then add their first video.", "Créez un client, puis ajoutez sa première vidéo.")
+            : t("When the studio manager assigns you a client, their videos show up here.", "Quand le gestionnaire du studio vous assigne un client, ses vidéos apparaissent ici.")}
         </EmptyState>
       ) : (
         <>
           {/* Who is it waiting on: each count filters the board. */}
           <div className="mb-4 grid grid-cols-2 gap-2 @min-[40rem]:grid-cols-3 @min-[64rem]:grid-cols-6">
-            <Stat href={href({ who: undefined })} active={!filters.who} label="In progress" value={open.length} />
-            <Stat href={href({ who: "studio" })} active={filters.who === "studio"} label="Needs the studio" value={counts.studio} who="studio" />
-            <Stat href={href({ who: "client" })} active={filters.who === "client"} label="With the client" value={counts.client} who="client" />
-            <Stat href={href({ who: "crew" })} active={filters.who === "crew"} label="With the videographer" value={counts.crew} who="crew" />
-            <Stat href={href({ who: "engine" })} active={filters.who === "engine"} label="The engine is working" value={counts.engine} who="engine" />
-            <Stat href={href({ who: "overdue" })} active={filters.who === "overdue"} label="Overdue" value={counts.overdue} danger={counts.overdue > 0} />
+            <Stat href={href({ who: undefined })} active={!filters.who} label={t("In progress", "En cours")} value={open.length} />
+            <Stat href={href({ who: "studio" })} active={filters.who === "studio"} label={t("Needs the studio", "Attend le studio")} value={counts.studio} who="studio" />
+            <Stat href={href({ who: "client" })} active={filters.who === "client"} label={t("With the client", "Chez le client")} value={counts.client} who="client" />
+            <Stat href={href({ who: "crew" })} active={filters.who === "crew"} label={t("With the videographer", "Chez le vidéaste")} value={counts.crew} who="crew" />
+            <Stat href={href({ who: "engine" })} active={filters.who === "engine"} label={t("The engine is working", "Le moteur travaille")} value={counts.engine} who="engine" />
+            <Stat href={href({ who: "overdue" })} active={filters.who === "overdue"} label={t("Overdue", "En retard")} value={counts.overdue} danger={counts.overdue > 0} />
           </div>
 
           <div className="mb-5 flex flex-wrap items-center gap-2">
-            <nav aria-label="Client" className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            <nav aria-label={t("Client", "Client")} className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               <Chip href={href({ client: undefined })} active={!filters.client}>
-                All clients
+                {t("All clients", "Tous les clients")}
               </Chip>
               {clients.map((c) => (
                 <Chip key={c.id} href={href({ client: c.id })} active={filters.client === c.id}>
@@ -165,14 +172,14 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
               ))}
             </nav>
             <Chip href={href({ mine: filters.mine === "1" ? undefined : "1" })} active={filters.mine === "1"}>
-              My videos
+              {t("My videos", "Mes vidéos")}
             </Chip>
-            <div className="glass flex rounded-full p-0.5" role="group" aria-label="View">
+            <div className="glass flex rounded-full p-0.5" role="group" aria-label={t("View", "Affichage")}>
               <Link href={href({ view: undefined })} aria-current={!list ? "page" : undefined} className={cx("flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px]", !list ? "bg-white/12 text-ink" : "text-muted hover:text-ink")}>
-                <LayoutGrid size={14} aria-hidden /> Board
+                <LayoutGrid size={14} aria-hidden /> {t("Board", "Tableau")}
               </Link>
               <Link href={href({ view: "list" })} aria-current={list ? "page" : undefined} className={cx("flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px]", list ? "bg-white/12 text-ink" : "text-muted hover:text-ink")}>
-                <List size={14} aria-hidden /> List
+                <List size={14} aria-hidden /> {t("List", "Liste")}
               </Link>
             </div>
           </div>
@@ -183,10 +190,10 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                 const items = sorted(shown.filter((c) => phase.statuses.includes(c.status)));
                 if (!items.length) return null;
                 return (
-                  <section key={phase.key} aria-label={phase.label} className="frost overflow-hidden rounded-[22px]">
+                  <section key={phase.key} aria-label={t(phase.label)} className="frost overflow-hidden rounded-[22px]">
                     <h2 className="flex items-baseline gap-2 border-b border-white/[0.07] px-5 py-3 text-sm font-semibold text-ink">
-                      {phase.label} <span className="font-normal text-muted">{items.length}</span>
-                      <span className="ml-auto text-xs font-normal text-muted">{phase.hint}</span>
+                      {t(phase.label)} <span className="font-normal text-muted">{items.length}</span>
+                      <span className="ml-auto text-xs font-normal text-muted">{t(phase.hint)}</span>
                     </h2>
                     <ul className="divide-y divide-line">
                       {items.map((c) => (
@@ -196,10 +203,10 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                               <span className="block truncate text-xs text-muted">{c.client?.name}</span>
                               <span className="block truncate text-sm font-medium text-ink">{c.title}</span>
                             </span>
-                            <span className="text-xs text-ink-2">{videoStatusLabel(c.status)}</span>
+                            <span className="text-xs text-ink-2">{videoStatusLabel(c.status, t.lang)}</span>
                             <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
                               <WhoDot who={c.next.who} />
-                              <span className="truncate">{c.next.label}</span>
+                              <span className="truncate">{t(c.next.label)}</span>
                             </span>
                             <Due card={c} />
                             <span>{c.editor && <Avatar name={c.editor} size={24} />}</span>
@@ -210,7 +217,7 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                   </section>
                 );
               })}
-              {shown.length === 0 && <EmptyState title="Nothing here">No video matches these filters.</EmptyState>}
+              {shown.length === 0 && <EmptyState title={t("Nothing here", "Rien ici")}>{t("No video matches these filters.", "Aucune vidéo ne correspond à ces filtres.")}</EmptyState>}
             </div>
           ) : (
             <div className="pb-4">
@@ -218,19 +225,19 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                 {PHASES.filter((p) => p.key !== "done").map((phase) => {
                   const items = sorted(shown.filter((c) => phase.statuses.includes(c.status)));
                   return (
-                    <section key={phase.key} aria-label={phase.label} className="flex min-w-0 flex-col gap-2">
+                    <section key={phase.key} aria-label={t(phase.label)} className="flex min-w-0 flex-col gap-2">
                       <div className="px-1">
                         <h2 className="flex items-center justify-between text-[13px] font-semibold text-ink">
-                          {phase.label}
+                          {t(phase.label)}
                           <span className="rounded-full bg-white/8 px-2 py-0.5 text-[11px] font-medium text-ink-2 tabular-nums">{items.length}</span>
                         </h2>
-                        <p className="text-[11px] text-muted">{phase.hint}</p>
+                        <p className="text-[11px] text-muted">{t(phase.hint)}</p>
                       </div>
                       <div className="flex min-h-28 flex-col gap-2 rounded-[20px] bg-white/[0.03] p-2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]">
                         {items.map((c) => (
                           <BoardCard key={c.id} card={c} />
                         ))}
-                        {items.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted">Nothing here</p>}
+                        {items.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted">{t("Nothing here", "Rien ici")}</p>}
                       </div>
                     </section>
                   );
@@ -239,13 +246,13 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
             </div>
           )}
 
-          <section aria-label="Delivered" className="mt-8">
+          <section aria-label={t("Delivered", "Livrées")} className="mt-8">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-[13px] font-semibold text-ink">
-                Delivered <span className="font-normal text-muted">{filters.done === "all" ? "· all" : "· last 30 days"}</span>
+                {t("Delivered", "Livrées")} <span className="font-normal text-muted">{filters.done === "all" ? t("· all", "· toutes") : t("· last 30 days", "· 30 derniers jours")}</span>
               </h2>
               <Link href={href({ done: filters.done === "all" ? undefined : "all" })} className="text-xs text-accent hover:underline">
-                {filters.done === "all" ? "Only the last 30 days" : "Show all"}
+                {filters.done === "all" ? t("Only the last 30 days", "Seulement les 30 derniers jours") : t("Show all", "Tout afficher")}
               </Link>
             </div>
             {delivered.length ? (
@@ -261,7 +268,9 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                 ))}
               </ul>
             ) : (
-              <p className="text-xs text-muted">Nothing delivered{filters.done === "all" ? " yet" : " in the last 30 days"}.</p>
+              <p className="text-xs text-muted">
+                {filters.done === "all" ? t("Nothing delivered yet.", "Rien de livré pour l'instant.") : t("Nothing delivered in the last 30 days.", "Rien de livré dans les 30 derniers jours.")}
+              </p>
             )}
           </section>
         </>

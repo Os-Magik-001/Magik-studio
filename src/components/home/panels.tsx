@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, CalendarClock, Check, FileText, Plus, Receipt } from "lucide-react";
@@ -7,6 +9,7 @@ import { formatCalendarDate } from "@/lib/dates";
 import { Ago, TodayTime } from "@/components/home/time";
 import { PanelLights } from "@/components/home/widget";
 import { friendlyError } from "@/lib/errors";
+import { useT } from "@/components/i18n";
 
 // Home's panels: glass windows like the apps', each a summary that opens its app.
 
@@ -43,10 +46,11 @@ export function Panel({
   );
 }
 
-function SeeAll({ href, label = "See all" }: { href: string; label?: string }) {
+function SeeAll({ href, label }: { href: string; label?: string }) {
+  const t = useT();
   return (
     <Link href={href} className="shrink-0 text-[12.5px] font-medium text-accent hover:underline">
-      {label}
+      {label ?? t("See all", "Tout voir")}
     </Link>
   );
 }
@@ -54,10 +58,11 @@ function SeeAll({ href, label = "See all" }: { href: string; label?: string }) {
 // ------------------------------------------------------------------ Today
 
 export function TodayPanel({ items, href }: { items: TodayItem[]; href: string }) {
+  const t = useT();
   return (
-    <Panel id="today" href={href} title="Today" action={<SeeAll href={href} />} className="h-full">
+    <Panel id="today" href={href} title={t("Today", "Aujourd'hui")} action={<SeeAll href={href} />} className="h-full">
       {items.length === 0 ? (
-        <p className="px-5 py-6 text-[13.5px] text-muted">Nothing scheduled this week. Enjoy the calm.</p>
+        <p className="px-5 py-6 text-[13.5px] text-muted">{t("Nothing scheduled this week. Enjoy the calm.", "Rien de prévu cette semaine. Profitez du calme.")}</p>
       ) : (
         <ol className="relative px-4 py-3">
           <span aria-hidden className="absolute top-6 bottom-6 left-[88px] w-px bg-white/10" />
@@ -126,6 +131,7 @@ export function OverviewPanel({ data, href }: { data: Overview; href?: string })
 
 // A smooth gold line over a soft fill: the last 8 weeks.
 function AreaChart({ points, money }: { points: { label: string; value: number }[]; money: boolean }) {
+  const t = useT();
   const W = 600;
   const H = 150;
   const pad = { l: 4, r: 44, t: 12, b: 22 };
@@ -137,9 +143,10 @@ function AreaChart({ points, money }: { points: { label: string; value: number }
   const line = smooth(pts);
   const area = `${line} L${x(points.length - 1)},${H - pad.b} L${x(0)},${H - pad.b} Z`;
   const last = pts[pts.length - 1];
-  const fmt = (v: number) => (money ? (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`) : String(Math.round(v)));
+  const fmt = (v: number) =>
+    money ? (t.lang === "fr" ? (v >= 1000 ? `${Math.round(v / 1000)} k$` : `${Math.round(v)} $`) : v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`) : String(Math.round(v));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label="The last 8 weeks">
+    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={t("The last 8 weeks", "Les 8 dernières semaines")}>
       <defs>
         <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.35" />
@@ -232,12 +239,13 @@ export function VideoList({ rows, empty }: { rows: VideoRow[]; empty: string }) 
 }
 
 export function ProductionPanel({ rows, deadlines, href }: { rows: VideoRow[]; deadlines: VideoRow[]; href: string }) {
+  const t = useT();
   return (
-    <Panel id="production" href={href} title="Production" action={<SeeAll href={href} />}>
-      <VideoList rows={rows} empty="No video in production right now." />
+    <Panel id="production" href={href} title={t("Production", "Production")} action={<SeeAll href={href} />}>
+      <VideoList rows={rows} empty={t("No video in production right now.", "Aucune vidéo en production pour le moment.")} />
       {deadlines.length > 0 && (
         <div className="border-t border-white/[0.06] px-4 pt-3 pb-3">
-          <p className="mb-1.5 text-[12px] font-semibold tracking-wide text-muted uppercase">Upcoming deadlines</p>
+          <p className="mb-1.5 text-[12px] font-semibold tracking-wide text-muted uppercase">{t("Upcoming deadlines", "Échéances à venir")}</p>
           <ul>
             {deadlines.map((d) => (
               <li key={d.id}>
@@ -246,7 +254,7 @@ export function ProductionPanel({ rows, deadlines, href }: { rows: VideoRow[]; d
                   <span className="min-w-0 flex-1 truncate text-ink-2">
                     {d.title} <span className="text-muted">· {d.client}</span>
                   </span>
-                  <span className="shrink-0 text-[12px] text-muted">{d.due ? formatCalendarDate(d.due) : ""}</span>
+                  <span className="shrink-0 text-[12px] text-muted">{d.due ? formatCalendarDate(d.due, "dayMonth", t.lang) : ""}</span>
                 </Link>
               </li>
             ))}
@@ -260,23 +268,24 @@ export function ProductionPanel({ rows, deadlines, href }: { rows: VideoRow[]; d
 // ------------------------------------------------------------------ Onboarding
 
 export function OnboardingPanel({ rows, open, waiting }: { rows: OnboardingRow[]; open: number; waiting: number }) {
+  const t = useT();
   return (
     <Panel
       id="onboarding"
       href="/onboarding"
-      title="Onboarding"
+      title={t("Onboarding", "Accueil client")}
       action={
         <Link href="/onboarding/new" className="flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-[12.5px] font-semibold text-black hover:brightness-105">
-          <Plus size={14} aria-hidden /> New client
+          <Plus size={14} aria-hidden /> {t("New client", "Nouveau client")}
         </Link>
       }
     >
       <div className="grid grid-cols-2 gap-2 px-4 pt-4">
-        <Stat value={open} label="In progress" tone="accent" />
-        <Stat value={waiting} label="Waiting on clients" />
+        <Stat value={open} label={t("In progress", "En cours")} tone="accent" />
+        <Stat value={waiting} label={t("Waiting on clients", "En attente des clients")} />
       </div>
       {rows.length === 0 ? (
-        <p className="px-5 py-5 text-[13.5px] text-muted">No client in onboarding. Start one with New client.</p>
+        <p className="px-5 py-5 text-[13.5px] text-muted">{t("No client in onboarding. Start one with New client.", "Aucun client en cours. Commencez avec Nouveau client.")}</p>
       ) : (
         <ul className="flex flex-col gap-1 p-2.5">
           {rows.map((o) => (
@@ -284,10 +293,10 @@ export function OnboardingPanel({ rows, open, waiting }: { rows: OnboardingRow[]
               <Link href={o.href} className="flex items-center gap-3 rounded-[14px] px-2.5 py-2.5 hover:bg-white/[0.05]">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[14px] font-medium text-ink">{o.name}</p>
-                  <p className="truncate text-[12px] text-muted">{o.waiting === "seller" ? `Your turn: ${o.label}` : `The client: ${o.label}`}</p>
+                  <p className="truncate text-[12px] text-muted">{o.waiting === "seller" ? t(`Your turn: ${o.label}`, `À vous : ${o.label}`) : t(`The client: ${o.label}`, `Le client : ${o.label}`)}</p>
                 </div>
                 <div className="flex w-[110px] shrink-0 flex-col items-end gap-1.5">
-                  <span className="text-[11px] text-muted tabular-nums">{o.done} of 10</span>
+                  <span className="text-[11px] text-muted tabular-nums">{t(`${o.done} of 10`, `${o.done} sur 10`)}</span>
                   <span className="h-[5px] w-full overflow-hidden rounded-full bg-white/10">
                     <span className={cx("block h-full rounded-full", o.waiting === "seller" ? "bg-accent" : "bg-success")} style={{ width: `${o.done * 10}%` }} />
                   </span>
@@ -312,17 +321,18 @@ function Stat({ value, label, tone }: { value: number | string; label: string; t
 
 // ------------------------------------------------------------------ Invoices
 
-const money = (cents: number, currency: string) => new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(cents / 100);
+const money = (cents: number, currency: string, lang: "en" | "fr" = "en") => new Intl.NumberFormat(lang === "fr" ? "fr-CA" : "en-CA", { style: "currency", currency }).format(cents / 100);
 
 export function InvoicesPanel({ rows, outstanding, currency }: { rows: InvoiceRow[]; outstanding: number; currency: string }) {
+  const t = useT();
   return (
-    <Panel id="invoices" href="/onboarding/invoices" title="Invoices" action={<SeeAll href="/onboarding/invoices" />}>
+    <Panel id="invoices" href="/onboarding/invoices" title={t("Invoices", "Factures")} action={<SeeAll href="/onboarding/invoices" />}>
       <div className="px-5 pt-4">
-        <p className="text-[12.5px] text-muted">Outstanding</p>
-        <p className="mt-1 font-display text-[30px] leading-none font-bold text-ink tabular-nums">{money(outstanding, currency)}</p>
+        <p className="text-[12.5px] text-muted">{t("Outstanding", "À recevoir")}</p>
+        <p className="mt-1 font-display text-[30px] leading-none font-bold text-ink tabular-nums">{money(outstanding, currency, t.lang)}</p>
       </div>
       {rows.length === 0 ? (
-        <p className="px-5 py-5 text-[13.5px] text-muted">Everything is paid.</p>
+        <p className="px-5 py-5 text-[13.5px] text-muted">{t("Everything is paid.", "Tout est payé.")}</p>
       ) : (
         <ul className="flex flex-col gap-1 p-2.5">
           {rows.map((i) => (
@@ -333,10 +343,10 @@ export function InvoicesPanel({ rows, outstanding, currency }: { rows: InvoiceRo
                   <span className="block truncate text-[13.5px] font-medium text-ink">{i.client}</span>
                   <span className="block truncate text-[12px] text-muted">
                     {i.number}
-                    {i.due && ` · due ${formatCalendarDate(i.due)}`}
+                    {i.due && ` · ${t("due", "échéance")} ${formatCalendarDate(i.due, "dayMonth", t.lang)}`}
                   </span>
                 </span>
-                <span className="text-[13.5px] font-semibold text-ink tabular-nums">{money(i.total, i.currency)}</span>
+                <span className="text-[13.5px] font-semibold text-ink tabular-nums">{money(i.total, i.currency, t.lang)}</span>
               </a>
             </li>
           ))}
@@ -349,10 +359,11 @@ export function InvoicesPanel({ rows, outstanding, currency }: { rows: InvoiceRo
 // ------------------------------------------------------------------ Activity
 
 export function ActivityPanel({ rows }: { rows: ActivityRow[] }) {
+  const t = useT();
   return (
-    <Panel id="activity" href="/notifications" title="Recent activity" action={<SeeAll href="/notifications" />}>
+    <Panel id="activity" href="/notifications" title={t("Recent activity", "Activité récente")} action={<SeeAll href="/notifications" />}>
       {rows.length === 0 ? (
-        <p className="px-5 py-6 text-[13.5px] text-muted">You&apos;re all caught up.</p>
+        <p className="px-5 py-6 text-[13.5px] text-muted">{t("You're all caught up.", "Vous êtes à jour.")}</p>
       ) : (
         <ul className="flex flex-col p-2.5">
           {rows.map((n) => {
@@ -361,7 +372,7 @@ export function ActivityPanel({ rows }: { rows: ActivityRow[] }) {
                 <span className={cx("mt-[7px] h-[7px] w-[7px] shrink-0 rounded-full", n.unread ? "bg-accent" : "bg-white/15")} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13.5px] font-medium text-ink">{n.title}</span>
-                  {n.body && <span className="block truncate text-[12px] text-muted">{friendlyError(n.body)}</span>}
+                  {n.body && <span className="block truncate text-[12px] text-muted">{friendlyError(n.body, t.lang)}</span>}
                 </span>
                 <span className="shrink-0 pt-0.5 text-[11.5px] text-muted">
                   <Ago at={n.at} />
@@ -388,15 +399,16 @@ export function ActivityPanel({ rows }: { rows: ActivityRow[] }) {
 
 // ------------------------------------------------------------------ for clients
 
-export function ClientBrandPanel({ logo, colors, fonts }: { logo: string | null; colors: string[]; fonts: string[] }) {
+export function ClientBrandPanel({ logo, colors }: { logo: string | null; colors: string[]; fonts?: string[] }) {
+  const t = useT();
   return (
-    <Panel id="brand" href="/brand" title="Your brand" action={<SeeAll href="/brand" label="Open" />}>
+    <Panel id="brand" href="/brand" title={t("Your brand", "Votre marque")} action={<SeeAll href="/brand" label={t("Open", "Ouvrir")} />}>
       <div className="flex flex-col gap-4 p-5">
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={logo} alt="Your logo" className="h-32 w-full rounded-[16px] bg-white object-contain p-5" />
+          <img src={logo} alt={t("Your logo", "Votre logo")} className="h-32 w-full rounded-[16px] bg-white object-contain p-5" />
         ) : (
-          <p className="text-[13.5px] text-muted">No logo yet.</p>
+          <p className="text-[13.5px] text-muted">{t("No logo yet.", "Pas encore de logo.")}</p>
         )}
         {colors.length > 0 && (
           <div className="flex gap-2">
@@ -405,28 +417,30 @@ export function ClientBrandPanel({ logo, colors, fonts }: { logo: string | null;
             ))}
           </div>
         )}
-        {fonts.length > 0 && <p className="text-[13px] text-muted">{fonts.join(", ")}</p>}
       </div>
     </Panel>
   );
 }
 
 export function ClientDocumentsPanel({ invoice, contract }: { invoice: InvoiceRow | null; contract: { name: string; signed: boolean } | null }) {
+  const t = useT();
   return (
-    <Panel id="documents" href="/account/documents" title="Documents" action={<SeeAll href="/account/documents" label="Open" />}>
+    <Panel id="documents" href="/account/documents" title={t("Documents", "Documents")} action={<SeeAll href="/account/documents" label={t("Open", "Ouvrir")} />}>
       <ul className="flex flex-col gap-1 p-2.5">
         <li>
           {invoice ? (
             <a href={`/invoices/${invoice.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-[14px] px-2.5 py-2.5 hover:bg-white/[0.05]">
               <Receipt size={18} className="shrink-0 text-muted" aria-hidden />
               <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-medium text-ink">Invoice {invoice.number}</span>
-                <span className="block text-[12px] text-muted">{invoice.status === "paid" ? "Paid" : invoice.due ? `To pay by ${formatCalendarDate(invoice.due, "date")}` : "To pay"}</span>
+                <span className="block text-[14px] font-medium text-ink">{t("Invoice", "Facture")} {invoice.number}</span>
+                <span className="block text-[12px] text-muted">
+                  {invoice.status === "paid" ? t("Paid", "Payée") : invoice.due ? t(`To pay by ${formatCalendarDate(invoice.due, "date", "en")}`, `À payer d'ici le ${formatCalendarDate(invoice.due, "date", "fr")}`) : t("To pay", "À payer")}
+                </span>
               </span>
-              <span className="text-[14px] font-semibold text-ink tabular-nums">{money(invoice.total, invoice.currency)}</span>
+              <span className="text-[14px] font-semibold text-ink tabular-nums">{money(invoice.total, invoice.currency, t.lang)}</span>
             </a>
           ) : (
-            <p className="px-2.5 py-2.5 text-[13.5px] text-muted">No invoice yet.</p>
+            <p className="px-2.5 py-2.5 text-[13.5px] text-muted">{t("No invoice yet.", "Pas encore de facture.")}</p>
           )}
         </li>
         {contract && (
@@ -435,7 +449,7 @@ export function ClientDocumentsPanel({ invoice, contract }: { invoice: InvoiceRo
             <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{contract.name}</span>
             <span className={cx("flex items-center gap-1 text-[12px] font-semibold", contract.signed ? "text-success" : "text-warning")}>
               {contract.signed && <Check size={13} strokeWidth={3} aria-hidden />}
-              {contract.signed ? "Signed" : "To sign"}
+              {contract.signed ? t("Signed", "Signé") : t("To sign", "À signer")}
             </span>
           </li>
         )}

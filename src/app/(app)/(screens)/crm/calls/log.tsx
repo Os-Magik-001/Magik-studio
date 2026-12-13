@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Textarea, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
+import { useT } from "@/components/i18n";
 import { outcomeName } from "@/lib/crm/types";
 import { commentOnCall } from "@/app/actions/crm";
 
@@ -29,6 +30,7 @@ const time = (seconds: number) => (seconds >= 60 ? `${Math.floor(seconds / 60)} 
 // Every call, newest first. Open one for its notes and what was said about it; the manager
 // comments on any call, a seller answers on their own.
 export function CallLog({ lines, manager }: { lines: CallLine[]; manager: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="flex flex-col gap-2">
@@ -51,23 +53,23 @@ export function CallLog({ lines, manager }: { lines: CallLine[]; manager: boolea
                 </span>
               )}
               <span className="text-[12.5px] text-muted tabular-nums @max-[46rem]:empty:hidden @min-[46rem]:w-[70px] @min-[46rem]:text-right">{time(c.seconds)}</span>
-              <Badge tone={TONE[c.outcome] ?? "neutral"}>{outcomeName(c.outcome)}</Badge>
+              <Badge tone={TONE[c.outcome] ?? "neutral"}>{t(outcomeName(c.outcome))}</Badge>
               <span className="text-[12.5px] text-muted @min-[46rem]:w-[96px] @min-[46rem]:text-right">
                 <LocalDate value={c.at} preset="short" />
               </span>
             </button>
             {expanded && (
               <div className="flex flex-col gap-3 border-t border-white/[0.06] px-4 py-3.5">
-                <p className="text-[13.5px] whitespace-pre-line text-ink-2">{c.notes || "No notes on this call."}</p>
+                <p className="text-[13.5px] whitespace-pre-line text-ink-2">{c.notes || t("No notes on this call.", "Aucune note sur cet appel.")}</p>
                 <Link href={`/crm/contacts/${c.leadId}`} className="self-start text-[13px] font-medium text-accent">
-                  Open {c.contact}
+                  {t("Open", "Ouvrir")} {c.contact}
                 </Link>
                 {c.comments.length > 0 && (
                   <ul className="flex flex-col gap-2">
                     {c.comments.map((m) => (
                       <li key={m.id} className={cx("max-w-[640px] rounded-[12px] px-3.5 py-2.5 text-[13.5px]", m.mine ? "self-end bg-accent-soft" : "self-start bg-white/[0.06]")}>
                         <p className="text-[11.5px] text-muted">
-                          {m.mine ? "You" : m.author} · <LocalDate value={m.at} preset="short" />
+                          {m.mine ? t("You", "Vous") : m.author} · <LocalDate value={m.at} preset="short" />
                         </p>
                         <p className="mt-0.5 whitespace-pre-line text-ink">{m.body}</p>
                       </li>
@@ -77,10 +79,10 @@ export function CallLog({ lines, manager }: { lines: CallLine[]; manager: boolea
                 {c.canComment && (
                   <ActionForm action={commentOnCall} resetOnSuccess className="flex flex-col gap-2">
                     <input type="hidden" name="callId" value={c.id} />
-                    <Textarea name="body" rows={2} maxLength={2000} required aria-label="Your comment" placeholder={manager ? "What was good, what to try next time." : "Answer, or add what happened."} />
+                    <Textarea name="body" rows={2} maxLength={2000} required aria-label={t("Your comment", "Votre commentaire")} placeholder={manager ? t("What was good, what to try next time.", "Ce qui était bien, quoi essayer la prochaine fois.") : t("Answer, or add what happened.", "Répondez, ou ajoutez ce qui s'est passé.")} />
                     <div>
-                      <SubmitButton variant="secondary" size="sm" pendingText="Sending…">
-                        {manager ? "Comment" : "Answer"}
+                      <SubmitButton variant="secondary" size="sm" pendingText={t("Sending…", "Envoi…")}>
+                        {manager ? t("Comment", "Commenter") : t("Answer", "Répondre")}
                       </SubmitButton>
                     </div>
                   </ActionForm>

@@ -1,6 +1,7 @@
 // The director's eye: what a take's measurements mean for the shot that was asked for. Pure,
 // so the same take always gets the same answer, and the rules can be tested on their own.
 
+import type { Lang } from "../i18n.ts";
 import type { Aspect, Finding, Framing, Measures, Shot, Verdict } from "./types.ts";
 
 // Text cards sit above the head: they need this much of the frame's height.
@@ -28,9 +29,6 @@ export function orientationFault(aspect: Aspect, width: number, height: number):
   return null;
 }
 
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-const secs = (v: number) => `${v.toFixed(1)}s`;
-
 // How a face's size in the frame reads.
 export function framingOf(faceHeight: number): "tight" | "medium" | "wide" {
   if (faceHeight >= 0.34) return "tight";
@@ -38,8 +36,42 @@ export function framingOf(faceHeight: number): "tight" | "medium" | "wide" {
 }
 
 const KEEPERS = ["That's the one.", "That's a keeper.", "Good. That one works.", "Yes. Keep that one."];
+const KEEPERS_FR = ["C'est la bonne.", "Celle-là, on la garde.", "Bien. Celle-là fonctionne.", "Oui. Gardez celle-là."];
 
-export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = "9:16"): Verdict {
+// A take's badge and note are saved with it in English ("too tight", "a little shaky"); the
+// screens show them in the person's language with takeWords().
+const WORDS_FR: Record<string, string> = {
+  "good shot": "bonne prise",
+  "kept anyway": "gardée quand même",
+  "too tight": "trop serré",
+  "no room for text": "pas de place pour le texte",
+  "too far": "trop loin",
+  "too short": "trop court",
+  "too dark": "trop sombre",
+  "too bright": "trop clair",
+  shaky: "instable",
+  sideways: "à l'horizontale",
+  upright: "à la verticale",
+  "a little shaky": "un peu instable",
+  "long: trim it": "longue : à raccourcir",
+  long: "longue",
+};
+
+export function takeWords(text: string, lang: Lang): string {
+  if (lang !== "fr") return text;
+  return text
+    .split(", ")
+    .map((part) => WORDS_FR[part] ?? part)
+    .join(", ");
+}
+
+// The verdict's `say` and its findings are in `lang`; its badge and note stay in English (they
+// are saved with the take: see takeWords).
+export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = "9:16", lang: Lang = "en"): Verdict {
+  const fr = lang === "fr";
+  const w = (en: string, french: string) => (fr ? french : en);
+  const pct = (v: number) => `${Math.round(v * 100)}${fr ? " %" : "%"}`;
+  const secs = (v: number) => (fr ? `${v.toFixed(1).replace(".", ",")} s` : `${v.toFixed(1)}s`);
   const findings: Finding[] = [];
   // The first thing wrong is the one to fix: one instruction at a time.
   let fault: { badge: string; say: string } | null = null;
@@ -49,37 +81,43 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   let note: string | null = null;
 
   const turned = orientationFault(aspect, m.width, m.height);
-  if (turned === "upright") fail("sideways", "The phone is on its side. Turn it upright and film it again.");
-  else if (turned === "sideways") fail("upright", "This video is wide. Turn the phone on its side and film it again.");
+  if (turned === "upright") fail("sideways", w("The phone is on its side. Turn it upright and film it again.", "Le téléphone est à l'horizontale. Tenez-le à la verticale et refaites la prise."));
+  else if (turned === "sideways") fail("upright", w("This video is wide. Turn the phone on its side and film it again.", "Cette vidéo est à l'horizontale. Tournez le téléphone sur le côté et refaites la prise."));
 
   const short = m.seconds < Math.max(2, shot.hold - 1);
-  findings.push({ key: "length", label: "Length", value: secs(m.seconds), ok: !short, note: short ? `hold it for ${shot.hold} seconds` : undefined });
-  if (short) fail("too short", `That was ${Math.max(1, Math.round(m.seconds))} second${Math.round(m.seconds) === 1 ? "" : "s"}. Hold it for ${shot.hold}, then stop.`);
+  findings.push({ key: "length", label: w("Length", "Durée"), value: secs(m.seconds), ok: !short, note: short ? w(`hold it for ${shot.hold} seconds`, `tenez le plan ${shot.hold} secondes`) : undefined });
+  if (short) {
+    const n = Math.max(1, Math.round(m.seconds));
+    fail("too short", w(`That was ${n} second${n === 1 ? "" : "s"}. Hold it for ${shot.hold}, then stop.`, `C'était ${n} seconde${n <= 1 ? "" : "s"}. Tenez le plan ${shot.hold} secondes, puis arrêtez.`));
+  }
 
   const dark = m.light < DARK;
   const blown = m.blown > BLOWN;
-  const lightWord = `${m.contrast > 62 ? "hard" : "soft"}, ${Math.abs(m.side) > 0.12 ? "from the side" : "from the front"}`;
-  findings.push({ key: "light", label: "Light", value: dark ? "too dark" : blown ? "blown out" : lightWord, ok: !dark && !blown });
-  if (dark) fail("too dark", "It's too dark. Face a window or turn on a lamp, and do it again.");
-  else if (blown) fail("too bright", "The light is blown out. Step out of the direct light and do it again.");
+  const hard = m.contrast > 62;
+  const side = Math.abs(m.side) > 0.12;
+  const lightWord = fr ? `${hard ? "dure" : "douce"}, ${side ? "de côté" : "de face"}` : `${hard ? "hard" : "soft"}, ${side ? "from the side" : "from the front"}`;
+  findings.push({ key: "light", label: w("Light", "Lumière"), value: dark ? w("too dark", "trop sombre") : blown ? w("blown out", "surexposée") : lightWord, ok: !dark && !blown });
+  if (dark) fail("too dark", w("It's too dark. Face a window or turn on a lamp, and do it again.", "C'est trop sombre. Placez-vous face à une fenêtre ou allumez une lampe, puis recommencez."));
+  else if (blown) fail("too bright", w("The light is blown out. Step out of the direct light and do it again.", "La lumière est trop forte. Sortez de la lumière directe et recommencez."));
 
   if (shot.subject === "face" && !m.noFaceCheck) {
     if (m.faceHeight === null) {
       // Many shots hide the face on purpose (head down, hands over the eyes): no face in any
       // frame isn't a fault, the framing just can't be measured.
-      findings.push({ key: "framing", label: "Framing", value: "not checked", ok: true, note: "no face in view to measure" });
+      findings.push({ key: "framing", label: w("Framing", "Cadrage"), value: w("not checked", "non vérifié"), ok: true, note: w("no face in view to measure", "aucun visage à mesurer") });
     } else {
       const read = framingOf(m.faceHeight);
       const fault = framingFault(shot.framing, m.faceHeight);
       const tooTight = fault === "tight";
       const tooFar = fault === "far";
-      findings.push({ key: "framing", label: "Framing", value: read, ok: !tooTight && !tooFar });
+      const readWord = fr ? { tight: "serré", medium: "moyen", wide: "large" }[read] : read;
+      findings.push({ key: "framing", label: w("Framing", "Cadrage"), value: readWord, ok: !tooTight && !tooFar });
       const room = m.headroom ?? 0;
       const cramped = shot.textRoom && room < TEXT_ROOM;
-      findings.push({ key: "headroom", label: "Headroom", value: pct(Math.max(0, room)), ok: !cramped, note: shot.textRoom ? (cramped ? `needs ${pct(TEXT_ROOM)} or more for text` : "room for text") : undefined });
-      if (tooTight) fail("too tight", cramped ? "The shot is too tight, and there's no room above your head for text. Step back and do it again." : "The shot is too tight. Step back and do it again.");
-      else if (cramped) fail("no room for text", "There's no room above your head for text. Tilt the phone up a little, or step back, and do it again.");
-      else if (tooFar) fail("too far", "You're too far away. Come closer to the camera and do it again.");
+      findings.push({ key: "headroom", label: w("Headroom", "Espace au-dessus"), value: pct(Math.max(0, room)), ok: !cramped, note: shot.textRoom ? (cramped ? w(`needs ${pct(TEXT_ROOM)} or more for text`, `il faut ${pct(TEXT_ROOM)} ou plus pour le texte`) : w("room for text", "place pour le texte")) : undefined });
+      if (tooTight) fail("too tight", cramped ? w("The shot is too tight, and there's no room above your head for text. Step back and do it again.", "Le plan est trop serré et il n'y a pas de place au-dessus de votre tête pour le texte. Reculez et recommencez.") : w("The shot is too tight. Step back and do it again.", "Le plan est trop serré. Reculez et recommencez."));
+      else if (cramped) fail("no room for text", w("There's no room above your head for text. Tilt the phone up a little, or step back, and do it again.", "Il n'y a pas de place au-dessus de votre tête pour le texte. Inclinez un peu le téléphone vers le haut, ou reculez, puis recommencez."));
+      else if (tooFar) fail("too far", w("You're too far away. Come closer to the camera and do it again.", "Vous êtes trop loin. Rapprochez-vous de la caméra et recommencez."));
     }
   }
 
@@ -88,8 +126,8 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   const slack = m.faceHeight !== null && m.faceHeight > 0.3 ? 2.2 : 1;
   const shaky = m.shake > SHAKY * slack;
   const wobble = !shaky && m.shake > WOBBLE * slack;
-  findings.push({ key: "steadiness", label: "Steadiness", value: shaky ? "shaky" : wobble ? "a little shaky" : "steady", ok: !shaky });
-  if (shaky) fail("shaky", "It's shaky. Rest the phone against something and film it again.");
+  findings.push({ key: "steadiness", label: w("Steadiness", "Stabilité"), value: shaky ? w("shaky", "instable") : wobble ? w("a little shaky", "un peu instable") : w("steady", "stable"), ok: !shaky });
+  if (shaky) fail("shaky", w("It's shaky. Rest the phone against something and film it again.", "L'image bouge. Appuyez le téléphone contre quelque chose et refaites la prise."));
   else if (wobble) note = "a little shaky";
 
   if (!fault && m.seconds > Math.max(20, shot.hold * 4)) note = note ? `${note}, long` : "long: trim it";
@@ -98,5 +136,6 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   const order = ["framing", "headroom", "light", "steadiness", "length"];
   findings.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
   if (found) return { good: false, badge: found.badge, say: found.say, findings, note: null };
-  return { good: true, badge: "good shot", say: KEEPERS[(takeNumber - 1) % KEEPERS.length], findings, note };
+  const keepers = fr ? KEEPERS_FR : KEEPERS;
+  return { good: true, badge: "good shot", say: keepers[(takeNumber - 1) % keepers.length], findings, note };
 }

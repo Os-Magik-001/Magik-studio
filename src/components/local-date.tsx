@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { formatDate, type DatePreset } from "@/lib/dates";
+import { useLang } from "@/components/i18n";
 
 
 const noop = () => () => {};
@@ -26,10 +27,11 @@ export function LocalDate({
   prefix?: string;
 }) {
   const local = useHydrated();
+  const lang = useLang();
   return (
     <time dateTime={value}>
       {prefix}
-      {formatDate(value, preset, local)}
+      {formatDate(value, preset, local, lang)}
     </time>
   );
 }

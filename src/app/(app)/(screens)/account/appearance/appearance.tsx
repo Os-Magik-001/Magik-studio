@@ -10,6 +10,7 @@ import { SettingsGroup, SettingsRow } from "@/components/settings/settings-shell
 import { applyLook, type Look } from "@/components/shell/look";
 import { savePreferences } from "@/app/actions/account";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
 
 function preview(w: Wallpaper) {
   if (w.live) return "repeating-linear-gradient(90deg, rgb(var(--accent-rgb)/0.2) 0 2px, transparent 2px 14px), #000";
@@ -26,6 +27,7 @@ function preview(w: Wallpaper) {
 export function AppearanceSettings({ initial }: { initial: Look }) {
   const [look, setLook] = useState<Look>(initial);
   const brand = useBrand();
+  const t = useT();
   const saving = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<Look>({});
 
@@ -45,8 +47,8 @@ export function AppearanceSettings({ initial }: { initial: Look }) {
   const current = look.wallpaper ?? brand.wallpaper;
   return (
     <>
-      <SettingsGroup title="Wallpaper" description="Dynamic changes with the time of day. Matrix is live.">
-        <div role="radiogroup" aria-label="Wallpaper" className="grid grid-cols-2 gap-3 p-4 @min-[40rem]:grid-cols-3 @min-[64rem]:grid-cols-4">
+      <SettingsGroup title={t("Wallpaper", "Fond d'écran")} description={t("Dynamic changes with the time of day. Matrix is live.", "Dynamique change selon l'heure. Matrix est animé.")}>
+        <div role="radiogroup" aria-label={t("Wallpaper", "Fond d'écran")} className="grid grid-cols-2 gap-3 p-4 @min-[40rem]:grid-cols-3 @min-[64rem]:grid-cols-4">
           {WALLPAPERS.filter((w) => !w.brand || w.brand === brand.slug).map((w) => {
             const on = current === w.id;
             return (
@@ -69,12 +71,12 @@ export function AppearanceSettings({ initial }: { initial: Look }) {
                     </span>
                   )}
                 </span>
-                <span className="text-[12.5px] text-ink-2">{w.name}</span>
+                <span className="text-[12.5px] text-ink-2">{t(w.name)}</span>
               </button>
             );
           })}
         </div>
-        <SettingsRow label="Dim the wallpaper" hint="Darker behind the windows and Home's panels.">
+        <SettingsRow label={t("Dim the wallpaper", "Assombrir le fond d'écran")} hint={t("Darker behind the windows and Home's panels.", "Plus sombre derrière les fenêtres et les panneaux de l'Accueil.")}>
           <span className="flex items-center gap-3">
             <input
               type="range"
@@ -83,35 +85,35 @@ export function AppearanceSettings({ initial }: { initial: Look }) {
               step={5}
               value={look.dim ?? 0}
               onChange={(e) => update({ dim: Number(e.target.value) })}
-              aria-label="Dim the wallpaper"
+              aria-label={t("Dim the wallpaper", "Assombrir le fond d'écran")}
               className="w-40 accent-[var(--accent)]"
             />
-            <span className="w-9 text-right text-[12.5px] text-muted tabular-nums">{look.dim ?? 0}%</span>
+            <span className="w-9 text-right text-[12.5px] text-muted tabular-nums">{t(`${look.dim ?? 0}%`, `${look.dim ?? 0} %`)}</span>
           </span>
         </SettingsRow>
       </SettingsGroup>
 
       <SettingsGroup title="Dock">
-        <SettingsRow label="Size">
+        <SettingsRow label={t("Size", "Taille")}>
           <Choice<DockSize>
-            label="Dock size"
+            label={t("Dock size", "Taille du Dock")}
             value={look.dock ?? "large"}
             onChange={(dock) => update({ dock })}
             options={[
-              { value: "large", label: "Large" },
-              { value: "medium", label: "Medium" },
-              { value: "small", label: "Small" },
+              { value: "large", label: t("Large", "Grand") },
+              { value: "medium", label: t("Medium", "Moyen") },
+              { value: "small", label: t("Small", "Petit") },
             ]}
           />
         </SettingsRow>
-        <SettingsRow label="Show app names" hint="The names under the Dock's icons.">
-          <Switch label="Show app names" checked={look.labels !== false} onChange={(labels) => update({ labels })} />
+        <SettingsRow label={t("Show app names", "Afficher le nom des apps")} hint={t("The names under the Dock's icons.", "Les noms sous les icônes du Dock.")}>
+          <Switch label={t("Show app names", "Afficher le nom des apps")} checked={look.labels !== false} onChange={(labels) => update({ labels })} />
         </SettingsRow>
       </SettingsGroup>
 
-      <SettingsGroup title="Windows">
-        <SettingsRow label="Glass windows" hint="See the wallpaper through the windows. Off: solid windows, a little faster on older computers.">
-          <Switch label="Glass windows" checked={!look.solid} onChange={(glass) => update({ solid: !glass })} />
+      <SettingsGroup title={t("Windows", "Fenêtres")}>
+        <SettingsRow label={t("Glass windows", "Fenêtres en verre")} hint={t("See the wallpaper through the windows. Off is faster on older computers.", "Le fond d'écran se voit à travers. Désactivé, c'est plus rapide sur les vieux ordinateurs.")}>
+          <Switch label={t("Glass windows", "Fenêtres en verre")} checked={!look.solid} onChange={(glass) => update({ solid: !glass })} />
         </SettingsRow>
       </SettingsGroup>
     </>

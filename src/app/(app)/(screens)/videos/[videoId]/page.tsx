@@ -21,8 +21,8 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { DesignBriefView, ShootPlanView, SoundView } from "@/components/agents/views";
 import { ReferenceList } from "@/components/references/list";
 import { AddReferenceForm } from "@/components/references/add-form";
-import { DESIGN_TEMPLATES } from "@/lib/design-templates";
-import { asDesignBrief, asShootPlan, asSoundReport } from "@/lib/agent-types";
+import { DESIGN_TEMPLATES, templateText } from "@/lib/design-templates";
+import { asCharte, asDesignBrief, asShootPlan, asSoundReport } from "@/lib/agent-types";
 import { readBeats } from "@/lib/script-view";
 import { ScriptDocument } from "@/components/scripts/script-document";
 import { ScriptPdfLink } from "@/components/scripts/pdf-link";
@@ -44,25 +44,29 @@ import {
 import { WindowPage } from "@/components/desktop/window-page";
 import { FilmItButton } from "@/components/director/film-button";
 import { PostingDate } from "./posting";
-import { parseTypography, typographyFromKit } from "@/lib/typography";
+import { parseBrandType, parseTypography, typographyFromBrand, typographyFromKit } from "@/lib/typography";
 import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
+import { l, type T } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ videoId: string }> }): Promise<Metadata> {
-  return videoTitle((await params).videoId, "Video");
+  const t = await getT();
+  return videoTitle((await params).videoId, t("Video", "Vidéo"));
 }
 
-const JOB_SOURCE = { launch: "First edit", editor_fix: "Editor fixes", client_changes: "Client changes" } as const;
+const JOB_SOURCE = { launch: l("First edit", "Premier montage"), editor_fix: l("Editor fixes", "Corrections du monteur"), client_changes: l("Client changes", "Modifications du client") } as const;
 const JOB_STATUS = {
-  queued: { label: "Waiting for the edit engine", tone: "accent" },
-  running: { label: "The edit engine is editing", tone: "accent" },
-  done: { label: "Done", tone: "success" },
-  failed: { label: "Failed", tone: "danger" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
+  queued: { label: l("Waiting for the edit engine", "En attente du moteur de montage"), tone: "accent" },
+  running: { label: l("The edit engine is editing", "Le moteur de montage travaille"), tone: "accent" },
+  done: { label: l("Done", "Terminé"), tone: "success" },
+  failed: { label: l("Failed", "Échec"), tone: "danger" },
+  cancelled: { label: l("Cancelled", "Annulé"), tone: "neutral" },
 } as const;
 
 const nowIso = () => new Date().toISOString();
 
 export default async function VideoPage({ params }: { params: Promise<{ videoId: string }> }) {
+  const t = await getT();
   const { videoId } = await params;
   const viewer = await requireRole("admin", "editor");
   // A studio that turned the Sound app off gets no link to it.
@@ -104,7 +108,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         .eq("video_id", videoId)
         .order("number", { ascending: false }),
       supabase.from("profiles").select("id, full_name, email, role").in("role", ["editor", "videographer"]),
-      supabase.from("brand_strategies").select("client_id").eq("client_id", video.client_id).maybeSingle(),
+      supabase.from("brand_strategies").select("client_id, charte").eq("client_id", video.client_id).maybeSingle(),
       supabase
         .from("script_revisions")
         .select("id, kind, request, reply, created_at, created_by, restored_from")
@@ -144,7 +148,9 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
   const designed = kit?.graphics === "designed" || designTemplates.length > 0;
   const designBrief = asDesignBrief(script?.design_brief);
   const watching = refs.some((r) => r.status === "queued" || r.status === "running");
-  const kitTypography = kit && (kit.fonts.length || kit.colors.length) ? typographyFromKit(kit) : null;
+  // The brand's own fonts and colors, as the strategist chose them (and the studio approved), else the kit's.
+  const brandType = parseBrandType(asCharte(strategy?.charte)?.type);
+  const kitTypography = brandType || (kit && (kit.fonts.length || kit.colors.length)) ? typographyFromBrand(brandType, kit) : null;
   const typography = {
     initial: parseTypography((typed ?? []).find((v) => v.id === videoId)?.typography) ?? parseTypography(typed?.[0]?.typography) ?? kitTypography ?? typographyFromKit(null),
     brandKit: kitTypography,
@@ -191,7 +197,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             <Link href={`/clients/${client?.id}`} className="hover:text-ink">
               {client?.name}
             </Link>{" "}
-            · {FORMAT_LABEL[video.format]} · {video.aspect}
+            · {t(FORMAT_LABEL[video.format])} · {video.aspect}
           </span>
         }
         title={video.title}
@@ -200,7 +206,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             <VideoStatusBadge status={video.status} />
             {reviewHref && (
               <LinkButton href={reviewHref} variant="primary">
-                Open review
+                {t("Open review", "Ouvrir la révision")}
               </LinkButton>
             )}
             {video.status === "approved" && <DeliverButton videoId={video.id} />}
@@ -219,32 +225,32 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="brief"
             state={states.brief}
-            title="Brief & references"
-            description="What the video is for, and reels or videos to learn from. The scriptwriter, the motion director, the editor and the sound designer all work from the references."
+            title={t("Brief & references", "Brief et références")}
+            description={t("What the video is for, and reels or videos to learn from.", "À quoi sert la vidéo, et des vidéos dont s'inspirer.")}
           >
             <div className="flex flex-col gap-5">
               <div className="rounded-xl bg-surface-2 p-4">
-                <div className="kicker mb-1.5">Brief</div>
+                <div className="kicker mb-1.5">{t("Brief", "Brief")}</div>
                 {video.brief?.trim() ? (
                   <p className="line-clamp-6 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{video.brief}</p>
                 ) : (
-                  <p className="text-sm text-muted">No brief yet. Write it under Details: the scriptwriter starts from it.</p>
+                  <p className="text-sm text-muted">{t("No brief yet. Write it under Details: the scriptwriter starts from it.", "Pas encore de brief. Écrivez-le dans Détails : le scénariste part de celui-ci.")}</p>
                 )}
               </div>
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-medium text-ink">References {refs.length > 0 && <span className="text-muted">({refs.length})</span>}</h3>
-                  <span className="text-xs text-muted">The engine watches each one and breaks it down for the agents.</span>
+                  <h3 className="text-sm font-medium text-ink">{t("References", "Références")} {refs.length > 0 && <span className="text-muted">({refs.length})</span>}</h3>
+                  <span className="text-xs text-muted">{t("The engine watches each one and breaks it down for the agents.", "Le moteur regarde chacune et l'analyse pour les agents.")}</span>
                 </div>
                 {refs.length > 0 ? (
                   <ReferenceList items={refs} sheetUrls={sheetUrls} scoped />
                 ) : (
-                  <p className="text-[13px] text-muted">No references yet. Add a reel or a video you want this one to feel like.</p>
+                  <p className="text-[13px] text-muted">{t("No references yet. Add a reel or a video you want this one to feel like.", "Aucune référence. Ajoutez une vidéo dont celle-ci doit s'inspirer.")}</p>
                 )}
                 <details className="group rounded-xl border border-line p-4" open={refs.length === 0}>
-                  <summary className="cursor-pointer text-[13px] font-medium text-accent">Add a reference</summary>
+                  <summary className="cursor-pointer text-[13px] font-medium text-accent">{t("Add a reference", "Ajouter une référence")}</summary>
                   <div className="mt-4">
-                    <AddReferenceForm videoId={video.id} clientId={video.client_id} clientName={client?.name ?? "the client"} />
+                    <AddReferenceForm videoId={video.id} clientId={video.client_id} clientName={client?.name ?? t("the client", "le client")} />
                   </div>
                 </details>
               </div>
@@ -255,16 +261,21 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="script"
             state={states.script}
-            title="Script & shot list"
-            description="The scriptwriter drafts from the brief, the brand kit and the references; you finalize; the client approves before the shoot."
+            title={t("Script & shot list", "Script et liste de plans")}
+            description={t("The scriptwriter drafts it, you finalize it, the client approves it before the shoot.", "Le scénariste l'écrit, vous le finalisez, le client l'approuve avant le tournage.")}
             actions={<ScriptStatusBadge status={scriptStatus} />}
           >
             {openJobs.length === 0 && (
               <details className="mb-5 rounded-xl border border-line p-4">
                 <summary className="cursor-pointer text-[13px] font-medium text-ink">
-                  Already have the script? <span className="text-accent">Fast track</span>
+                  {t("Already have the script?", "Vous avez déjà le script?")} <span className="text-accent">{t("Fast track", "Voie rapide")}</span>
                 </summary>
-                <p className="mt-2 text-xs text-muted">Paste it, import it from a PDF, Word or text file, or keep the one below. The engine edits from it without the agents rewriting it.</p>
+                <p className="mt-2 text-xs text-muted">
+                  {t(
+                    "Paste it, import a PDF, Word or text file, or keep the one below. The engine edits from it as is.",
+                    "Collez-le, importez un fichier PDF, Word ou texte, ou gardez celui ci-dessous. Le moteur monte à partir de celui-ci, tel quel.",
+                  )}
+                </p>
                 <div className="mt-4">
                   <FastTrackForm key={changedElsewhere("pasted")} videoId={video.id} script={script?.body ?? ""} footageCount={footage?.length ?? 0} hasStrategy={!!strategy} />
                 </div>
@@ -273,7 +284,10 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             {writing && (
               <div className="mb-4 flex items-center gap-2.5 rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent" role="status">
                 <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
-                {writing.status === "queued" ? "The scriptwriter starts on this script in a moment." : `${writing.progress ?? "The scriptwriter is writing it"}…`} This page updates when it&apos;s ready.
+                {writing.status === "queued"
+                  ? t("The scriptwriter starts on this script in a moment.", "Le scénariste commence ce script dans un instant.")
+                  : `${writing.progress ?? t("The scriptwriter is writing it", "Le scénariste l'écrit")}…`}{" "}
+                {t("This page updates when it's ready.", "Cette page se met à jour quand il est prêt.")}
               </div>
             )}
             {script?.body.trim() && (
@@ -283,20 +297,20 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             )}
             {script?.status === "changes_requested" && script.client_note && (
               <div className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm text-danger">
-                <div className="font-medium">The client asked for changes</div>
+                <div className="font-medium">{t("The client asked for changes", "Le client a demandé des modifications")}</div>
                 <p className="mt-1 whitespace-pre-wrap">{script.client_note}</p>
               </div>
             )}
             {script?.status === "approved" ? (
               <div className="flex flex-col gap-4">
                 <p className="text-[13px] text-success">
-                  Approved by {approvedByClient ? "the client" : "the studio"}
-                  {script.approved_at && <LocalDate value={script.approved_at} preset="date" prefix=" on " />}.
+                  {t("Approved by", "Approuvé par")} {approvedByClient ? t("the client", "le client") : t("the studio", "le studio")}
+                  {script.approved_at && <LocalDate value={script.approved_at} preset="date" prefix={t(" on ", " le ")} />}.
                 </p>
-                <ShotList shots={parseShotList(script.shot_list)} />
+                <ShotList shots={parseShotList(script.shot_list)} t={t} />
                 {script.edit_prompt && (
                   <div>
-                    <div className="kicker mb-2">Edit prompt</div>
+                    <div className="kicker mb-2">{t("Edit prompt", "Prompt de montage")}</div>
                     <div className="whitespace-pre-wrap rounded-xl bg-surface-2 p-4 text-[13px] leading-relaxed text-ink-2">{script.edit_prompt}</div>
                   </div>
                 )}
@@ -327,11 +341,17 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 clientNote={script?.status === "changes_requested" ? script.client_note : null}
                 approvedByClient={approvedByClient}
                 remembers={otherVideos ?? 0}
+                t={t}
               />
             )}
             {shootPlan && (
               <details className="mt-5 rounded-xl border border-line p-4">
-                <summary className="cursor-pointer text-sm font-medium text-ink">Shoot plan for the videographer ({shootPlan.scenes.length} scenes)</summary>
+                <summary className="cursor-pointer text-sm font-medium text-ink">
+                  {t(
+                    `Shoot plan for the videographer (${shootPlan.scenes.length} scenes)`,
+                    `Plan de tournage pour le vidéaste (${shootPlan.scenes.length} scène${shootPlan.scenes.length > 1 ? "s" : ""})`,
+                  )}
+                </summary>
                 <div className="mt-4">
                   <ShootPlanView plan={shootPlan} />
                 </div>
@@ -343,19 +363,19 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="design"
             state={states.design}
-            title="Motion design"
+            title={t("Motion design", "Motion design")}
             description={
               designed
-                ? "The motion director (agent 5) writes a design prompt for every scene; in the edit, the engine's motion designer codes the graphics from it."
-                : "The engine uses its own motion templates. Choose design templates to have this video's graphics designed by the motion director, or make it the client's default in its brand kit."
+                ? t("The motion director writes a prompt for every scene; the engine codes the graphics from it in the edit.", "Le directeur motion écrit un prompt pour chaque scène; le moteur en code les graphiques au montage.")
+                : t("The engine uses its own motion templates. Choose templates to have this video's graphics designed.", "Le moteur utilise ses propres modèles d'animation. Choisissez des modèles pour faire concevoir les graphiques de cette vidéo.")
             }
-            actions={designed ? <Badge tone="accent">Designed</Badge> : undefined}
+            actions={designed ? <Badge tone="accent">{t("Designed", "Conçu")}</Badge> : undefined}
           >
             <div className="flex flex-col gap-6">
               <DesignTemplatesForm
                 videoId={video.id}
-                templates={DESIGN_TEMPLATES.map(({ id, title, category, summary }) => ({ id, title, category, summary }))}
-                saved={(savedPrompts ?? []).map((p) => ({ id: `prompt:${p.id}`, title: p.title, category: "Saved", summary: [p.creator && `by ${p.creator}`, p.notes ?? p.tags.join(", ")].filter(Boolean).join(" · ") }))}
+                templates={DESIGN_TEMPLATES.map((tpl) => ({ id: tpl.id, ...templateText(tpl, t.lang) }))}
+                saved={(savedPrompts ?? []).map((p) => ({ id: `prompt:${p.id}`, title: p.title, category: t("Saved", "Enregistrés"), summary: [p.creator && t(`by ${p.creator}`, `par ${p.creator}`), p.notes ?? p.tags.join(", ")].filter(Boolean).join(" · ") }))}
                 chosen={designTemplates}
               />
               {designed && (
@@ -371,16 +391,19 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="shoot"
             state={states.shoot}
-            title="Shoot & footage"
-            description={`${footage?.length ?? 0} footage ${footage?.length === 1 ? "file" : "files"}${video.footage_complete_at ? " · marked complete" : ""}`}
+            title={t("Shoot & footage", "Tournage et images")}
+            description={
+              t(`${footage?.length ?? 0} footage ${footage?.length === 1 ? "file" : "files"}`, `${footage?.length ?? 0} fichier${(footage?.length ?? 0) > 1 ? "s" : ""} d'images`) +
+              (video.footage_complete_at ? t(" · marked complete", " · marqué complet") : "")
+            }
           >
             <div className="grid gap-6 @min-[48rem]:grid-cols-2">
               <div className="flex flex-col gap-3">
-                <h3 className="text-[13px] font-medium text-ink-2">Shoot</h3>
+                <h3 className="text-[13px] font-medium text-ink-2">{t("Shoot", "Tournage")}</h3>
                 {directorOn && script?.body.trim() && (
                   <div className="flex flex-wrap items-center gap-3">
                     <FilmItButton videoId={video.id} variant="secondary" size="sm" />
-                    <span className="text-[12px] text-muted">Shot by shot from this script; kept clips land in the footage below.</span>
+                    <span className="text-[12px] text-muted">{t("Shot by shot from this script; kept clips land in the footage below.", "Plan par plan à partir de ce script; les prises gardées arrivent dans les images ci-dessous.")}</span>
                   </div>
                 )}
                 {shoots?.map((s) => (
@@ -394,7 +417,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                     </div>
                     <form action={deleteShoot}>
                       <input type="hidden" name="shootId" value={s.id} />
-                      <button aria-label="Remove shoot" className="text-muted hover:text-danger">
+                      <button aria-label={t("Remove shoot", "Retirer le tournage")} className="text-muted hover:text-danger">
                         <Trash2 size={14} />
                       </button>
                     </form>
@@ -403,7 +426,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 <ScheduleShootForm videoId={video.id} />
               </div>
               <div className="flex flex-col gap-3">
-                <h3 className="text-[13px] font-medium text-ink-2">Raw footage</h3>
+                <h3 className="text-[13px] font-medium text-ink-2">{t("Raw footage", "Images brutes")}</h3>
                 {footage?.map((f) => (
                   <div key={f.id} className="flex items-center gap-2 text-[13px]">
                     <span className="min-w-0 flex-1 truncate text-ink" title={f.file_name}>
@@ -411,20 +434,20 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                     </span>
                     <span className="text-muted">{formatBytes(f.size_bytes)}</span>
                     {f.drive_url ? (
-                      <a href={f.drive_url} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")} aria-label={`Open ${f.file_name} in Google Drive`}>
+                      <a href={f.drive_url} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")} aria-label={t(`Open ${f.file_name} in Google Drive`, `Ouvrir ${f.file_name} dans Google Drive`)}>
                         <ExternalLink size={14} />
                       </a>
                     ) : (
                       f.storage_path &&
                       footageUrls.get(f.storage_path) && (
-                        <a href={footageUrls.get(f.storage_path)} className={buttonClass("ghost", "sm")} aria-label={`Download ${f.file_name}`}>
+                        <a href={footageUrls.get(f.storage_path)} className={buttonClass("ghost", "sm")} aria-label={t(`Download ${f.file_name}`, `Télécharger ${f.file_name}`)}>
                           <Download size={14} />
                         </a>
                       )
                     )}
                     <form action={deleteFootage}>
                       <input type="hidden" name="footageId" value={f.id} />
-                      <button aria-label={`Delete ${f.file_name}`} className="px-1 text-muted hover:text-danger">
+                      <button aria-label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)} className="px-1 text-muted hover:text-danger">
                         <Trash2 size={14} />
                       </button>
                     </form>
@@ -436,31 +459,36 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           </StepCard>
 
           {/* 5. Edit */}
-          <StepCard step="edit" state={states.edit} title="Edit with the engine" description="Launch the edit with any notes. Fix requests and client changes go back to the edit engine the same way.">
+          <StepCard
+            step="edit"
+            state={states.edit}
+            title={t("Edit with the engine", "Montage par le moteur")}
+            description={t("Launch the edit with your notes. Fixes and client changes go back to the engine the same way.", "Lancez le montage avec vos notes. Les corrections et les modifications du client repassent par le moteur.")}
+          >
             <div className="flex flex-col gap-5">
               {openJobs.length === 0 && (
-                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} type={typography} disabledReason={!footage?.length ? "Add the raw footage first (step 4)." : undefined} />
+                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} type={typography} disabledReason={!footage?.length ? t("Add the raw footage first (step 4).", "Ajoutez d'abord les images brutes (étape 4).") : undefined} />
               )}
               {(jobs ?? []).length > 0 && (
                 <ul className="flex flex-col gap-2">
                   {(jobs ?? []).slice(0, 6).map((j) => (
                     <li key={j.id} className="rounded-xl border border-line p-3">
                       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                        <span className="font-medium text-ink">{JOB_SOURCE[j.source]}</span>
-                        <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>
+                        <span className="font-medium text-ink">{t(JOB_SOURCE[j.source])}</span>
+                        <Badge tone={JOB_STATUS[j.status].tone}>{t(JOB_STATUS[j.status].label)}</Badge>
                         <span className="ml-auto text-xs text-muted">
                           <LocalDate value={j.created_at} preset="short" />
                         </span>
                         {(j.status === "queued" || j.status === "running") && (
                           <form action={cancelEditJob}>
                             <input type="hidden" name="jobId" value={j.id} />
-                            <button className="text-xs text-muted hover:text-danger">Cancel</button>
+                            <button className="text-xs text-muted hover:text-danger">{t("Cancel", "Annuler")}</button>
                           </form>
                         )}
                         {j.status === "failed" && openJobs.length === 0 && (
                           <form action={retryEditJob}>
                             <input type="hidden" name="jobId" value={j.id} />
-                            <button className="text-xs font-medium text-accent hover:underline">Retry</button>
+                            <button className="text-xs font-medium text-accent hover:underline">{t("Retry", "Réessayer")}</button>
                           </form>
                         )}
                       </div>
@@ -470,7 +498,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                           {j.progress}…
                         </p>
                       )}
-                      {j.status === "failed" && j.error && <p className="mt-1.5 text-[13px] text-danger">{friendlyError(j.error)}</p>}
+                      {j.status === "failed" && j.error && <p className="mt-1.5 text-[13px] text-danger">{friendlyError(j.error, t.lang)}</p>}
                       {j.instructions && <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap text-[13px] text-ink-2">{j.instructions}</p>}
                     </li>
                   ))}
@@ -478,10 +506,12 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
               )}
               {openJobs.length > 0 && (
                 <details className="rounded-xl bg-surface-2 p-4 text-[13px] text-ink-2">
-                  <summary className="cursor-pointer font-medium text-ink">Upload a render yourself instead</summary>
+                  <summary className="cursor-pointer font-medium text-ink">{t("Upload a render yourself instead", "Téléverser plutôt votre propre rendu")}</summary>
                   <p className="mt-2">
-                    The edit engine is working on this edit; this page updates when the draft is ready. If you&apos;d rather cut it by hand, upload the render here. Either way it goes to editor check, never
-                    straight to the client.
+                    {t(
+                      "The engine is on it; this page updates when the draft is ready. Cutting by hand? Upload your render here: it goes to editor check, never straight to the client.",
+                      "Le moteur s'en occupe; cette page se met à jour quand le brouillon est prêt. Vous montez à la main? Téléversez votre rendu ici : il passe par la vérification du monteur, jamais directement au client.",
+                    )}
                   </p>
                   <div className="mt-3">
                     <DraftUpload videoId={video.id} />
@@ -495,16 +525,16 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="sound"
             state={states.sound}
-            title="Sound"
+            title={t("Sound", "Son")}
             description={
               sound
-                ? `What the sound designer chose for v${scored?.number}.`
-                : "After the editor locks each cut, the sound designer (agent 4) picks the music from every library, lines it up with the cut, adds sound effects and the trending sound to post with."
+                ? t(`What the sound designer chose for v${scored?.number}.`, `Ce que le concepteur sonore a choisi pour la v${scored?.number}.`)
+                : t("Once a cut is locked, the sound designer picks the music, the sound effects and the trending sound to post with.", "Une fois le montage figé, le concepteur sonore choisit la musique, les effets sonores et le son tendance pour la publication.")
             }
             actions={
               soundOn && (
                 <Link href="/sounds" className="text-[13px] text-accent hover:underline">
-                  Libraries
+                  {t("Libraries", "Bibliothèques")}
                 </Link>
               )
             }
@@ -516,18 +546,18 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <StepCard
             step="review"
             state={states.review}
-            title="Review & delivery"
+            title={t("Review & delivery", "Révision et livraison")}
             description={
               <>
-                {changeRounds} of {client?.revision_limit ?? 0} included revision rounds used
-                {client && changeRounds > client.revision_limit && <span className="text-warning"> · extra rounds are billable</span>}
+                {t(`${changeRounds} of ${client?.revision_limit ?? 0} included revision rounds used`, `Révisions incluses utilisées : ${changeRounds} sur ${client?.revision_limit ?? 0}`)}
+                {client && changeRounds > client.revision_limit && <span className="text-warning">{t(" · extra rounds are billable", " · les révisions supplémentaires sont facturables")}</span>}
               </>
             }
             actions={video.status === "approved" ? <DeliverButton videoId={video.id} /> : undefined}
             bodyClassName={versions?.length ? "" : undefined}
           >
             {!versions?.length ? (
-              <EmptyState title="No versions yet">Drafts appear here once the edit is back.</EmptyState>
+              <EmptyState title={t("No versions yet", "Aucune version")}>{t("Drafts appear here once the edit is back.", "Les brouillons apparaissent ici après le montage.")}</EmptyState>
             ) : (
               <ul className="divide-y divide-line">
                 {versions.map((v) => (
@@ -535,7 +565,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                     <Link href={`/review/${video.id}?v=${v.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2">
                       <span className="font-mono text-sm text-ink">v{v.number}</span>
                       <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
-                        {v.made_by === "claude" ? "Edit engine" : "Editor"} · <LocalDate value={v.created_at} preset="short" />
+                        {v.made_by === "claude" ? t("Edit engine", "Moteur de montage") : t("Editor", "Monteur")} · <LocalDate value={v.created_at} preset="short" />
                       </span>
                       <VersionStatusBadge status={v.status} />
                     </Link>
@@ -549,7 +579,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         <div className="flex flex-col gap-6">
           <section className="frost rounded-[22px] @min-[64rem]:sticky @min-[64rem]:top-20">
             <div className="border-b border-white/[0.07] px-5 py-4">
-              <h2 className="text-[15px] font-semibold text-ink">Details</h2>
+              <h2 className="text-[15px] font-semibold text-ink">{t("Details", "Détails")}</h2>
             </div>
             <div className="p-5">
               <VideoDetailsForm
@@ -575,7 +605,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           {viewer.role === "admin" && (
             <form action={deleteVideo} className="text-right">
               <input type="hidden" name="videoId" value={video.id} />
-              <button className="text-xs text-muted hover:text-danger">Delete this video and its files</button>
+              <button className="text-xs text-muted hover:text-danger">{t("Delete this video and its files", "Supprimer cette vidéo et ses fichiers")}</button>
             </form>
           )}
         </div>
@@ -584,11 +614,11 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
   );
 }
 
-function ShotList({ shots }: { shots: { text: string; done?: boolean }[] }) {
+function ShotList({ shots, t }: { shots: { text: string; done?: boolean }[]; t: T }) {
   if (!shots.length) return null;
   return (
     <div>
-      <h3 className="mb-2 text-[13px] font-medium text-ink-2">Shot list</h3>
+      <h3 className="mb-2 text-[13px] font-medium text-ink-2">{t("Shot list", "Liste de plans")}</h3>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">
         {shots.map((s, i) => (
           <li key={i} className={s.done ? "text-muted line-through" : undefined}>
@@ -619,6 +649,7 @@ function ScriptThread({
   clientNote,
   approvedByClient,
   remembers,
+  t,
 }: {
   videoId: string;
   entries: ThreadEntry[];
@@ -626,35 +657,40 @@ function ScriptThread({
   clientNote: string | null;
   approvedByClient: boolean;
   remembers: number;
+  t: T;
 }) {
   const current = entries.filter((e) => e.kind !== "client").at(-1)?.id;
   const meta = (e: ThreadEntry, align: "start" | "end" | "center") => (
     <div className={cx("flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted", { start: "self-start", end: "self-end", center: "self-center" }[align])}>
       <LocalDate value={e.created_at} preset="short" />
       {e.id === current ? (
-        <Badge tone="accent">Current</Badge>
+        <Badge tone="accent">{t("Current", "Actuelle")}</Badge>
       ) : (
         e.kind !== "client" && (
           <form action={restoreScriptRevision}>
             <input type="hidden" name="revisionId" value={e.id} />
-            <button className="font-medium text-accent hover:underline">Go back to this version</button>
+            <button className="font-medium text-accent hover:underline">{t("Go back to this version", "Revenir à cette version")}</button>
           </form>
         )
       )}
     </div>
   );
-  const studio = (e: ThreadEntry) => (e.created_by && names.get(e.created_by)) || "The studio";
+  const studio = (e: ThreadEntry) => (e.created_by && names.get(e.created_by)) || t("The studio", "Le studio");
   const restoredAt = (e: ThreadEntry) => {
     const at = entries.find((x) => x.id === e.restored_from)?.created_at;
-    return at ? <LocalDate value={at} preset="short" prefix="the version of " /> : "an earlier version";
+    return at ? <LocalDate value={at} preset="short" prefix={t("the version of ", "la version du ")} /> : t("an earlier version", "une version précédente");
   };
 
   return (
     <div className="mt-6 border-t border-line pt-5">
-      <h3 className="text-sm font-medium text-ink">Ask the scriptwriter for changes</h3>
+      <h3 className="text-sm font-medium text-ink">{t("Ask the scriptwriter for changes", "Demander des modifications au scénariste")}</h3>
       <p className="mt-1 text-xs text-muted">
-        It changes only what you ask and keeps the rest. Every version stays here, so you can go back to any of them.
-        {remembers > 0 && ` It remembers this client's ${remembers} other video${remembers > 1 ? "s" : ""}.`}
+        {t("It changes only what you ask. Every version stays here, so you can go back to any of them.", "Il ne change que ce que vous demandez. Chaque version reste ici : vous pouvez y revenir.")}
+        {remembers > 0 &&
+          t(
+            ` It remembers this client's ${remembers} other video${remembers > 1 ? "s" : ""}.`,
+            ` Il connaît ${remembers > 1 ? `les ${remembers} autres vidéos` : "l'autre vidéo"} de ce client.`,
+          )}
       </p>
       {entries.length > 0 && (
         <ol className="mt-4 flex flex-col gap-4">
@@ -663,40 +699,43 @@ function ScriptThread({
               {e.kind === "revised" && (
                 <>
                   <Bubble who={studio(e)} side="right">{e.request}</Bubble>
-                  <Bubble who="Scriptwriter" side="left">{e.reply ?? "Done."}</Bubble>
+                  <Bubble who={t("Scriptwriter", "Scénariste")} side="left">{e.reply ?? t("Done.", "Terminé.")}</Bubble>
                   {meta(e, "start")}
                 </>
               )}
               {e.kind === "client" && (
                 <>
-                  <Bubble who={`${e.created_by ? names.get(e.created_by) ?? "Client" : "Client"} · client`} side="right">{e.request}</Bubble>
+                  <Bubble who={`${e.created_by ? names.get(e.created_by) ?? t("Client", "Client") : t("Client", "Client")} · client`} side="right">{e.request}</Bubble>
                   {meta(e, "end")}
                 </>
               )}
               {e.kind === "written" && (
                 <>
                   {e.request && <Bubble who={studio(e)} side="right">{e.request}</Bubble>}
-                  <Bubble who="Scriptwriter" side="left">{e.reply ? `New version: ${e.reply}` : "Wrote this version."}</Bubble>
+                  <Bubble who={t("Scriptwriter", "Scénariste")} side="left">{e.reply ? t(`New version: ${e.reply}`, `Nouvelle version : ${e.reply}`) : t("Wrote this version.", "A écrit cette version.")}</Bubble>
                   {meta(e, "start")}
                 </>
               )}
               {e.kind === "pasted" && (
                 <>
-                  <p className="self-center text-xs text-muted">{studio(e)} pasted the studio&apos;s script{e.request ? `: “${e.request}”` : ""}</p>
-                  {e.reply && <Bubble who="Scriptwriter" side="left">{e.reply}</Bubble>}
+                  <p className="self-center text-xs text-muted">
+                    {studio(e)} {t("pasted the studio's script", "a collé le script du studio")}
+                    {e.request ? t(`: “${e.request}”`, ` : « ${e.request} »`) : ""}
+                  </p>
+                  {e.reply && <Bubble who={t("Scriptwriter", "Scénariste")} side="left">{e.reply}</Bubble>}
                   {meta(e, e.reply ? "start" : "center")}
                 </>
               )}
               {e.kind === "edited" && (
                 <>
-                  <p className="self-center text-xs text-muted">{e.created_by ? `${studio(e)} edited it by hand` : "The script before these changes"}</p>
+                  <p className="self-center text-xs text-muted">{e.created_by ? t(`${studio(e)} edited it by hand`, `${studio(e)} l'a modifié à la main`) : t("The script before these changes", "Le script avant ces modifications")}</p>
                   {meta(e, "center")}
                 </>
               )}
               {e.kind === "restored" && (
                 <>
                   <p className="self-center text-xs text-muted">
-                    {studio(e)} went back to {restoredAt(e)}
+                    {studio(e)} {t("went back to", "est revenu à")} {restoredAt(e)}
                   </p>
                   {meta(e, "center")}
                 </>

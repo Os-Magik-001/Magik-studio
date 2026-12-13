@@ -8,6 +8,7 @@ import { motionLibrary } from "@/lib/motion-prompts";
 import { describeReferences, loadReferences } from "@/lib/references";
 import type { Json } from "@/lib/database.types";
 import { notify } from "@/lib/notify";
+import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { parseShotList, videoStatusIndex, type RevisionKind, type ScriptStatus } from "@/lib/workflow";
@@ -134,7 +135,7 @@ const LIBRARY = DESIGN_TEMPLATES.map(({ id, title, category, summary }) => ({ id
 export async function direct(videoId: string, input: Omit<Parameters<typeof runMotionDirector>[0], "library">, db: Db) {
   const brief = await runMotionDirector({ ...input, library: LIBRARY });
   const { error } = await db.from("scripts").update({ design_brief: brief }).eq("video_id", videoId);
-  if (error) throw new Error("The design brief was written but couldn't be saved.");
+  if (error) throw new Error((await getT())("The design brief was written but couldn't be saved.", "Le brief de conception a été écrit, mais n'a pas pu être enregistré."));
   return brief;
 }
 
@@ -145,11 +146,11 @@ export async function direct(videoId: string, input: Omit<Parameters<typeof runM
 // designs it right away when the video's graphics are designed. Throws with a plain reason.
 // `db`: the caller's client (RLS) from the video page, the server's own from the worker.
 export async function writeScript(videoId: string, { by, notes = "", db }: { by: string | null; notes?: string; db: Db }) {
-  const admin = await agencyDb();
+  const [admin, t] = await Promise.all([agencyDb(), getT()]);
   const { data: video } = await db.from("videos").select("id, client_id, title, format, aspect, brief").eq("id", videoId).maybeSingle();
-  if (!video) throw new Error("Video not found.");
-  if (!video.client_id) throw new Error("This video has no client.");
-  if (!video.brief?.trim()) throw new Error("Add the brief first: the scriptwriter writes from it.");
+  if (!video) throw new Error(t("Video not found.", "Vidéo introuvable."));
+  if (!video.client_id) throw new Error(t("This video has no client.", "Cette vidéo n'a pas de client."));
+  if (!video.brief?.trim()) throw new Error(t("Add the brief first: the scriptwriter writes from it.", "Ajoutez d'abord le brief : le scénariste écrit à partir de celui-ci."));
 
   const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references] = await Promise.all([
     db.from("clients").select("name").eq("id", video.client_id).single(),
@@ -162,7 +163,7 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
     motionLibrary([video.title, video.brief, notes].filter(Boolean).join(" "), db),
     loadReferences(video.client_id, videoId, db),
   ]);
-  if (script?.status === "approved") throw new Error("This script is already approved.");
+  if (script?.status === "approved") throw new Error(t("This script is already approved.", "Ce script est déjà approuvé."));
 
   const chosen = await designChoices(script?.design_templates, db);
   const brand = {
@@ -193,7 +194,7 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
     status: "draft",
     drafted_by_claude: true,
   });
-  if (error) throw new Error("The scriptwriter wrote a draft but it couldn't be saved.");
+  if (error) throw new Error(t("The scriptwriter wrote a draft but it couldn't be saved.", "Le scénariste a écrit un brouillon, mais il n'a pas pu être enregistré."));
   await record(videoId, "written", by, { request: notes || null, reply: draft.concept, version });
 
   // Designed graphics: the motion director designs the new script's scenes right away.
@@ -225,10 +226,10 @@ export async function writeScript(videoId: string, { by, notes = "", db }: { by:
 // The scriptwriter changes what it delivered as asked (the studio's request, the client's notes
 // or both) and keeps the rest; the motion director follows. Throws with a plain reason.
 export async function reviseWithScriptwriter(videoId: string, { by, asked, useClientNote, db }: { by: string | null; asked: string; useClientNote: boolean; db: Db }) {
-  const admin = await agencyDb();
+  const [admin, t] = await Promise.all([agencyDb(), getT()]);
   const { data: video } = await db.from("videos").select("id, client_id, title, format, aspect, brief").eq("id", videoId).maybeSingle();
-  if (!video) throw new Error("Video not found.");
-  if (!video.client_id) throw new Error("This video has no client.");
+  if (!video) throw new Error(t("Video not found.", "Vidéo introuvable."));
+  if (!video.client_id) throw new Error(t("This video has no client.", "Cette vidéo n'a pas de client."));
   const [{ data: client }, { data: kit }, { data: script }, { data: strategy }, { data: report }, { data: thread }, memory, motion, references] = await Promise.all([
     db.from("clients").select("name").eq("id", video.client_id).single(),
     db.from("brand_kits").select("style_rules, graphics").eq("client_id", video.client_id).maybeSingle(),
@@ -240,9 +241,9 @@ export async function reviseWithScriptwriter(videoId: string, { by, asked, useCl
     motionLibrary([video.title, video.brief, asked].filter(Boolean).join(" "), db),
     loadReferences(video.client_id, videoId, db),
   ]);
-  if (!script || (!script.body.trim() && !script.edit_prompt?.trim())) throw new Error("There's no script yet. Write one first.");
+  if (!script || (!script.body.trim() && !script.edit_prompt?.trim())) throw new Error(t("There's no script yet. Write one first.", "Il n'y a pas encore de script. Écrivez-en un d'abord."));
   const request = useClientNote && script.client_note ? [`The client asked for: ${script.client_note}`, asked].filter(Boolean).join("\n") : asked;
-  if (!request) throw new Error("Tell the scriptwriter what to change.");
+  if (!request) throw new Error(t("Tell the scriptwriter what to change.", "Dites au scénariste quoi modifier."));
 
   const chosen = await designChoices(script.design_templates, db);
   const brand = {
@@ -271,7 +272,7 @@ export async function reviseWithScriptwriter(videoId: string, { by, asked, useCl
   const approval = script.status === "changes_requested" ? { status: "draft" as const } : await approvalAfter(script, revised.script, by);
   const version: Version = { body: revised.script, shot_list: withTicks(revised.shots, script.shot_list), shoot_plan: revised.plan, edit_prompt: revised.edit_prompt, beats: revised.beats };
   const { error } = await db.from("scripts").update({ ...version, ...approval }).eq("video_id", videoId);
-  if (error) throw new Error("The scriptwriter made the changes but they couldn't be saved.");
+  if (error) throw new Error(t("The scriptwriter made the changes but they couldn't be saved.", "Le scénariste a fait les modifications, mais elles n'ont pas pu être enregistrées."));
   await record(videoId, "revised", by, { request, reply: revised.reply, version });
 
   // The design follows the script: the motion director redesigns from the new version.

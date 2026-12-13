@@ -9,12 +9,14 @@ import { ROLE_LABEL } from "@/lib/workflow";
 import { Desktop } from "@/components/desktop/desktop";
 import { HomeDashboard } from "@/components/home/dashboard";
 import { Wallpaper } from "@/components/shell/wallpaper";
+import { getT } from "@/lib/i18n-server";
 
 // Every page here is per-user and checked against the session at request time.
 export const instant = false;
 
 // Magik OS: the desktop (Home), the app windows, the menu bar and the Dock.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const t = await getT();
   const [viewer, brand] = await Promise.all([getViewer(), getBrand()]);
   // A client uses Magik OS once their onboarding is finished; until then, the setup assistant.
   if (viewer.role === "client" && (await setupPending(viewer))) redirect("/setup");
@@ -24,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <>
       <Wallpaper />
       <Desktop
-        viewer={{ id: viewer.id, name: displayName(viewer), email: viewer.email, role: viewer.role, roleLabel: ROLE_LABEL[viewer.role] }}
+        viewer={{ id: viewer.id, name: displayName(viewer), email: viewer.email, role: viewer.role, roleLabel: t(ROLE_LABEL[viewer.role]) }}
         apps={appsFor(viewer.role, brand.hiddenApps)}
         unread={count ?? 0}
         preferences={viewer.preferences}

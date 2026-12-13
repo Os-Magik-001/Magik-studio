@@ -5,10 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { EVENT_COLORS, addDays, dayStart, type CalEvent, type EventColor, type Person } from "@/lib/calendar";
+import { localeOf, translator, type Lang } from "@/lib/i18n";
+import { getLang } from "@/lib/i18n-server";
 
 // What a person's calendar shows between two instants. In the app everything is read through
 // RLS (the signed-in person); the feed for Google and Apple Calendar has no session, so it reads
-// with the server's key and keeps to the same rules (feedEvents).
+// with the server's key and keeps to the same rules (feedEvents). The app's own titles ("Shoot ·",
+// "Invoice … due") are in the person's language in the app, in English in the feed.
 
 type Access = { id: string; role: Role; clientId: string | null };
 
@@ -16,7 +19,8 @@ const asColor = (c: string): EventColor => ((EVENT_COLORS as readonly string[]).
 
 const videoHref = (role: Role, id: string) => (role === "client" ? `/review/${id}` : role === "videographer" ? `/shoots/${id}` : `/videos/${id}`);
 
-async function load(db: Db, who: Access, from: string, to: string, scope: { videoIds: string[] | null; clientIds: string[] | null; filterEvents: boolean }): Promise<CalEvent[]> {
+async function load(db: Db, who: Access, from: string, to: string, scope: { videoIds: string[] | null; clientIds: string[] | null; filterEvents: boolean }, lang: Lang = "en"): Promise<CalEvent[]> {
+  const t = translator(lang);
   const role = who.role;
   const staff = role === "admin" || role === "editor" || role === "videographer";
   const sales = role === "admin" || role === "seller";
@@ -87,7 +91,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
       href: e.video_id ? videoHref(role, e.video_id) : null,
       editable: e.owner_id === who.id || role === "admin",
       owner: names.get(e.owner_id) ?? null,
-      attendees: (e.calendar_attendees ?? []).map((a) => ({ id: a.user_id, name: names.get(a.user_id) ?? "Someone" })),
+      attendees: (e.calendar_attendees ?? []).map((a) => ({ id: a.user_id, name: names.get(a.user_id) ?? t("Someone", "Quelqu'un") })),
       client: e.client_id ? { id: e.client_id, name: e.clients?.name ?? "" } : null,
       videoId: e.video_id,
     });
@@ -96,7 +100,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
     out.push({
       id: `shoot:${s.id}`,
       source: "shoot",
-      title: `Shoot · ${s.videos?.title ?? "Video"}`,
+      title: `${t("Shoot", "Tournage")} · ${s.videos?.title ?? t("Video", "Vidéo")}`,
       start: s.starts_at,
       end: s.ends_at ?? new Date(Date.parse(s.starts_at) + 2 * 3600_000).toISOString(),
       allDay: false,
@@ -115,7 +119,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
     out.push({
       id: `post:${v.id}`,
       source: "post",
-      title: `Posting · ${v.title}`,
+      title: `${t("Posting", "Publication")} · ${v.title}`,
       start: v.post_at,
       end: new Date(Date.parse(v.post_at) + 30 * 60_000).toISOString(),
       allDay: false,
@@ -135,7 +139,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
     out.push({
       id: `due:${v.id}`,
       source: "due",
-      title: `Due · ${v.title}`,
+      title: `${t("Due", "Échéance")} · ${v.title}`,
       start: dayStart(v.due_on),
       end: dayStart(addDays(v.due_on, 1)),
       allDay: true,
@@ -154,13 +158,13 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
     out.push({
       id: `inv:${i.id}`,
       source: "invoice",
-      title: `Invoice ${i.number} due`,
+      title: t(`Invoice ${i.number} due`, `Facture ${i.number} à payer`),
       start: dayStart(i.due_on),
       end: dayStart(addDays(i.due_on, 1)),
       allDay: true,
       color: "graphite",
       location: null,
-      description: `${i.clients?.name ?? ""} · ${new Intl.NumberFormat("en-CA", { style: "currency", currency: i.currency }).format(i.total_cents / 100)}`,
+      description: `${i.clients?.name ?? ""} · ${new Intl.NumberFormat(lang === "fr" ? localeOf(lang) : "en-CA", { style: "currency", currency: i.currency }).format(i.total_cents / 100)}`,
       href: role === "client" ? "/account/documents" : "/onboarding/invoices",
       editable: false,
       owner: null,
@@ -175,7 +179,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
 // The signed-in person's calendar, through RLS.
 export async function calendarEvents(viewer: Viewer, from: string, to: string) {
   const supabase = await createClient();
-  return load(supabase, { id: viewer.id, role: viewer.role, clientId: viewer.clientId }, from, to, { videoIds: null, clientIds: viewer.clientId ? [viewer.clientId] : null, filterEvents: false });
+  return load(supabase, { id: viewer.id, role: viewer.role, clientId: viewer.clientId }, from, to, { videoIds: null, clientIds: viewer.clientId ? [viewer.clientId] : null, filterEvents: false }, await getLang());
 }
 
 // The same calendar for the feed, read with the server's key and the same rules as RLS

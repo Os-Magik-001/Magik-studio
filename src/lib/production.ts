@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { runContentPlanner, runStrategist } from "@/lib/agents";
-import { asFindings, type ContentPlan } from "@/lib/agent-types";
+import { asCharte, asFindings, type ContentPlan } from "@/lib/agent-types";
 import { clientMemory } from "@/lib/memory";
 import { answeredCount, readAnswers, type Answers } from "@/lib/questionnaire";
 import { reviseWithScriptwriter, writeScript } from "@/lib/scripts";
@@ -12,6 +12,9 @@ import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { friendlyError } from "@/lib/errors";
 import { getAgency } from "@/lib/brand-server";
+import { getLang } from "@/lib/i18n-server";
+import { isLang, type Lang } from "@/lib/i18n";
+import { fontName, parseBrandType } from "@/lib/typography";
 
 // Production: what happens once a client is onboarded. The studio's agents work in the
 // background, one run at a time per worker, so a month of scripts never hits a request's time
@@ -151,13 +154,16 @@ async function execute(run: Run, db: Db): Promise<unknown> {
 // fonts of the logo they gave or made at onboarding), become the strategy and the brand kit every
 // script and edit follows. Shared by the worker and the Brand & strategy page. Throws with a plain
 // reason.
-export async function writeStrategy(clientId: string, db: Db, onProgress?: (text: string) => unknown) {
-  const [{ data: client }, { data: form }, { data: kit }, memory] = await Promise.all([
+export async function writeStrategy(clientId: string, db: Db, onProgress?: (text: string) => unknown, lang?: Lang) {
+  const [{ data: client }, { data: form }, { data: kit }, { data: before }, memory] = await Promise.all([
     db.from("clients").select("id, name").eq("id", clientId).single(),
     db.from("brand_questionnaires").select("answers").eq("client_id", clientId).maybeSingle(),
     db.from("brand_kits").select("logo_path, colors, fonts").eq("client_id", clientId).maybeSingle(),
+    db.from("brand_strategies").select("charte").eq("client_id", clientId).maybeSingle(),
     clientMemory(clientId, { depth: "brief" }, db),
   ]);
+  // Fonts the studio approved stay through a new run.
+  const approved = parseBrandType(asCharte(before?.charte)?.type);
   if (!client) throw new Error("Client not found.");
   const answers = readAnswers(form?.answers);
   if (answeredCount(answers) < 4) throw new Error("The questionnaire needs at least 4 answers first.");
@@ -166,7 +172,7 @@ export async function writeStrategy(clientId: string, db: Db, onProgress?: (text
   if (kit?.fonts.length && !given.fonts) given.fonts = `${kit.fonts.join(", ")} (the fonts of their logo)`;
 
   await onProgress?.("Writing the brand strategy");
-  const strategy = await runStrategist({ clientName: client.name, answers: given, memory: memory.text });
+  const strategy = await runStrategist({ clientName: client.name, answers: given, memory: memory.text, lang: lang ?? (await getLang()), keepType: approved?.approved_at ? approved : null });
   const clean = (handles: string[]) => [...new Set(handles.map((h) => h.trim().replace(/^[@#]/, "").replace(/\s+/g, "")).filter(Boolean))];
   const keywords = clean(strategy.keywords).slice(0, 8);
   const accounts = clean(strategy.reference_accounts).slice(0, 6);
@@ -194,7 +200,10 @@ export async function writeStrategy(clientId: string, db: Db, onProgress?: (text
   await db.from("brand_kits").upsert({
     client_id: clientId,
     colors,
-    fonts: [strategy.charte.fonts.headline, strategy.charte.fonts.body].filter(Boolean),
+    // In role order (title, accent, text): the edit's fonts start from them (@/lib/typography).
+    fonts: strategy.charte.type
+      ? [fontName("title", strategy.charte.type.fonts.title), fontName("accent", strategy.charte.type.fonts.accent), fontName("text", strategy.charte.type.fonts.text)]
+      : [strategy.charte.fonts.headline, strategy.charte.fonts.body].filter(Boolean),
     music_mood: strategy.charte.music_mood,
     style_rules: strategy.style_rules,
     logo_path: kit?.logo_path ?? null,
@@ -206,7 +215,8 @@ export async function writeStrategy(clientId: string, db: Db, onProgress?: (text
 // and accounts, as many as the engine searches.
 async function strategize(run: Run, db: Db) {
   await progress(db, run.id, "Reading the client's answers");
-  const { niche, keywords, accounts } = await writeStrategy(run.client_id, db, (text) => progress(db, run.id, text));
+  const asked = (run.input as Record<string, unknown> | null)?.lang;
+  const { niche, keywords, accounts } = await writeStrategy(run.client_id, db, (text) => progress(db, run.id, text), isLang(asked) ? asked : undefined);
   const research = (run.input as Record<string, unknown> | null)?.research !== false;
   if (research && (keywords.length || accounts.length)) {
     const { count } = await db.from("trend_reports").select("id", { count: "exact", head: true }).eq("client_id", run.client_id).in("status", ["queued", "running"]);
@@ -298,7 +308,7 @@ export async function startProduction(clientId: string, by: string | null, { fir
     db.from("brand_strategies").select("client_id").eq("client_id", clientId).maybeSingle(),
   ]);
   if (open || (firstTime && (ever || strategy))) return false;
-  await queueRuns([{ agent: "strategist", client_id: clientId, input: { research: true }, requested_by: by }]);
+  await queueRuns([{ agent: "strategist", client_id: clientId, input: { research: true, lang: await getLang() }, requested_by: by }]);
   await startWorkers(1);
   return true;
 }

@@ -1,4 +1,5 @@
 import type { CalEvent } from "@/lib/calendar";
+import { localeOf, type Lang } from "@/lib/i18n";
 
 // Calendar arithmetic in the viewer's own time zone. A "day" is a local calendar date
 // (YYYY-MM-DD); all-day events are dates, the same everywhere.
@@ -64,21 +65,24 @@ export function eventDays(e: CalEvent): string[] {
 
 export const minutesInto = (d: Date) => d.getHours() * 60 + d.getMinutes();
 
-export function timeLabel(d: Date) {
-  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+// Times and dates in the person's language ("2:30 PM", "14 h 30").
+export function timeLabel(d: Date, lang: Lang) {
+  return d.toLocaleTimeString(localeOf(lang), { hour: "numeric", minute: "2-digit" });
 }
 
-export function rangeLabel(e: CalEvent) {
+export function rangeLabel(e: CalEvent, lang: Lang) {
+  const locale = localeOf(lang);
   if (e.allDay) {
     const s = fromKey(e.start.slice(0, 10));
     const last = addDays(fromKey(e.end.slice(0, 10)), -1);
     const fmt: Intl.DateTimeFormatOptions = { weekday: "long", month: "long", day: "numeric" };
-    return sameDay(s, last) || last < s ? `${s.toLocaleDateString(undefined, fmt)} · all day` : `${s.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${last.toLocaleDateString(undefined, { month: "short", day: "numeric" })} · all day`;
+    const allDay = lang === "fr" ? "toute la journée" : "all day";
+    return sameDay(s, last) || last < s ? `${s.toLocaleDateString(locale, fmt)} · ${allDay}` : `${s.toLocaleDateString(locale, { month: "short", day: "numeric" })} – ${last.toLocaleDateString(locale, { month: "short", day: "numeric" })} · ${allDay}`;
   }
   const s = new Date(e.start);
   const end = new Date(e.end);
-  const day = s.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  return sameDay(s, end) ? `${day} · ${timeLabel(s)} – ${timeLabel(end)}` : `${day} ${timeLabel(s)} – ${end.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${timeLabel(end)}`;
+  const day = s.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric" });
+  return sameDay(s, end) ? `${day} · ${timeLabel(s, lang)} – ${timeLabel(end, lang)}` : `${day} ${timeLabel(s, lang)} – ${end.toLocaleDateString(locale, { month: "short", day: "numeric" })} ${timeLabel(end, lang)}`;
 }
 
 // A value for <input type="datetime-local"> / "date", in local time.

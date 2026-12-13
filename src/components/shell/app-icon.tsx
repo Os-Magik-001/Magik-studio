@@ -7,6 +7,8 @@ import { PhoneCall, Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp,
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
+import { useLang } from "@/components/i18n";
+import { localeOf } from "@/lib/i18n";
 
 // The apps' icons, in the Liquid Glass style of macOS: a glass tile in one soft gradient whose
 // rim catches the light, and one simple symbol of frosted glass floating over it, lit on its
@@ -456,11 +458,13 @@ export function AppIcon({
   const brand = useBrand();
   const { from: hue, to: hueDeep, glyph, accent, raw } = ICONS[icon];
   // One dark glass tile for every app; the symbol carries the app's own colour, light at the top
-  // and deeper below. An app whose colour is dark or grey gets a silver symbol instead.
-  const from = "#2c2c31";
-  const to = "#0d0d0f";
+  // and deeper below. An app whose colour is dark or grey gets a silver symbol instead. The Liquid
+  // Glass look makes the tile clear glass and the symbol frosted white, its colour only a hint.
+  const clear = brand.look === "glass";
+  const from = clear ? "#ffffff" : "#2c2c31";
+  const to = clear ? "#ffffff" : "#0d0d0f";
   const dull = lightness(hue) < 0.42 || saturation(hue) < 0.18;
-  const ink = dull ? ["#f2f2f6", "#a6a6b2"] : [mix(hue, "#ffffff", 0.42), mix(hue, hueDeep, 0.45)];
+  const ink = clear ? ["#ffffff", dull ? "#dcdce4" : mix(hue, "#ffffff", 0.62)] : dull ? ["#f2f2f6", "#a6a6b2"] : [mix(hue, "#ffffff", 0.42), mix(hue, hueDeep, 0.45)];
   const id = useId().replace(/[^\w-]/g, "");
   const ref = (name: string) => `url(#${name}${id})`;
   const symbol = icon === "calendar" ? null : raw ? glyph("#000") : <rect width={48} height={48} fill={ref("glass")} mask={ref("cut")} />;
@@ -474,8 +478,8 @@ export function AppIcon({
     >
       <defs>
         <linearGradient id={`tile${id}`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={48}>
-          <stop stopColor={from} />
-          <stop offset={1} stopColor={to} />
+          <stop stopColor={from} stopOpacity={clear ? 0.34 : 1} />
+          <stop offset={1} stopColor={to} stopOpacity={clear ? 0.1 : 1} />
         </linearGradient>
         {/* Light from above, pooling at the top of the tile. */}
         <radialGradient id={`sheen${id}`} gradientUnits="userSpaceOnUse" cx={24} cy={-6} r={40}>
@@ -508,7 +512,7 @@ export function AppIcon({
         <filter id={`depth${id}`} filterUnits="userSpaceOnUse" x={-4} y={-4} width={56} height={58} colorInterpolationFilters="sRGB">
           <feGaussianBlur in="SourceAlpha" stdDeviation={1.3} result="soft" />
           <feOffset in="soft" dy={1.6} result="drop" />
-          <feFlood floodColor={mix(to, "#000000", 0.55)} floodOpacity={0.5} />
+          <feFlood floodColor={clear ? "#000000" : mix(to, "#000000", 0.55)} floodOpacity={clear ? 0.28 : 0.5} />
           <feComposite in2="drop" operator="in" />
           <feComposite in2="SourceAlpha" operator="out" result="shadow" />
           <feMorphology in="SourceAlpha" operator="erode" radius={0.45} result="inner" />
@@ -527,7 +531,7 @@ export function AppIcon({
           <feComposite in="SourceAlpha" in2="up" operator="out" />
           <feGaussianBlur stdDeviation={0.45} />
           <feComposite in2="SourceAlpha" operator="in" result="bottom" />
-          <feFlood floodColor={mix(to, "#000000", 0.25)} floodOpacity={0.4} />
+          <feFlood floodColor={clear ? "#000000" : mix(to, "#000000", 0.25)} floodOpacity={clear ? 0.18 : 0.4} />
           <feComposite in2="bottom" operator="in" result="shade" />
           <feMerge>
             <feMergeNode in="shadow" />
@@ -552,11 +556,12 @@ export function AppIcon({
 // knows the viewer's own day.
 function CalendarFace() {
   const now = useNow(60_000);
+  const locale = localeOf(useLang());
   if (!now) return null;
   return (
     <g style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif" }}>
       <text x={24} y={15.5} textAnchor="middle" fontSize={8.2} fontWeight={600} letterSpacing={0.4} fill="#ff6961">
-        {now.toLocaleDateString(undefined, { weekday: "short" }).replace(/\.$/, "").toUpperCase()}
+        {now.toLocaleDateString(locale, { weekday: "short" }).replace(/\.$/, "").toUpperCase()}
       </text>
       <text x={24} y={38.5} textAnchor="middle" fontSize={23} fontWeight={400} fill="#f5f5f7">
         {now.getDate()}

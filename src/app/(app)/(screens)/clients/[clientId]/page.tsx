@@ -22,12 +22,15 @@ import { ProductionPanel } from "@/components/production/panel";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AccessActions, WebsiteForm } from "./access-forms";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
-  return clientTitle((await params).clientId, "Client");
+  const t = await getT();
+  return clientTitle((await params).clientId, t("Client", "Client"));
 }
 
 export default async function ClientPage({ params }: { params: Promise<{ clientId: string }> }) {
+  const t = await getT();
   const { clientId } = await params;
   const viewer = await requireRole("admin", "editor");
   const brand = await getBrand();
@@ -64,7 +67,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
   const editors = (people ?? []).filter((p) => p.role === "editor");
   const videographers = (people ?? []).filter((p) => p.role === "videographer");
   const clientUsers = (people ?? []).filter((p) => p.role === "client" && p.client_id === clientId);
-  const assigned = new Set((team ?? []).map((t) => t.user_id));
+  const assigned = new Set((team ?? []).map((m) => m.user_id));
   const logoUrl = kit?.logo_path ? (await signedUrls("brand", [kit.logo_path])).get(kit.logo_path) : undefined;
   const sheetUrls = await signedUrls("references", (references ?? []).flatMap((r) => r.sheets.slice(0, 1)));
   const watching = (references ?? []).some((r) => r.status === "queued" || r.status === "running");
@@ -74,16 +77,19 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
       <PageHeader
         eyebrow={
           <Link href="/clients" className="hover:text-ink">
-            Clients
+            {t("Clients", "Clients")}
           </Link>
         }
         title={client.name}
-        description={`${videos?.length ?? 0} videos · ${client.revision_limit} included revision rounds per video`}
+        description={t(
+          `${videos?.length ?? 0} videos · ${client.revision_limit} revision rounds per video`,
+          `${videos?.length ?? 0} ${(videos?.length ?? 0) <= 1 ? "vidéo" : "vidéos"} · ${client.revision_limit} ${client.revision_limit <= 1 ? "tour" : "tours"} de révision par vidéo`,
+        )}
         actions={
           <>
-            {viewer.role === "admin" && <LinkButton href={`/onboarding/${client.id}`}>Onboarding</LinkButton>}
-            <LinkButton href={`/agents?client=${client.id}`}>Agents</LinkButton>
-            <LinkButton href={`/clients/${client.id}/brand`}>Brand & strategy</LinkButton>
+            {viewer.role === "admin" && <LinkButton href={`/onboarding/${client.id}`}>{t("Onboarding", "Accueil client")}</LinkButton>}
+            <LinkButton href={`/agents?client=${client.id}`}>{t("Agents", "Agents")}</LinkButton>
+            <LinkButton href={`/clients/${client.id}/brand`}>{t("Brand & strategy", "Marque et stratégie")}</LinkButton>
           </>
         }
       />
@@ -93,11 +99,11 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
           <ProductionPanel clientId={client.id} viewer={viewer} />
 
           <Card>
-            <CardHeader title="Videos" />
+            <CardHeader title={t("Videos", "Vidéos")} />
             {!videos?.length ? (
               <div className="p-5">
-                <EmptyState title="No videos yet">
-                  {viewer.role === "admin" ? "Add the first one below." : "The studio manager adds videos."}
+                <EmptyState title={t("No videos yet", "Aucune vidéo")}>
+                  {viewer.role === "admin" ? t("Add the first one below.", "Ajoutez la première ci-dessous.") : t("The studio manager adds videos.", "Le gestionnaire du studio ajoute les vidéos.")}
                 </EmptyState>
               </div>
             ) : (
@@ -109,7 +115,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                       className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2"
                     >
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{v.title}</span>
-                      <span className="text-[13px] text-muted">{FORMAT_LABEL[v.format]}</span>
+                      <span className="text-[13px] text-muted">{t(FORMAT_LABEL[v.format])}</span>
                       {v.editor && <Avatar name={displayName(v.editor)} size={22} />}
                       <VideoStatusBadge status={v.status} />
                     </Link>
@@ -121,7 +127,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           {viewer.role === "admin" && (
             <Card>
-              <CardHeader title="New video" description="The editor and videographer are told right away." />
+              <CardHeader title={t("New video", "Nouvelle vidéo")} description={t("The editor and videographer are told right away.", "Le monteur et le vidéaste sont avertis tout de suite.")} />
               <div className="p-5">
                 <NewVideoForm
                   clientId={client.id}
@@ -134,14 +140,14 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           <Card>
             <CardHeader
-              title="References for every video"
-              description="Reels and videos that show the style this client wants. The engine watches each one; the scriptwriter, the motion director, the editor and the sound designer use them on all of this client's videos."
+              title={t("References for every video", "Références pour toutes les vidéos")}
+              description={t("Reels that show the style this client wants, used on all their videos.", "Des reels qui montrent le style voulu par ce client, utilisés pour toutes ses vidéos.")}
             />
             <div className="flex flex-col gap-4 p-5">
               {watching && <AutoRefresh seconds={8} />}
               <ReferenceList items={references ?? []} sheetUrls={sheetUrls} />
               <details className="rounded-xl border border-line p-4" open={!references?.length}>
-                <summary className="cursor-pointer text-[13px] font-medium text-accent">Add a reference</summary>
+                <summary className="cursor-pointer text-[13px] font-medium text-accent">{t("Add a reference", "Ajouter une référence")}</summary>
                 <div className="mt-4">
                   <AddReferenceForm clientId={client.id} clientName={client.name} />
                 </div>
@@ -151,8 +157,8 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           <Card>
             <CardHeader
-              title="Brand kit"
-              description="Logo, colors, fonts, music mood and style rules. The agents and the edit engine follow these on every script and edit."
+              title={t("Brand kit", "Identité de marque")}
+              description={t("Logo, colors, fonts, music and style rules, followed on every script and edit.", "Logo, couleurs, polices, musique et règles de style, suivis dans chaque script et montage.")}
             />
             <div className="p-5">
               <BrandKitForm
@@ -174,7 +180,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
         <div className="flex flex-col gap-6">
           {viewer.role === "admin" && (
             <Card>
-              <CardHeader title="Settings" />
+              <CardHeader title={t("Settings", "Réglages")} />
               <div className="p-5">
                 <ClientSettingsForm clientId={client.id} name={client.name} revisionLimit={client.revision_limit} />
               </div>
@@ -183,10 +189,14 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           {viewer.role === "admin" && (
             <Card>
-              <CardHeader title="Editors" description="Assigned editors see all of this client's videos." />
+              <CardHeader title={t("Editors", "Monteurs")} description={t("Assigned editors see all of this client's videos.", "Les monteurs assignés voient toutes les vidéos de ce client.")} />
               {editors.length === 0 ? (
                 <p className="p-5 text-sm text-muted">
-                  No editors on the team yet. <Link href="/team" className="text-accent">Add one</Link>.
+                  {t("No editors on the team yet.", "Aucun monteur dans l'équipe.")}{" "}
+                  <Link href="/team" className="text-accent">
+                    {t("Add one", "En ajouter un")}
+                  </Link>
+                  .
                 </p>
               ) : (
                 <ul className="divide-y divide-line">
@@ -204,17 +214,21 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           <Card>
             <CardHeader
-              title="Client reviewers"
-              description="People at the client who review and approve."
+              title={t("Client reviewers", "Réviseurs du client")}
+              description={t("People at the client who review and approve.", "Les personnes chez le client qui révisent et approuvent.")}
             />
             {clientUsers.length === 0 ? (
               <p className="p-5 text-sm text-muted">
                 {viewer.role === "admin" ? (
                   <>
-                    None yet. <Link href="/team" className="text-accent">Invite a reviewer</Link>.
+                    {t("None yet.", "Aucun pour l'instant.")}{" "}
+                    <Link href="/team" className="text-accent">
+                      {t("Invite a reviewer", "Inviter un réviseur")}
+                    </Link>
+                    .
                   </>
                 ) : (
-                  "None yet. The studio manager invites them."
+                  t("None yet. The studio manager invites them.", "Aucun pour l'instant. Le gestionnaire du studio les invite.")
                 )}
               </p>
             ) : (
@@ -238,13 +252,13 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
           {viewer.role === "admin" && (
             <Card>
               <CardHeader
-                title={`Access to ${brand.product}`}
+                title={t(`Access to ${brand.product}`, `Accès à ${brand.product}`)}
                 description={
                   onboarding?.completed_at
-                    ? `Onboarded: their people use ${brand.product}.`
+                    ? t(`Onboarded: their people use ${brand.product}.`, `Accueilli : son équipe utilise ${brand.product}.`)
                     : onboarding
-                      ? `Setting up: their people finish the setup assistant before using ${brand.product}.`
-                      : `Not onboarded yet: their people can't use ${brand.product} until you open their setup or mark them onboarded.`
+                      ? t(`Setting up: they finish the setup assistant first.`, `Configuration : son équipe termine d'abord l'assistant.`)
+                      : t(`Not onboarded: open their setup or mark them onboarded.`, `Pas encore accueilli : ouvrez sa configuration ou marquez-le comme accueilli.`)
                 }
               />
               {!onboarding?.completed_at && (
@@ -257,7 +271,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
           {viewer.role === "admin" && (
             <Card>
-              <CardHeader title="Website" description={`The website ${brand.short} made for them, shown in their Website app.`} />
+              <CardHeader title={t("Website", "Site web")} description={t(`The website ${brand.short} made for them, shown in their Website app.`, `Le site web fait par ${brand.short}, affiché dans son app Site web.`)} />
               <div className="p-5">
                 <WebsiteForm clientId={client.id} status={client.site_status} url={client.site_url ?? ""} adminUrl={client.site_admin_url ?? ""} />
               </div>

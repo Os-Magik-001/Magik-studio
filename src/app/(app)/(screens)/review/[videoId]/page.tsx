@@ -15,9 +15,11 @@ import { ReviewRoom, type ReviewComment, type ReviewVersion } from "@/components
 import { ScriptReview } from "@/components/review/script-review";
 import { ScriptDocument } from "@/components/scripts/script-document";
 import { WindowPage } from "@/components/desktop/window-page";
+import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ videoId: string }> }): Promise<Metadata> {
-  return videoTitle((await params).videoId, "Review", "Review · ");
+  const [{ videoId }, t] = await Promise.all([params, getT()]);
+  return videoTitle(videoId, t("Review", "Révision"), t("Review · ", "Révision · "));
 }
 
 export default async function ReviewPage({
@@ -27,7 +29,7 @@ export default async function ReviewPage({
   params: Promise<{ videoId: string }>;
   searchParams: Promise<{ v?: string }>;
 }) {
-  const [{ videoId }, { v }] = await Promise.all([params, searchParams]);
+  const [{ videoId }, { v }, t] = await Promise.all([params, searchParams, getT()]);
   const viewer = await getViewer();
   const video = await clientVideo(videoId);
   if (!video) notFound();
@@ -66,7 +68,7 @@ export default async function ReviewPage({
     createdAt: c.created_at,
     parentId: c.parent_id,
     authorId: c.author?.id ?? "",
-    authorName: c.author ? displayName(c.author) : "Someone",
+    authorName: c.author ? displayName(c.author) : t("Someone", "Quelqu'un"),
     authorIsClient: c.author?.role === "client",
   }));
 
@@ -97,11 +99,11 @@ export default async function ReviewPage({
         eyebrow={
           isClient ? (
             <Link href="/review" className="hover:text-ink">
-              Your videos
+              {t("Your videos", "Vos vidéos")}
             </Link>
           ) : (
             <Link href={`/videos/${video.id}`} className="hover:text-ink">
-              {client?.name} · back to video
+              {client?.name} · {t("back to video", "retour à la vidéo")}
             </Link>
           )
         }
@@ -112,10 +114,10 @@ export default async function ReviewPage({
       {scriptCard && scriptFirst && <div className="mb-6">{scriptCard}</div>}
 
       {!selected ? (
-        <EmptyState title={isClient ? "Nothing to review yet" : "No versions yet"}>
+        <EmptyState title={isClient ? t("Nothing to review yet", "Rien à réviser pour l'instant") : t("No versions yet", "Aucune version")}>
           {isClient
-            ? "We'll let you know as soon as your first cut is ready."
-            : "Upload a draft on the video page to start the review."}
+            ? t("We'll let you know as soon as your first version is ready.", "Nous vous avertirons dès que votre première version sera prête.")
+            : t("Upload a draft on the video page to start the review.", "Téléversez un brouillon sur la page de la vidéo pour lancer la révision.")}
         </EmptyState>
       ) : (
         <ReviewRoom

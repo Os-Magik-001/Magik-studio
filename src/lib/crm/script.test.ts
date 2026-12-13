@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callScript, type QuizFacts, type ScriptFacts } from "./script.ts";
+import { callScript, tongueFor, type QuizFacts, type ScriptFacts } from "./script.ts";
 
 const QUIZ: QuizFacts = { level: 2, levelName: { en: "Traction", fr: "La Traction" }, brake: "sales", brakeLine: { en: "People ask, then don't buy.", fr: "On vous demande, puis on n'achète pas." }, noBudget: false, startsNow: false, wantsCall: false, callTime: null };
 const base = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ seller: "Felix", studio: "Techform", firstName: "Camille", business: "Clinique Horizon", source: "manual", stage: "new", quiz: null, last: null, meetingAt: null, hasLink: false, ...over });
@@ -50,6 +50,17 @@ test("the caller's booking link is offered when it is open, and French reads as 
   assert.equal(fr.steps[0].say, "Bonjour Camille, c'est Felix de Techform. Avez-vous deux minutes ?");
   assert.equal(fr.steps[1].say, "Vous avez rempli notre questionnaire sur Clinique Horizon. Il vous place au niveau 2, La Traction. Ce qui vous freine le plus, c'est la vente : on vous demande, puis on n'achète pas.");
   assert.deepEqual(fr.steps.map((x) => x.label), ["Ouverture", "Pourquoi vous appelez", "Demandez", "Proposez la suite", "S'ils hésitent"]);
+});
+
+test("the script opens in the contact's language when known, else in the caller's", () => {
+  assert.equal(tongueFor({ locale: "fr", quiz: true }, "en"), "fr");
+  assert.equal(tongueFor({ locale: "en", quiz: true }, "fr"), "en");
+  // Added by hand or booked on a link: the language isn't known, the caller's is used.
+  assert.equal(tongueFor({ locale: "en", quiz: false }, "fr"), "fr");
+  assert.equal(tongueFor({ locale: null, quiz: false }, "en"), "en");
+  const fr = callScript(base({ stage: "call_booked", meetingAt: "2026-12-15T19:30:00Z" }), "fr", () => "mardi à 14 h 30");
+  assert.equal(fr.steps[1].say, "Je vous appelle pour confirmer notre rendez-vous de mardi à 14 h 30. C'est toujours bon pour vous ?");
+  assert.match(fr.voicemail, /^Bonjour Camille, c'est Felix de Techform, je confirme notre rendez-vous/);
 });
 
 test("a contact with no business name is not called by their own name twice", () => {

@@ -2,6 +2,8 @@
 // in its own calendar: shoots, posting dates, deadlines, invoices due. Shared by the Calendar app
 // (browser) and the server (which reads them, the feed for Google and Apple Calendar).
 
+import { l, type L } from "@/lib/i18n";
+
 export const EVENT_COLORS = ["gold", "blue", "green", "red", "purple", "orange", "pink", "graphite"] as const;
 export type EventColor = (typeof EVENT_COLORS)[number];
 
@@ -18,12 +20,12 @@ export const COLOR_HEX: Record<EventColor, string> = {
 
 export type CalendarSource = "event" | "shoot" | "post" | "due" | "invoice";
 
-export const SOURCES: { key: CalendarSource; label: string; color: EventColor }[] = [
-  { key: "event", label: "My events", color: "blue" },
-  { key: "shoot", label: "Shoots", color: "orange" },
-  { key: "post", label: "Posting dates", color: "gold" },
-  { key: "due", label: "Deadlines", color: "red" },
-  { key: "invoice", label: "Invoices due", color: "graphite" },
+export const SOURCES: { key: CalendarSource; label: L; color: EventColor }[] = [
+  { key: "event", label: l("My events", "Mes événements"), color: "blue" },
+  { key: "shoot", label: l("Shoots", "Tournages"), color: "orange" },
+  { key: "post", label: l("Posting dates", "Dates de publication"), color: "gold" },
+  { key: "due", label: l("Deadlines", "Échéances"), color: "red" },
+  { key: "invoice", label: l("Invoices due", "Factures à payer"), color: "graphite" },
 ];
 
 export type CalEvent = {

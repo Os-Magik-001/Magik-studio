@@ -1,6 +1,7 @@
 import { APPS } from "@/lib/apps";
 import type { Role } from "@/lib/auth";
 import { brandText, type Brand } from "@/lib/brand";
+import type { Lang } from "@/lib/i18n";
 
 // What the app says about itself to the people using it: the questions people ask most (the Help
 // window) and the guide Motchi answers from. Only what a user needs to know: nothing about how the
@@ -56,11 +57,69 @@ const FAQ: Record<Role, QA[]> = {
   ],
 };
 
+// The same questions in French, in the same order, for the Help window (Motchi reads the English).
+const FAQ_FR: Record<Role, QA[]> = {
+  client: [
+    ["Où voir mes vidéos?", "Ouvrez Vos vidéos dans le Dock. Chaque vidéo montre son dernier montage; cliquez pour la regarder, commentez le moment exact à changer, puis approuvez-la ou demandez des changements."],
+    ["Comment suivre où en est chaque vidéo?", "Ouvrez Production : chaque vidéo est dans une colonne, du script au tournage, au montage, à votre révision et à la publication. Ce qui vous attend est signalé."],
+    ["Comment approuver un script?", "Dans Production ou Vos vidéos, ouvrez la vidéo : son script est en haut. Lisez-le, puis approuvez-le ou demandez des changements en quelques mots."],
+    ["Quand mes vidéos seront-elles publiées?", "Ouvrez Calendrier : les dates de publication sont en or, les tournages en orange. Vous pouvez aussi ajouter vos propres événements et les partager avec le studio."],
+    ["Comment voir les résultats de mes pages?", "Ouvrez Statistiques et connectez vos pages : une connexion avec Facebook pour Instagram et Facebook, une avec Google pour votre site web, la recherche Google et YouTube. C'est en lecture seule : rien n'est jamais publié. Vos chiffres se mettent ensuite à jour chaque jour."],
+    ["Quoi publier, et quand?", "Statistiques, puis Plan : les publications de la semaine avec le jour, l'heure et le format, d'après ce qui fonctionne sur vos propres pages. Ajouter cette semaine à mon calendrier les place dans Calendrier."],
+    ["Comment filmer mes propres clips?", "Ouvrez Réalisateur et cliquez sur Nouveau tournage : choisissez l'histoire et jusqu'à trois lieux où filmer. Vous recevez neuf plans courts, un à la fois. Filmez chacun avec votre téléphone, remettez le clip, et on vous dit de le garder ou quoi corriger (reculez, plus de lumière, tenez plus longtemps). Vos clips gardés vont directement au studio, triés."],
+    ["Où sont mes factures et mon contrat?", "Dans Réglages, sous Documents."],
+    ["Comment fonctionne le parrainage?", "Ouvrez Parrainage : partagez votre lien avec une entreprise qui a besoin de vidéos. Quand elle signe avec {short}, vous gagnez des crédits."],
+  ],
+  admin: [
+    ["Comment commencer avec un nouveau client?", "Accueil client, puis Nouveau client : ses coordonnées, le forfait, la facture, le contrat, puis envoyez-lui son lien. Il termine sa configuration lui-même."],
+    ["D'où viennent les nouveaux prospects?", "Ventes : copiez le lien de votre quiz et partagez-le. Chaque entreprise qui le termine reçoit sa carte de croissance (son niveau, son frein, ses trois prochains gestes) et apparaît là avec une note calculée selon vos forfaits; ouvrez-en une pour faire le suivi, puis cliquez sur Commencer l'accueil."],
+    ["Comment suivre les chiffres Instagram, site web ou YouTube d'un client?", "Statistiques : choisissez le client en haut à gauche, puis Pages. Soit le client connecte ses pages depuis son propre compte, soit vous vous connectez avec un compte qui les gère et cochez les bonnes pages. Les pages du studio sont sous Les pages du studio."],
+    ["Statistiques affiche Configurer. Que faire?", "Cliquez sur Configurer une fois pour Instagram et Facebook, une fois pour Google. Le guide ouvre le bon écran chez Meta ou Google à chaque étape, vous donne l'adresse à y coller et reprend les deux valeurs à recoller ici (App ID et App secret, ou Client ID et Client secret). Il les vérifie et les enregistre; ensuite, tout le monde au studio n'a qu'à cliquer sur Connecter."],
+    ["Comment un client filme-t-il ses propres images?", "Réalisateur : lancez un tournage pour lui (ou il en lance un), choisissez l'histoire et les lieux. Il est guidé à travers neuf plans, chaque prise est vérifiée sur son téléphone et celles qu'il garde sont enregistrées. Ouvrez le tournage pour voir ses clips triés par temps fort et par lieu, et téléchargez chacun sous son nom de montage. Liez le tournage à une vidéo et ses clips rejoignent les images de cette vidéo."],
+    ["Où travaillent mes vendeurs?", "CRM. Aujourd'hui liste qui appeler (les rappels prévus, puis les nouveaux contacts); chaque appel se fait en un geste, puis on note comment ça s'est passé et quand rappeler. Pipeline montre chaque affaire par étape. Mon calendrier donne à chaque vendeur un lien de réservation : les gens choisissent un moment libre et il arrive dans le calendrier du vendeur. Appels montre les chiffres de la semaine par personne."],
+    ["Un client n'arrive pas à entrer. Pourquoi?", "Les clients utilisent {product} une fois leur accueil terminé. Dans son dossier client, vous pouvez ouvrir sa configuration, ou le marquer comme accueilli s'il a commencé avant que l'accueil client existe."],
+    ["Comment mettre quelqu'un en pause ou le retirer?", "Équipe, puis Gérer sur sa ligne : la pause l'empêche de se connecter jusqu'à sa réactivation; la suppression retire son compte pour de bon (son travail reste)."],
+    ["Comment les dates de publication arrivent-elles aux clients?", "Indiquez la date de publication sur la page de la vidéo, ou glissez-la dans Calendrier. Le client la voit dans son calendrier."],
+    ["D'où viennent les crédits de parrainage?", "Parrainage : quand vous marquez un parrainage comme signé, son parrain reçoit les crédits définis dans Réglages, Studio."],
+    ["Comment faire une vidéo rapidement, sans les étapes client?", "Ouvrez Créer une vidéo : nommez-la, choisissez un client ou le studio, ajoutez les images, dites ce qu'elle doit être, choisissez les polices et les couleurs et cliquez sur Faire la vidéo. Le moteur la fait; regardez-la, téléchargez-la ou demandez des changements sur la même page. Les clients ne voient jamais ces vidéos."],
+    ["Comment choisir les polices et les couleurs d'un montage?", "Sur la page de la vidéo, étape Montage : avant Lancer le montage, choisissez un point de départ (l'identité de marque du client ou un préréglage), puis les trois polices (titres, mots d'accent, texte) et les cinq couleurs. L'aperçu montre le titre de la vidéo avec ces choix. Les corrections et les changements du client gardent le même choix."],
+  ],
+  editor: [
+    ["Par où commencer ma journée?", "Production montre chaque vidéo par étape et ce qu'elle attend; vos vidéos portent vos initiales."],
+    ["Comment savoir ce qui fonctionne pour un client?", "Statistiques : choisissez le client en haut à gauche. Contenu montre ce que rapporte chaque format et ses meilleurs jours et heures; Plan donne les publications de la semaine et les conseils qui les appuient."],
+    ["Comment les dates de publication arrivent-elles aux clients?", "Indiquez la date de publication sur la page de la vidéo, ou glissez-la dans Calendrier. Le client la voit dans son calendrier."],
+    ["Comment inviter quelqu'un à une réunion?", "Calendrier, Créer : ajoutez un titre et une heure, puis Inviter l'équipe."],
+    ["Comment faire une vidéo rapidement, sans les étapes client?", "Ouvrez Créer une vidéo : nommez-la, choisissez un client ou le studio, ajoutez les images, dites ce qu'elle doit être, choisissez les polices et les couleurs et cliquez sur Faire la vidéo. Le moteur la fait; regardez-la, téléchargez-la ou demandez des changements sur la même page. Les clients ne voient jamais ces vidéos."],
+    ["Comment choisir les polices et les couleurs d'un montage?", "Sur la page de la vidéo, étape Montage : avant Lancer le montage, choisissez un point de départ (l'identité de marque du client ou un préréglage), puis les trois polices (titres, mots d'accent, texte) et les cinq couleurs. L'aperçu montre le titre de la vidéo avec ces choix. Les corrections et les changements du client gardent le même choix."],
+  ],
+  videographer: [
+    ["Où sont mes tournages?", "Tournages les liste avec leurs listes de plans; Calendrier les montre en orange."],
+    ["Comment envoyer les images?", "Ouvrez le tournage, puis téléversez les fichiers ou liez le dossier Drive, et marquez les images comme complètes."],
+  ],
+  seller: [
+    ["Qui appeler aujourd'hui?", "Ouvrez CRM : Aujourd'hui liste vos rappels prévus et les nouveaux contacts. Cliquez sur Appeler, puis dites comment ça s'est passé et quand rappeler. Le contact quitte la liste et le suivant est juste en dessous."],
+    ["Comment les gens réservent-ils un appel avec moi?", "CRM, puis Mon calendrier : activez votre lien, choisissez vos jours et vos heures, et partagez le lien. Les gens choisissent un moment libre; il arrive dans votre calendrier et ils deviennent un contact."],
+    ["Comment commencer avec un nouveau client?", "Accueil client, puis Nouveau client : coordonnées, forfait, facture, contrat, puis envoyez le lien."],
+    ["D'où viennent les nouveaux prospects?", "Ventes : copiez le lien de votre quiz et partagez-le. Chaque entreprise qui le termine reçoit sa carte de croissance et apparaît là avec son niveau, son frein et une note; ouvrez-en une pour faire le suivi, puis cliquez sur Commencer l'accueil."],
+    ["Qu'est-ce qui rend un prospect qualifié?", "Son budget mensuel couvre le plus petit forfait mensuel, et ce forfait reste sous le quart de ce que rapporte son entreprise. La page du prospect liste les raisons de sa note."],
+    ["Où arrivent les parrainages?", "Parrainage : chaque entreprise recommandée à {short}, avec qui l'a recommandée. Faites le suivi et marquez-les comme signées."],
+  ],
+};
+
 export const TIPS = {
   windows: "Every app opens in its own window. Drag a window by its top bar, resize it from any edge, double-click the bar to fill the screen. Drag it to the left or right edge to fill half.",
   mission: "The grid button in the menu bar (or F3) shows every open window side by side; click one to bring it forward. Yellow puts a window in the Dock, red closes it.",
   search: "⌘K finds an app, a client, a video or an event. ⌘-click a link to open it in a new window.",
 };
+
+const TIPS_FR: typeof TIPS = {
+  windows: "Chaque app s'ouvre dans sa propre fenêtre. Déplacez une fenêtre par sa barre du haut, redimensionnez-la par n'importe quel bord, double-cliquez sur la barre pour remplir l'écran. Glissez-la vers le bord gauche ou droit pour remplir la moitié.",
+  mission: "Le bouton grille de la barre des menus (ou F3) affiche toutes les fenêtres ouvertes côte à côte; cliquez sur l'une pour l'amener devant. Le jaune place une fenêtre dans le Dock, le rouge la ferme.",
+  search: "⌘K trouve une app, un client, une vidéo ou un événement. ⌘-clic sur un lien l'ouvre dans une nouvelle fenêtre.",
+};
+
+// The Help window's tips in the viewer's language.
+export const tipsFor = (lang: Lang) => (lang === "fr" ? TIPS_FR : TIPS);
 
 // More about each app than its one-line hint, for Motchi.
 const DETAILS: Record<string, string> = {
@@ -120,8 +179,8 @@ const ROLE_NAMES: Record<Role, string> = {
 
 export const roleName = (role: Role) => ROLE_NAMES[role];
 
-// The questions for one role, in the studio's own names.
-export const faqFor = (role: Role, brand: Brand): QA[] => FAQ[role].map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
+// The questions for one role, in the studio's own names and the viewer's language (Help window).
+export const faqFor = (role: Role, brand: Brand, lang: Lang = "en"): QA[] => (lang === "fr" ? FAQ_FR : FAQ)[role].map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
 
 // Everything Motchi knows, for one role: only that role's apps and answers.
 export function guideFor(role: Role, brand: Brand): string {
@@ -186,8 +245,8 @@ function answerText(role: Role, question: string): string {
   const passages = [
     ...FAQ[role].map(([q, a]) => ({ text: a, words: new Set(terms(`${q} ${a}`)), boost: new Set(terms(q)) })),
     ...APPS.filter((a) => a.id !== "home" && a.roles.includes(role)).map((a) => {
-      const text = `**${a.name}**: ${a.hint}.${DETAILS[a.id] ? ` ${DETAILS[a.id]}` : ""}`;
-      return { text, words: new Set(terms(`${a.name} ${text}`)), boost: new Set(terms(a.name)) };
+      const text = `**${a.name.en}**: ${a.hint.en}.${DETAILS[a.id] ? ` ${DETAILS[a.id]}` : ""}`;
+      return { text, words: new Set(terms(`${a.name.en} ${text}`)), boost: new Set(terms(a.name.en)) };
     }),
     ...DESKTOP.split("\n").map((line) => ({ text: line.replace(/^- /, ""), words: new Set(terms(line)), boost: new Set<string>() })),
     ...SETTINGS.filter((s) => !s.roles || s.roles.includes(role)).map((s) => ({ text: `**Settings, ${s.label}**: ${s.text}.`, words: new Set(terms(`settings ${s.label} ${s.text}`)), boost: new Set(terms(s.label)) })),

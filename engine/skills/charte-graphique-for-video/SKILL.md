@@ -10,8 +10,9 @@ agents: strategist, motion
 - Text on video needs contrast: white or a very light color on footage, with the accent for one or two key words. Avoid mid-tones for text.
 
 **Fonts**
-- One headline font and one body font, from Google Fonts unless the client has their own. One expressive (serif or display), one plain sans. Never three.
-- Bold, condensed or display fonts read best for short hooks; a clean sans for captions.
+- Three fonts with three jobs, chosen from the fonts the edit engine draws: a title font (hooks, always in capitals), an accent font (one or two words of a title, in italic) and a text font (captions). Never fonts the engine can't draw: what the studio approves must be what the videos show.
+- They work as one family: contrast in style (a condensed or geometric title, an italic serif accent, a clear sans for captions), the same mood. Bold, condensed or display titles read best for short hooks; captions need a plain sans at weight 600 or more.
+- When the client has their own fonts, choose the closest ones the engine draws and say so.
 
 **Captions and motion**
 - Choose the caption preset by niche and energy: bold_pop or karaoke_box for energetic and young, editorial or minimal for premium and calm, mixed_type for premium presenters who carry the video (real estate, coaches, beauty: mixed fonts and gradient key words behind the person), subtitle for talking heads in two languages.

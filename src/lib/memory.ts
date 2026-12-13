@@ -98,7 +98,7 @@ export async function clientMemory(clientId: string, opts: { except?: string; de
     .order("created_at");
   const videos: Remembered[] = rows.map((v) => ({
     title: v.title,
-    format: FORMAT_LABEL[v.format],
+    format: FORMAT_LABEL[v.format].en,
     status: videoStatusLabel(v.status),
     createdAt: v.created_at,
     brief: v.brief,

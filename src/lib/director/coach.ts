@@ -3,6 +3,7 @@
 // or "hold it there" when the shot is right. The lines are the take's own (judge.ts), so a
 // shot the live director is happy with is a take the judge keeps. Pure, so it can be tested.
 
+import type { Lang } from "../i18n.ts";
 import { BLOWN, DARK, SHAKY, TEXT_ROOM, framingFault, orientationFault } from "./judge.ts";
 import type { Aspect, Measures, Shot } from "./types.ts";
 
@@ -80,47 +81,51 @@ export type Watch = {
   faceCheck: boolean;
 };
 
-// What to say about the last second of the live picture.
-export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number, span = 1200): Advice {
+// What to say about the last second of the live picture, in the person's language.
+export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number, lang: Lang = "en", span = 1200): Advice {
+  const fr = lang === "fr";
+  const w = (en: string, french: string) => (fr ? french : en);
   const recent = samples.filter((s) => now - s.at <= span);
-  if (recent.length < 3) return { key: "looking", say: "Let me look.", label: "looking", ready: false };
+  if (recent.length < 3) return { key: "looking", say: w("Let me look.", "Je regarde."), label: w("looking", "je regarde"), ready: false };
 
   if (watch.phone) {
     const turned = orientationFault(watch.aspect, watch.cameraWidth, watch.cameraHeight);
-    if (turned === "upright") return { key: "upright", say: "Turn the phone upright.", label: "turn it upright", ready: false };
-    if (turned === "sideways") return { key: "sideways", say: "Turn the phone on its side.", label: "turn it sideways", ready: false };
+    if (turned === "upright") return { key: "upright", say: w("Turn the phone upright.", "Tenez le téléphone à la verticale."), label: w("turn it upright", "à la verticale"), ready: false };
+    if (turned === "sideways") return { key: "sideways", say: w("Turn the phone on its side.", "Tournez le téléphone sur le côté."), label: w("turn it sideways", "sur le côté"), ready: false };
   }
 
   const light = median(recent.map((s) => s.light));
-  if (light < DARK) return { key: "dark", say: "It's too dark. Face a window or turn on a lamp.", label: "too dark", ready: false };
-  if (median(recent.map((s) => s.blown)) > BLOWN) return { key: "blown", say: "Too bright. Step out of the direct light.", label: "too bright", ready: false };
+  if (light < DARK) return { key: "dark", say: w("It's too dark. Face a window or turn on a lamp.", "C'est trop sombre. Placez-vous face à une fenêtre ou allumez une lampe."), label: w("too dark", "trop sombre"), ready: false };
+  if (median(recent.map((s) => s.blown)) > BLOWN) return { key: "blown", say: w("Too bright. Step out of the direct light.", "Trop de lumière. Sortez de la lumière directe."), label: w("too bright", "trop clair"), ready: false };
 
   if (shot.subject === "face" && watch.faceCheck) {
     const looked = recent.filter((s) => s.face !== undefined);
     const faces = looked.map((s) => s.face).filter((f): f is Box => !!f);
-    if (looked.length >= 3 && faces.length / looked.length < 0.5) return { key: "noface", say: "I can't see a face yet. Get in the frame, or press record if the shot hides it.", label: "no face in view", ready: false };
+    if (looked.length >= 3 && faces.length / looked.length < 0.5) return { key: "noface", say: w("I can't see a face yet. Get in the frame, or press record if the shot hides it.", "Je ne vois pas encore de visage. Entrez dans le cadre, ou lancez l'enregistrement si le plan le cache."), label: w("no face in view", "aucun visage"), ready: false };
     if (faces.length) {
       const height = median(faces.map(headHeight));
       const room = [...faces.map(roomAbove)].sort((x, y) => x - y)[Math.floor(faces.length * 0.25)];
       const fault = framingFault(shot.framing, height);
-      if (fault === "tight") return { key: "tight", say: shot.textRoom && room < TEXT_ROOM ? "Too tight, and there's no room above the head for text. Step back." : "Too tight. Step back a little.", label: "too tight", ready: false };
-      if (shot.textRoom && room < TEXT_ROOM) return { key: "room", say: "Leave room above the head for the text. Tilt the phone up a little, or step back.", label: "room for text", ready: false };
-      if (!shot.textRoom && room < 0) return { key: "cut", say: "The top of the head is cut off. Tilt the phone up a little.", label: "head cut off", ready: false };
-      if (fault === "far") return { key: "far", say: "Come a little closer.", label: "too far", ready: false };
+      if (fault === "tight") return { key: "tight", say: shot.textRoom && room < TEXT_ROOM ? w("Too tight, and there's no room above the head for text. Step back.", "Trop serré, et il n'y a pas de place au-dessus de la tête pour le texte. Reculez.") : w("Too tight. Step back a little.", "Trop serré. Reculez un peu."), label: w("too tight", "trop serré"), ready: false };
+      if (shot.textRoom && room < TEXT_ROOM) return { key: "room", say: w("Leave room above the head for the text. Tilt the phone up a little, or step back.", "Laissez de la place au-dessus de la tête pour le texte. Inclinez un peu le téléphone vers le haut, ou reculez."), label: w("room for text", "place pour le texte"), ready: false };
+      if (!shot.textRoom && room < 0) return { key: "cut", say: w("The top of the head is cut off. Tilt the phone up a little.", "Le haut de la tête est coupé. Inclinez un peu le téléphone vers le haut."), label: w("head cut off", "tête coupée"), ready: false };
+      if (fault === "far") return { key: "far", say: w("Come a little closer.", "Rapprochez-vous un peu."), label: w("too far", "trop loin"), ready: false };
       // Off to one side: the face's middle, as the person sees it on the screen.
       const middle = median(faces.map((f) => f.x + f.w / 2));
       const seen = watch.mirrored ? 1 - middle : middle;
       if (seen < 0.2 || seen > 0.8) {
         const left = seen < 0.2;
-        const say = watch.mirrored ? `Move a little to your ${left ? "right" : "left"}.` : `Turn the phone a little to the ${left ? "left" : "right"}.`;
-        return { key: left ? "left" : "right", say, label: "off to the side", ready: false };
+        const say = watch.mirrored
+          ? w(`Move a little to your ${left ? "right" : "left"}.`, `Déplacez-vous un peu vers votre ${left ? "droite" : "gauche"}.`)
+          : w(`Turn the phone a little to the ${left ? "left" : "right"}.`, `Tournez un peu le téléphone vers la ${left ? "gauche" : "droite"}.`);
+        return { key: left ? "left" : "right", say, label: w("off to the side", "décentré"), ready: false };
       }
     }
   }
 
   const moves = recent.map((s) => s.move).filter((m): m is [number, number] => !!m);
   const width = recent.find((s) => s.width)?.width ?? 240;
-  if (moves.length >= 4 && shakeOf(moves, width) > SHAKY) return { key: "shaky", say: "Hold the phone steady, or rest it against something.", label: "shaky", ready: false };
+  if (moves.length >= 4 && shakeOf(moves, width) > SHAKY) return { key: "shaky", say: w("Hold the phone steady, or rest it against something.", "Tenez le téléphone bien stable, ou appuyez-le contre quelque chose."), label: w("shaky", "instable"), ready: false };
 
-  return { key: "ready", say: "Good. Hold it there.", label: "looks right", ready: true };
+  return { key: "ready", say: w("Good. Hold it there.", "Bien. Restez comme ça."), label: w("looks right", "c'est bon"), ready: true };
 }

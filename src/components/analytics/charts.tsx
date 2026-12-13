@@ -3,25 +3,27 @@
 import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { BarChart3, ChevronDown, ChevronUp, ExternalLink, Table2 } from "lucide-react";
 import { cx } from "@/components/ui";
-import { compact, duration, full, pct } from "@/lib/analytics/format";
+import { useLang, useT } from "@/components/i18n";
+import { compact, duration, full, numbers, pct } from "@/lib/analytics/format";
+import { l, localeOf, type L, type Lang } from "@/lib/i18n";
 
 // The Analytics app's charts. Drawn here rather than with a library so they sit in the windows'
 // glass like everything else: thin marks, hairline grids, one colour per page, the studio's
 // accent when there is a single series. Every chart answers the pointer and the keyboard, and
-// has its numbers as a table one click away.
+// has its numbers as a table one click away. Numbers follow the person's language.
 
 export type Unit = "number" | "percent" | "seconds" | "position";
 export type Series = { name: string; color: string; values: (number | null)[] };
 
 const SURFACE = "#26262a";
-const show = (v: number, unit: Unit) => (unit === "percent" ? pct(v) : unit === "seconds" ? duration(v) : unit === "position" ? v.toFixed(1) : full(v));
+const show = (v: number, unit: Unit, lang: Lang) => (unit === "percent" ? pct(v, undefined, lang) : unit === "seconds" ? duration(v, lang) : unit === "position" ? numbers(lang).decimal(v) : full(v, lang));
 // Axis labels: in full under ten thousand, short (10K) on an axis that reaches it.
-function tick(v: number, unit: Unit, top: number) {
-  if (unit === "percent") return pct(v, 0);
-  if (unit === "seconds") return duration(v);
-  if (unit === "position") return String(v);
-  if (top < 10_000) return full(v);
-  return v === 0 ? "0" : v < 1_000_000 ? `${+(v / 1000).toFixed(1)}K` : compact(v);
+function tick(v: number, unit: Unit, top: number, lang: Lang) {
+  if (unit === "percent") return pct(v, 0, lang);
+  if (unit === "seconds") return duration(v, lang);
+  if (unit === "position") return v.toLocaleString(localeOf(lang));
+  if (top < 10_000) return full(v, lang);
+  return v === 0 ? "0" : v < 1_000_000 ? `${(v / 1000).toLocaleString(localeOf(lang), { maximumFractionDigits: 1 })}${lang === "fr" ? " k" : "K"}` : compact(v, lang);
 }
 
 type Scale = { bottom: number; top: number; ticks: number[] };
@@ -76,12 +78,13 @@ function Legend({ series }: { series: { name: string; color: string }[] }) {
 }
 
 function Frame({ axis, unit, labels, height, children }: { axis: Scale; unit: Unit; labels: { at: number; text: string; edge?: "start" | "end" }[]; height: number; children: ReactNode }) {
+  const lang = useLang();
   return (
     <div className="relative" style={{ height }}>
       <div aria-hidden className="absolute top-2 bottom-[26px] left-0 w-[42px]">
         {axis.ticks.map((t) => (
           <span key={t} className="absolute right-2 translate-y-1/2 text-[11px] leading-none text-muted tabular-nums" style={{ bottom: `${place(t, axis)}%` }}>
-            {tick(t, unit, axis.top)}
+            {tick(t, unit, axis.top, lang)}
           </span>
         ))}
       </div>
@@ -111,6 +114,7 @@ function Frame({ axis, unit, labels, height, children }: { axis: Scale; unit: Un
 // One or several lines over time. A single line gets a soft fill; several get a legend. Days
 // without a number are left out, not drawn as zero.
 export function LineChart({ labels, series, unit = "number", height = 232, describe, level }: { labels: string[]; series: Series[]; unit?: Unit; height?: number; describe: string; level?: boolean }) {
+  const t = useT();
   const [at, setAt] = useState<number | null>(null);
   const n = labels.length;
   const known = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
@@ -175,7 +179,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
                 {series.map((s) => (
                   <p key={s.name} className="flex items-center gap-2">
                     <span aria-hidden className="h-[3px] w-3 rounded-full" style={{ background: s.color }} />
-                    <span className="font-semibold tabular-nums">{s.values[at] === null ? "No number yet" : show(s.values[at]!, unit)}</span>
+                    <span className="font-semibold tabular-nums">{s.values[at] === null ? t("No number yet", "Pas encore de chiffre") : show(s.values[at]!, unit, t.lang)}</span>
                     <span className="text-muted">{s.name}</span>
                   </p>
                 ))}
@@ -193,6 +197,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
 // Upright bars for a handful of values (weeks, weekdays). `strong` marks the one the chart is
 // about: it takes the colour, the others step back to grey.
 export function Columns({ labels, values, notes, color = "var(--accent)", unit = "number", height = 216, strong, faint, describe }: { labels: string[]; values: number[]; notes?: string[]; color?: string; unit?: Unit; height?: number; strong?: number; faint?: boolean[]; describe: string }) {
+  const lang = useLang();
   const [at, setAt] = useState<number | null>(null);
   const axis = scale(Math.max(0, ...values), unit);
   const n = values.length;
@@ -206,7 +211,7 @@ export function Columns({ labels, values, notes, color = "var(--accent)", unit =
             <button
               key={i}
               type="button"
-              aria-label={`${labels[i]}: ${show(v, unit)}${notes?.[i] ? `, ${notes[i]}` : ""}`}
+              aria-label={`${labels[i]}${lang === "fr" ? " :" : ":"} ${show(v, unit, lang)}${notes?.[i] ? `, ${notes[i]}` : ""}`}
               className="group relative flex h-full min-w-0 flex-1 items-end justify-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-accent/70"
               onPointerEnter={() => setAt(i)}
               onPointerLeave={() => setAt(null)}
@@ -223,7 +228,7 @@ export function Columns({ labels, values, notes, color = "var(--accent)", unit =
           {at !== null && (
             <Tip x={center(at)}>
               <p className="mb-0.5 text-[11.5px] text-muted">{labels[at]}</p>
-              <p className="font-semibold tabular-nums">{show(values[at], unit)}</p>
+              <p className="font-semibold tabular-nums">{show(values[at], unit, lang)}</p>
               {notes?.[at] && <p className="text-muted">{notes[at]}</p>}
             </Tip>
           )}
@@ -239,7 +244,8 @@ export type HeatCell = { value: number | null; tip: string };
 
 // A grid where more is brighter, in one colour (the studio's accent). Rows are weekdays;
 // columns are hours or parts of the day.
-export function HeatGrid({ rows, columns, describe, less = "Less", more = "More" }: { rows: { label: string; cells: HeatCell[] }[]; columns: string[]; describe: string; less?: string; more?: string }) {
+export function HeatGrid({ rows, columns, describe, less, more }: { rows: { label: string; cells: HeatCell[] }[]; columns: string[]; describe: string; less?: string; more?: string }) {
+  const t = useT();
   const [at, setAt] = useState<[number, number] | null>(null);
   const max = Math.max(0, ...rows.flatMap((r) => r.cells.map((c) => c.value ?? 0)));
   const n = columns.length;
@@ -280,13 +286,13 @@ export function HeatGrid({ rows, columns, describe, less = "Less", more = "More"
         )}
       </div>
       <figcaption className="mt-3 flex items-center gap-2 text-[11.5px] text-muted">
-        {less}
+        {less ?? t("Less", "Moins")}
         <span aria-hidden className="flex gap-[2px]">
           {[0.1, 0.3, 0.5, 0.7, 0.94].map((a) => (
             <span key={a} className="h-[10px] w-[18px] rounded-[3px]" style={{ background: `rgb(var(--accent-rgb) / ${a})` }} />
           ))}
         </span>
-        {more}
+        {more ?? t("More", "Plus")}
       </figcaption>
     </figure>
   );
@@ -298,6 +304,7 @@ export type TableData = { head: string[]; rows: (string | number)[][] };
 
 // A card around a chart, with its numbers as a table one click away.
 export function ChartCard({ title, note, table, children, className }: { title: string; note?: ReactNode; table?: TableData; children: ReactNode; className?: string }) {
+  const t = useT();
   const [asTable, setAsTable] = useState(false);
   return (
     <section className={cx("frost flex flex-col rounded-[20px] p-5", className)}>
@@ -311,11 +318,11 @@ export function ChartCard({ title, note, table, children, className }: { title: 
             type="button"
             onClick={() => setAsTable((v) => !v)}
             aria-pressed={asTable}
-            title={asTable ? "Show the chart" : "Show the numbers as a table"}
+            title={asTable ? t("Show the chart", "Afficher le graphique") : t("Show the numbers as a table", "Afficher les chiffres en tableau")}
             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/[0.07] px-2.5 text-[12px] font-medium text-ink-2 hover:bg-white/[0.13] hover:text-ink"
           >
             {asTable ? <BarChart3 size={13} aria-hidden /> : <Table2 size={13} aria-hidden />}
-            {asTable ? "Chart" : "Table"}
+            {asTable ? t("Chart", "Graphique") : t("Table", "Tableau")}
           </button>
         )}
       </div>
@@ -336,7 +343,7 @@ export function ChartCard({ title, note, table, children, className }: { title: 
                 <tr key={r} className="border-t border-white/[0.05]">
                   {row.map((cell, i) => (
                     <td key={i} className={cx("px-3 py-1.5 text-ink-2", i > 0 && "text-right tabular-nums")}>
-                      {typeof cell === "number" ? full(cell) : cell}
+                      {typeof cell === "number" ? full(cell, t.lang) : cell}
                     </td>
                   ))}
                 </tr>
@@ -376,19 +383,21 @@ export type PostLine = {
 
 type SortKey = "posted" | "views" | "reach" | "likes" | "comments" | "shares" | "saves" | "rate" | "watch";
 
-const COLUMNS: { key: SortKey; label: string; title?: string }[] = [
-  { key: "views", label: "Views" },
-  { key: "reach", label: "Reach", title: "People who saw it at least once" },
-  { key: "likes", label: "Likes" },
-  { key: "comments", label: "Comments" },
-  { key: "shares", label: "Shares" },
-  { key: "saves", label: "Saves" },
-  { key: "rate", label: "Reactions", title: "Likes, comments, shares and saves, per 100 views" },
-  { key: "watch", label: "Watched", title: "How long people watch on average" },
+const COLUMNS: { key: SortKey; label: L; title?: L }[] = [
+  { key: "views", label: l("Views", "Vues") },
+  { key: "reach", label: l("Reach", "Portée"), title: l("People who saw it at least once", "Personnes qui l'ont vue au moins une fois") },
+  { key: "likes", label: l("Likes", "J'aime") },
+  { key: "comments", label: l("Comments", "Commentaires") },
+  { key: "shares", label: l("Shares", "Partages") },
+  { key: "saves", label: l("Saves", "Enregistrements") },
+  { key: "rate", label: l("Reactions", "Réactions"), title: l("Likes, comments, shares and saves, per 100 views", "J'aime, commentaires, partages et enregistrements, pour 100 vues") },
+  { key: "watch", label: l("Watched", "Visionnage"), title: l("How long people watch on average", "Durée moyenne de visionnage") },
 ];
 
 // Every post of the period, sortable by any number. Columns nobody has a number for are hidden.
 export function PostsTable({ posts, showPage }: { posts: PostLine[]; showPage: boolean }) {
+  const t = useT();
+  const { compact, duration, pct } = numbers(t.lang);
   const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "views", down: true });
   const [all, setAll] = useState(false);
   const columns = COLUMNS.filter((c) => posts.some((p) => p[c.key] !== null));
@@ -416,8 +425,8 @@ export function PostsTable({ posts, showPage }: { posts: PostLine[]; showPage: b
         <table className="w-full min-w-[640px] text-left text-[13px]">
           <thead className="text-[12px]">
             <tr className="border-b border-white/[0.07]">
-              {head("posted", "Post", "Sort by date", true)}
-              {columns.map((c) => head(c.key, c.label, c.title))}
+              {head("posted", t("Post", "Publication"), t("Sort by date", "Trier par date"), true)}
+              {columns.map((c) => head(c.key, t(c.label), c.title && t(c.title)))}
             </tr>
           </thead>
           <tbody>
@@ -430,7 +439,7 @@ export function PostsTable({ posts, showPage }: { posts: PostLine[]; showPage: b
                       <p className="flex max-w-[340px] items-center gap-1.5 text-[13px] font-medium text-ink">
                         <span className="truncate">{p.caption || p.format}</span>
                         {p.url && (
-                          <a href={p.url} target="_blank" rel="noreferrer" aria-label="Open the post" className="shrink-0 text-muted hover:text-ink">
+                          <a href={p.url} target="_blank" rel="noreferrer" aria-label={t("Open the post", "Ouvrir la publication")} className="shrink-0 text-muted hover:text-ink">
                             <ExternalLink size={12} aria-hidden />
                           </a>
                         )}
@@ -460,7 +469,7 @@ export function PostsTable({ posts, showPage }: { posts: PostLine[]; showPage: b
       </div>
       {sorted.length > 8 && (
         <button type="button" onClick={() => setAll((v) => !v)} className="mt-3 inline-flex h-8 items-center rounded-full bg-white/[0.07] px-3.5 text-[13px] font-medium text-ink-2 hover:bg-white/[0.13] hover:text-ink">
-          {all ? "Show fewer" : `Show all ${sorted.length} posts`}
+          {all ? t("Show fewer", "En afficher moins") : t(`Show all ${sorted.length} posts`, `Afficher les ${sorted.length} publications`)}
         </button>
       )}
     </div>

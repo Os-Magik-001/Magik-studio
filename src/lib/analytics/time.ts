@@ -1,9 +1,21 @@
 // Days and hours in a page's own time zone. A "day" is always a calendar date, "2026-12-01".
+// What people read (weekday names, hours, dates) is in English or in French.
+
+import { localeOf, type Lang } from "@/lib/i18n";
 
 const DAY_MS = 86_400_000;
 
+// English, as the time zone formatter below writes them (it is read back, never shown).
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+const FR_WEEKDAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"] as const;
+const FR_WEEKDAYS_SHORT = ["Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam."] as const;
+
+// A weekday (0 = Sunday) as a label: "Monday" / "Lundi", or short: "Mon" / "Lun.". In the
+// middle of a French sentence, lower-case it.
+export const weekdayName = (w: number, lang: Lang = "en") => (lang === "fr" ? FR_WEEKDAYS : WEEKDAYS)[w];
+export const weekdayShort = (w: number, lang: Lang = "en") => (lang === "fr" ? FR_WEEKDAYS_SHORT : WEEKDAYS_SHORT)[w];
 
 export function validZone(zone: string | null | undefined): string {
   if (!zone) return "UTC";
@@ -61,19 +73,24 @@ export function instantAt(day: string, hour: number, minute: number, zone: strin
   return new Date(guess).toISOString();
 }
 
-// "6 pm", "9:30 am".
-export function clock(hour: number, minute = 0) {
+// "6 pm", "9:30 am". (French: "18 h", "9 h 30".)
+export function clock(hour: number, minute = 0, lang: Lang = "en") {
+  if (lang === "fr") return `${hour % 24} h${minute ? ` ${String(minute).padStart(2, "0")}` : ""}`;
   const h = ((hour + 11) % 12) + 1;
   return `${h}${minute ? `:${String(minute).padStart(2, "0")}` : ""} ${hour < 12 ? "am" : "pm"}`;
 }
 
-// "Dec 1", for a calendar date.
-export function shortDay(day: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+// "Dec 1" / "1 déc.", for a calendar date.
+const shortDays = new Map<Lang, Intl.DateTimeFormat>();
+export function shortDay(day: string, lang: Lang = "en") {
+  let f = shortDays.get(lang);
+  if (!f) shortDays.set(lang, (f = new Intl.DateTimeFormat(localeOf(lang), { month: "short", day: "numeric", timeZone: "UTC" })));
+  return f.format(new Date(`${day}T00:00:00Z`));
 }
 
-// "America/Toronto" as people say it: "Toronto time".
-export function zoneName(zone: string) {
+// "America/Toronto" as people say it: "Toronto time" / "Heure de Toronto".
+export function zoneName(zone: string, lang: Lang = "en") {
   if (zone === "UTC") return "UTC";
-  return `${zone.split("/").pop()!.replaceAll("_", " ")} time`;
+  const city = zone.split("/").pop()!.replaceAll("_", " ");
+  return lang === "fr" ? `Heure de ${city}` : `${city} time`;
 }

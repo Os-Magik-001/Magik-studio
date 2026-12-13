@@ -8,10 +8,15 @@ import { LocalDate } from "@/components/local-date";
 import { notificationHref } from "@/lib/notification-links";
 import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
+import { getT } from "@/lib/i18n-server";
 
-export const metadata: Metadata = { title: "Notifications" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Notifications", "Notifications") };
+}
 
 export default async function NotificationsPage() {
+  const t = await getT();
   const viewer = await getViewer();
   const supabase = await createClient();
   const { data: items } = await supabase
@@ -26,20 +31,20 @@ export default async function NotificationsPage() {
   return (
     <WindowPage>
       <PageHeader
-        title="Notifications"
-        description="New versions, comments, approvals, footage arrivals and production news."
+        title={t("Notifications", "Notifications")}
+        description={t("New versions, comments, approvals, footage and production news.", "Nouvelles versions, commentaires, approbations, images reçues et nouvelles de production.")}
         actions={
           unread > 0 ? (
             <form action={markNotificationsRead}>
               <Button type="submit" variant="secondary">
-                Mark all as read
+                {t("Mark all as read", "Tout marquer comme lu")}
               </Button>
             </form>
           ) : null
         }
       />
       {!items?.length ? (
-        <EmptyState title="You're all caught up" />
+        <EmptyState title={t("You're all caught up", "Vous êtes à jour")} />
       ) : (
         <ul className="divide-y divide-line overflow-hidden rounded-xl frost">
           {items.map((n) => {
@@ -48,11 +53,11 @@ export default async function NotificationsPage() {
               <div className="flex gap-3 px-5 py-3.5">
                 <span
                   className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", n.read_at ? "bg-transparent" : "bg-accent")}
-                  aria-label={n.read_at ? undefined : "Unread"}
+                  aria-label={n.read_at ? undefined : t("Unread", "Non lu")}
                 />
                 <div className="min-w-0 flex-1">
                   <div className={cx("text-sm", n.read_at ? "text-ink-2" : "font-medium text-ink")}>{n.title}</div>
-                  {n.body && <div className="mt-0.5 line-clamp-2 text-[13px] text-muted">{friendlyError(n.body)}</div>}
+                  {n.body && <div className="mt-0.5 line-clamp-2 text-[13px] text-muted">{friendlyError(n.body, t.lang)}</div>}
                 </div>
                 <span className="shrink-0 text-xs text-muted">
                   <LocalDate value={n.created_at} preset="short" />

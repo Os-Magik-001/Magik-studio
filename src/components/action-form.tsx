@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Button, cx } from "@/components/ui";
 import { useHydrated } from "@/components/local-date";
+import { useT } from "@/components/i18n";
 import type { ActionResult } from "@/lib/action-result";
 
 type Props = {
@@ -90,6 +91,7 @@ export function SubmitButton({
   // Until the page's JavaScript runs, the form would go out as a plain POST the page can't
   // answer: the button (and Enter in a field) waits for it, usually a fraction of a second.
   const ready = useHydrated();
+  const t = useT();
   return (
     <Button
       type="submit"
@@ -101,7 +103,7 @@ export function SubmitButton({
       name={name}
       value={value}
     >
-      {pending ? (pendingText ?? "Saving…") : children}
+      {pending ? (pendingText ?? t("Saving…", "Enregistrement…")) : children}
     </Button>
   );
 }

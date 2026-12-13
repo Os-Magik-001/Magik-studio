@@ -7,12 +7,14 @@ import { cx } from "@/components/ui";
 import { AppIcon } from "@/components/shell/app-icon";
 import { useDesktop } from "@/components/desktop/context";
 import type { Win } from "@/components/desktop/windows";
+import { useT } from "@/components/i18n";
 
 // The Dock: Home, then the role's apps, big, with their names; a dot under each app with open
 // windows, the focused one lit in gold. Minimized windows wait on the right. A right-click on
 // an app lists its windows.
 export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
   const d = useDesktop();
+  const t = useT();
   const router = useRouter();
   const items = [HOME, ...d.apps.filter((a) => a.dock !== false)];
   const focusedApp = d.wins.find((w) => w.id === d.focused)?.appId ?? (d.focused === null ? "home" : null);
@@ -70,7 +72,7 @@ export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
                   const r = e.currentTarget.getBoundingClientRect();
                   setMenu({ app, x: r.left + r.width / 2 });
                 }}
-                aria-label={app.id === "home" ? "Home: show the desktop" : running ? `${app.name}, open` : app.name}
+                aria-label={app.id === "home" ? t("Home: show the desktop", "Bureau : afficher le bureau") : running ? t(`${t(app.name)}, open`, `${t(app.name)}, ouverte`) : t(app.name)}
                 aria-current={on ? "page" : undefined}
                 className="dock-item group relative flex flex-col items-center gap-1 rounded-[18px] pb-1 focus-visible:outline-offset-0 sm:gap-1.5"
                 style={{ width: size.item }}
@@ -78,7 +80,7 @@ export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
                 <span className="dock-icon relative block" style={{ width: size.icon, height: size.icon }}>
                   <AppIcon icon={app.icon} size="fill" />
                 </span>
-                <span className={cx("dock-label max-w-full truncate px-0.5 text-[10.5px] font-medium sm:text-[11.5px]", on ? "text-accent" : "text-white/80")}>{app.name}</span>
+                <span className={cx("dock-label max-w-full truncate px-0.5 text-[10.5px] font-medium sm:text-[11.5px]", on ? "text-accent" : "text-white/80")}>{t(app.short ?? app.name)}</span>
                 <span
                   aria-hidden
                   className={cx(
@@ -129,6 +131,7 @@ function MinimizedTile({ win, size, onOpen }: { win: Win; size: { item: number; 
 // Right-click on an app: its windows, a new one, close them all.
 function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => void }) {
   const d = useDesktop();
+  const t = useT();
   const root = useRef<HTMLDivElement>(null);
   const wins = d.wins.filter((w) => w.appId === app.id);
 
@@ -153,7 +156,7 @@ function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => v
       className="glass-pop animate-pop-in pointer-events-auto fixed bottom-[118px] w-[240px] -translate-x-1/2 rounded-[14px] p-1.5 text-[13px] text-ink"
       style={{ left: Math.max(130, Math.min(x, window.innerWidth - 130)) }}
     >
-      <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-muted uppercase">{app.name}</p>
+      <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-muted uppercase">{t(app.name)}</p>
       {wins.map((w) => (
         <button
           key={w.uid}
@@ -180,7 +183,7 @@ function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => v
           }}
           className={item}
         >
-          Show all windows
+          {t("Show all windows", "Afficher toutes les fenêtres")}
         </button>
       )}
       <button
@@ -192,7 +195,7 @@ function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => v
         }}
         className={item}
       >
-        New window
+        {t("New window", "Nouvelle fenêtre")}
       </button>
       {wins.length > 0 && (
         <button
@@ -204,7 +207,7 @@ function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => v
           }}
           className={item}
         >
-          Close {wins.length > 1 ? `all ${wins.length} windows` : "the window"}
+          {wins.length > 1 ? t(`Close all ${wins.length} windows`, `Fermer les ${wins.length} fenêtres`) : t("Close the window", "Fermer la fenêtre")}
         </button>
       )}
     </div>

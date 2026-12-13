@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useT } from "@/components/i18n";
 
 // A color: the system picker on a swatch, and its hex code to type or paste.
 
@@ -8,6 +9,7 @@ const HEX = /^#?[0-9a-f]{6}$/i;
 
 export function ColorField({ label, hint, value, onChange }: { label: string; hint?: string; value: string; onChange: (hex: string) => void }) {
   const id = useId();
+  const t = useT();
   const [text, setText] = useState(value);
   const [shown, setShown] = useState(value);
   // A new colour from outside (a palette chip): show it in the hex field.
@@ -30,7 +32,7 @@ export function ColorField({ label, hint, value, onChange }: { label: string; hi
         />
         <input
           type="text"
-          aria-label={`${label}, hex code`}
+          aria-label={t(`${label}, hex code`, `${label}, code hexadécimal`)}
           value={text}
           spellCheck={false}
           maxLength={7}

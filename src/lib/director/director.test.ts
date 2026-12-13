@@ -2,11 +2,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { judge } from "./judge.ts";
+import { judge, takeWords } from "./judge.ts";
 import { advise, measuresOf, type Box, type Sample, type Watch } from "./coach.ts";
 import { clipName, makePlan, swapShot } from "./plan.ts";
 import { planFromScript } from "./script-plan.ts";
-import { SCENES, STORIES } from "./scenes.ts";
+import { SCENES, STORIES, localPlan, localShot } from "./scenes.ts";
 import type { Measures, Shot } from "./types.ts";
 
 const GOOD: Measures = { seconds: 6.4, width: 1080, height: 1920, faceSeen: 1, faceHeight: 0.2, headroom: 0.16, light: 120, blown: 0.01, contrast: 40, side: 0.2, shake: 0.002, noFaceCheck: false };
@@ -214,4 +214,53 @@ test("a recorded take's measures come from the looks taken while it was filmed",
   const none = measuresOf(looks({}, null), { seconds: 5, width: 1080, height: 1920, noFaceCheck: false });
   assert.equal(none.faceHeight, null);
   assert.equal(none.faceSeen, 0);
+});
+
+// ---------------------------------------------------------------- in French
+
+test("in French the director speaks French; the take's badge and note stay English for the record", () => {
+  const verdict = judge({ ...GOOD, faceHeight: 0.42, headroom: 0.03 }, face(), 1, "9:16", "fr");
+  assert.equal(verdict.badge, "too tight");
+  assert.equal(verdict.say, "Le plan est trop serré et il n'y a pas de place au-dessus de votre tête pour le texte. Reculez et recommencez.");
+  assert.deepEqual(verdict.findings.map((f) => f.label), ["Cadrage", "Espace au-dessus", "Lumière", "Stabilité", "Durée"]);
+  assert.equal(verdict.findings.find((f) => f.key === "headroom")?.value, "3 %");
+  assert.equal(judge({ ...GOOD, seconds: 1.2 }, face(), 1, "9:16", "fr").say, "C'était 1 seconde. Tenez le plan 5 secondes, puis arrêtez.");
+  const kept = judge({ ...GOOD, shake: 0.007, seconds: 26 }, face(), 1, "9:16", "fr");
+  assert.equal(kept.say, "C'est la bonne.");
+  assert.equal(kept.note, "a little shaky, long");
+  assert.equal(takeWords(kept.note!, "fr"), "un peu instable, longue");
+  assert.equal(takeWords("good shot", "fr"), "bonne prise");
+  assert.equal(takeWords("good shot", "en"), "good shot");
+});
+
+test("the live director gives its advice in French", () => {
+  const shot = face();
+  const atLeftOfFrame = looks({}, { x: 0.02, y: 0.3, w: 0.15, h: 0.12 });
+  assert.equal(advise(atLeftOfFrame, shot, WATCH, NOW, "fr").say, "Déplacez-vous un peu vers votre gauche.");
+  assert.equal(advise(atLeftOfFrame, shot, { ...WATCH, mirrored: false }, NOW, "fr").say, "Tournez un peu le téléphone vers la gauche.");
+  const ready = advise(looks(), shot, WATCH, NOW, "fr");
+  assert.equal(ready.key, "ready");
+  assert.equal(ready.say, "Bien. Restez comme ça.");
+  assert.equal(advise(looks({ light: 30 }), shot, WATCH, NOW, "fr").label, "trop sombre");
+});
+
+test("a plan shows in French but keeps its English for the clips' names", () => {
+  const plan = makePlan("journey", ["Kitchen"], "n");
+  const fr = localPlan(plan, "fr");
+  assert.equal(fr.story.name, "Difficulté, travail, victoire");
+  assert.deepEqual(fr.story.beats.map((b) => b.name), ["Difficulté", "Travail", "Victoire"]);
+  assert.deepEqual(fr.places, ["Cuisine"]);
+  assert.equal(fr.shots[0].place, "Cuisine");
+  assert.ok(fr.shots.every((s, i) => s.id === plan.shots[i].id && s.direction !== plan.shots[i].direction && s.title !== plan.shots[i].title));
+  assert.equal(localPlan(plan, "en"), plan);
+  assert.match(clipName(plan, plan.shots[2].id), /^03-struggle-kitchen-[a-z-]+\.mp4$/);
+  // A script's shot is the client's words: only the app's own fallbacks change.
+  const script = planFromScript(SCRIPT)!;
+  const [hook, , broll] = localPlan(script, "fr").shots;
+  assert.equal(hook.title, "The hook");
+  assert.equal(hook.setup, "Plan moyen, caméra à hauteur des yeux");
+  assert.equal(broll.place, "Sur le plateau");
+  assert.equal(broll.setup, "Plan de coupe : personne ne parle.");
+  assert.deepEqual(localPlan(script, "fr").story.beats.map((b) => b.name), ["Scènes", "Plans de coupe"]);
+  assert.equal(localShot(planFromScript({ title: "T", scenes: [{ setup: "Wide shot" }] })!.shots[0], "fr").title, "Scène 1");
 });

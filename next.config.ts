@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Local testing of several studios at once (tf.localhost, 127.0.0.1): dev only.
+  allowedDevOrigins: ["127.0.0.1", "*.localhost"],
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
