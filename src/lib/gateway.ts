@@ -14,7 +14,10 @@ async function token() {
 
 async function call(kind: "speech" | "transcription", model: string, body: unknown): Promise<Record<string, unknown> | null> {
   const key = await token();
-  if (!key) return null;
+  if (!key) {
+    console.error(`AI Gateway ${kind}: no token (no AI_GATEWAY_API_KEY, no OIDC token on the request)`);
+    return null;
+  }
   const response = await fetch(`${BASE}/${kind}-model`, {
     method: "POST",
     headers: {
@@ -27,7 +30,12 @@ async function call(kind: "speech" | "transcription", model: string, body: unkno
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   }).catch(() => null);
-  if (!response?.ok) return null;
+  if (!response?.ok) {
+    // What the gateway said, for the logs (never the token).
+    const said = response ? (await response.text().catch(() => "")).slice(0, 300) : "no answer";
+    console.error(`AI Gateway ${kind} ${model}: ${response?.status ?? "network"} ${said}`);
+    return null;
+  }
   return (await response.json().catch(() => null)) as Record<string, unknown> | null;
 }
 
