@@ -838,7 +838,8 @@ export function LiveCamera({
                     })}
                   </p>
                 ) : (
-                  <p className="text-[19px] leading-snug font-semibold @min-[40rem]:text-[22px]">{spoken(shot.lines)}</p>
+                  // Before rolling, the start of the line: the picture stays in view on a phone.
+                  <p className="line-clamp-3 text-[17px] leading-snug font-semibold sm:text-[20px]">{spoken(shot.lines).replace(/\s+\/\s+/g, " ")}</p>
                 ))}
             </div>
           )}

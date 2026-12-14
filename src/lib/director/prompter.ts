@@ -7,16 +7,23 @@ export type Phrases = { words: string[]; ends: number[] };
 
 // The line cut into phrases at its punctuation, eight words at most each.
 export function phrasesOf(text: string, max = 8): Phrases {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words: string[] = [];
   const ends: number[] = [];
   let count = 0;
-  words.forEach((word, i) => {
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    // A slash between beats of a script ("… exercices. / La plupart …") ends a phrase.
+    if (word === "/" || word === "|" || word === "//") {
+      if (count) ends.push(words.length);
+      count = 0;
+      continue;
+    }
+    words.push(word);
     count++;
     if (/[.,!?;:…]["»”)]?$/.test(word) || count >= max) {
-      ends.push(i + 1);
+      ends.push(words.length);
       count = 0;
     }
-  });
+  }
   if (words.length && ends[ends.length - 1] !== words.length) ends.push(words.length);
   return { words, ends };
 }

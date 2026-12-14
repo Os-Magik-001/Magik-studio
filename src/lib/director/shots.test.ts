@@ -230,3 +230,10 @@ test("a voice-over line isn't said on camera: the shot is read from what it show
   assert.equal(plan.shots[0].voiceOver, "Léa (VO): Montréal dort. Pas nous.");
   assert.equal(specOf(plan.shots[0]).focus, "place");
 });
+
+test("a slash between a script's beats ends a phrase of the prompter", async () => {
+  const { phrasesOf } = await import("./prompter.ts");
+  const p = phrasesOf("Commence par ces 2 exercices. / La plupart des blessures");
+  assert.deepEqual(p.words.includes("/"), false);
+  assert.deepEqual(p.ends, [5, 9]);
+});
