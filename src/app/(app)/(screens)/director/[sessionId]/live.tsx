@@ -249,11 +249,15 @@ export function LiveCamera({
     l.matchSince = 0;
   }, [shot, spec, skill, phrases]);
 
-  // The models a shot of hands or of a thing needs: fetched once, while the camera starts.
+  // The models a shot of hands or of a thing needs: fetched once, while the camera starts. On a
+  // phone, only when the shot in front of the camera needs them: each one takes memory, and an
+  // iPhone that runs short reloads the page.
+  const handsNow = needs.hands && (!isPhone() || spec.focus === "hands");
+  const thingsNow = needs.things && (!isPhone() || spec.focus === "object" || spec.props.length > 0);
   useEffect(() => {
-    if (needs.hands) void handsModel().then((m) => (live.current.hands = m));
-    if (needs.things) void thingsModel().then((m) => (live.current.things = m));
-  }, [needs.hands, needs.things]);
+    if (handsNow) void handsModel().then((m) => (live.current.hands = m));
+    if (thingsNow) void thingsModel().then((m) => (live.current.things = m));
+  }, [handsNow, thingsNow]);
 
   // The camera and the microphone; the models that read the face and the body; the phone's level.
   useEffect(() => {
@@ -298,6 +302,8 @@ export function LiveCamera({
         if (cancelled) return stopAll(got);
       }
       stream.current = got;
+      // The phone took the camera back (a call, another app): open it again.
+      got.getVideoTracks()[0]?.addEventListener("ended", () => !cancelled && document.visibilityState === "visible" && setAttempt((a) => a + 1));
       const settings = got.getVideoTracks()[0]?.getSettings();
       setMirrored(settings?.facingMode ? settings.facingMode === "user" : !isPhone() || facing === "user");
       const el = video.current!;
@@ -349,14 +355,34 @@ export function LiveCamera({
     [],
   );
 
-  // The screen stays on while filming, and the page under the camera doesn't scroll.
+  // The screen stays on while filming, and the page under the camera doesn't scroll. The phone
+  // drops the screen lock whenever the page goes to the background (a call, a notification, the
+  // camera app): it is asked for again on coming back. So is the camera, if the phone stopped it.
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
     const nav = navigator as Navigator & { wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> } };
-    nav.wakeLock?.request("screen").then((l) => (lock = l)).catch(() => {});
+    const keepAwake = () => {
+      if (gone || document.visibilityState !== "visible") return;
+      nav.wakeLock
+        ?.request("screen")
+        .then((l) => (gone ? void l.release().catch(() => {}) : (lock = l)))
+        .catch(() => {});
+    };
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      keepAwake();
+      const tracks = stream.current?.getVideoTracks() ?? [];
+      if (live.current.phase !== "failed" && live.current.phase !== "starting" && (!tracks.length || tracks.some((track) => track.readyState === "ended"))) setAttempt((a) => a + 1);
+      else void video.current?.play().catch(() => {});
+    };
+    keepAwake();
+    document.addEventListener("visibilitychange", back);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
+      gone = true;
+      document.removeEventListener("visibilitychange", back);
       void lock?.release().catch(() => {});
       document.body.style.overflow = overflow;
     };
@@ -522,8 +548,10 @@ export function LiveCamera({
       let things: ReturnType<typeof readThings> | undefined;
       if (wantFace || wantBody || wantHands || wantThings) {
         const t0 = performance.now();
-        large.width = 360;
-        large.height = Math.round((360 * l.crop.h) / l.crop.w);
+        // Resized only when the shape changes (see grey() in check.ts: an iPhone runs out of memory).
+        const tall = Math.round((360 * l.crop.h) / l.crop.w);
+        if (large.width !== 360) large.width = 360;
+        if (large.height !== tall) large.height = tall;
         large.getContext("2d")!.drawImage(el, l.crop.x, l.crop.y, l.crop.w, l.crop.h, 0, 0, large.width, large.height);
         try {
           if (wantFace) {

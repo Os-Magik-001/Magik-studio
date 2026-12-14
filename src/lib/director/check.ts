@@ -60,8 +60,10 @@ export type Grey = { data: Uint8Array; w: number; h: number };
 export function grey(video: HTMLVideoElement, canvas: HTMLCanvasElement, width: number, crop: Crop = whole(video)): Grey {
   const w = width;
   const h = Math.max(2, Math.round((width * crop.h) / Math.max(1, crop.w)));
-  canvas.width = w;
-  canvas.height = h;
+  // Resized only when the size changes: each resize drops the canvas's memory and makes a new
+  // one, and ten times a second that runs an iPhone out of memory (Safari then reloads the page).
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   const context = canvas.getContext("2d", { willReadFrequently: true })!;
   context.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
   const rgba = context.getImageData(0, 0, w, h).data;
