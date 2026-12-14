@@ -10,7 +10,7 @@ import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
 import { specOf } from "@/lib/director/grammar";
 import { betterShot } from "@/lib/director/recognize";
 import { hush, speak, warm } from "@/lib/director/voice";
-import { askToSense } from "@/lib/director/ear";
+import { askCamera } from "@/lib/director/camera";
 import { spoken, type Score } from "@/lib/director/pro";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
@@ -198,9 +198,16 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     if (target) say(lineFor(target, shots.indexOf(target)));
   };
 
+  // The live camera, asked for first thing in the tap that opens it: Safari only asks from a tap.
+  const openCamera = () => {
+    askCamera(shot.camera === "front" ? "user" : "environment");
+    setCamera(true);
+  };
+
   const start = () => {
-    // The phone's level sensors ask for permission, and only from a tap.
-    void askToSense();
+    // The camera first; the phone's level sensors ask later, from the set checklist's Ready.
+    const live = canFilmLive();
+    if (live) askCamera(shot.camera === "front" ? "user" : "environment");
     warm(
       lang === "fr"
         ? ["Parfait. On tourne. Regardez l'objectif.", "Parfait. On tourne.", "Bien. Restez comme ça.", "C'est la bonne."]
@@ -209,7 +216,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     );
     setStarted(true);
     // The live camera when this device has one the browser can use; the camera app otherwise.
-    if (canFilmLive()) setCamera(true);
+    if (live) setCamera(true);
     say(lineFor(shot, index));
   };
   const filmingLive = camera && started && !(allKept && !picked && !checked);
@@ -344,7 +351,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
             <p className="text-[12.5px] text-muted">
               <span className="hidden @min-[60rem]:inline">{t("Film on your phone, then choose the clip here, or drop it on this window.", "Filmez avec votre téléphone, puis choisissez le clip ici ou déposez-le dans cette fenêtre.")} </span>
               {canFilmLive() && (
-                <button type="button" onClick={() => setCamera(true)} className="font-medium text-accent">
+                <button type="button" onClick={openCamera} className="font-medium text-accent">
                   {t("Film here with the live camera", "Filmer ici avec la caméra en direct")}
                 </button>
               )}
@@ -378,6 +385,11 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               }}
               onTake={(file, look) => void liveTake(file, look)}
               onClose={() => setCamera(false)}
+              // Blocked: the phone's own camera app, which needs no permission from the browser.
+              onCameraApp={() => {
+                setCamera(false);
+                input.current?.click();
+              }}
               onShot={(step) => goTo(shots[Math.max(0, Math.min(shots.length - 1, index + step))] ?? null)}
               report={
                 checked && verdict ? (

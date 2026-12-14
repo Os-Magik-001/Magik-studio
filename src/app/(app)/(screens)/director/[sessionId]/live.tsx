@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BellOff, ChevronLeft, ChevronRight, CircleAlert, Clapperboard, Eye, Mic, Ruler, Sparkles, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
+import { BellOff, ChevronLeft, ChevronRight, Clapperboard, Eye, Mic, Ruler, Sparkles, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { faceDetector, findFace, flowOf, frameLight, grey, shift, type Crop, type Grey, type Look } from "@/lib/director/check";
 import { advise, measuresOf, speakingOf, type Advice, type Box, type Sample } from "@/lib/director/coach";
 import { TEXT_ROOM } from "@/lib/director/judge";
 import { eyes, handsModel, readBody, readFace, readHands, readThings, thingsModel } from "@/lib/director/vision";
-import { askToSense, balance, listen, recordSound, type Ear } from "@/lib/director/ear";
+import { askToSense, balance, listen, recordSound, senseNeedsTap, type Ear } from "@/lib/director/ear";
+import { SOUND, askCamera, audioSession, cameraFor, stopAll, videoFor, type Facing } from "@/lib/director/camera";
+import { CameraHelp } from "../camera-help";
 import { scriptMatch, spoken, wordsOf } from "@/lib/director/pro";
 import { specOf, type Focus, type Size } from "@/lib/director/grammar";
 import { seenOver } from "@/lib/director/recognize";
@@ -56,11 +58,6 @@ export const canFilmLive = () => typeof window !== "undefined" && !!navigator.me
 const linesLang = (text: string, fallback: "en" | "fr") =>
   /[àâçéèêëîïôûùüœ]|(?<!\p{L})(le|la|les|et|est|une|des|on|nous|vous|je|tu|pas|pour|avec|ici)(?!\p{L})/iu.test(text) ? "fr" : /(?<!\p{L})(the|and|is|you|we|our|with|for)(?!\p{L})/iu.test(text) ? "en" : fallback;
 
-// Safari's audio session (iPhone): recording and playing at once, so the director's voice isn't
-// pushed down to the earpiece while the microphone is open.
-type AudioSession = { type: string };
-const audioSession = () => (typeof navigator !== "undefined" ? (navigator as Navigator & { audioSession?: AudioSession }).audioSession : undefined);
-
 // A lens for the shot's zoom on a phone's back camera, by the name the phone gives it.
 async function lensFor(zoom: Shot["zoom"]): Promise<string | null> {
   if (zoom === "1x") return null;
@@ -89,6 +86,7 @@ export function LiveCamera({
   onRecordStart,
   onTake,
   onClose,
+  onCameraApp,
   onShot,
   report,
 }: {
@@ -106,6 +104,8 @@ export function LiveCamera({
   onRecordStart: () => void;
   onTake: (file: File, look: Look) => void;
   onClose: () => void;
+  // The camera is blocked: film with the phone's own camera app instead.
+  onCameraApp?: () => void;
   // The shot before or after this one.
   onShot?: (step: -1 | 1) => void;
   // The review of the take just filmed, shown over the camera.
@@ -116,7 +116,10 @@ export function LiveCamera({
   const stream = useRef<MediaStream | null>(null);
   const [phase, setPhase] = useState<Phase>("starting");
   const [problem, setProblem] = useState<string | null>(null);
-  const [facing, setFacing] = useState<"user" | "environment">(shot.camera === "front" ? "user" : "environment");
+  // Why the camera didn't open (the browser's error name), and how many times it was asked.
+  const [failure, setFailure] = useState<{ error: string; tries: number } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [facing, setFacing] = useState<Facing>(shot.camera === "front" ? "user" : "environment");
   const [auto, setAuto] = useState(true);
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [face, setFace] = useState<Box | null>(null);
@@ -134,7 +137,9 @@ export function LiveCamera({
   // The prompter's place in the line while it is said.
   const [wordAt, setWordAt] = useState(0);
   // Before the first take of a film: the set checklist (the lens, the phone's calls, the light).
+  // On an iPhone its Ready is also the tap that asks for the phone's level, once per page.
   const [setup, setSetup] = useState(() => {
+    if (senseNeedsTap()) return true;
     try {
       return !sessionStorage.getItem(`magik.director.setup.${filmId}`);
     } catch {
@@ -246,39 +251,23 @@ export function LiveCamera({
     const open = async () => {
       setStage("starting");
       setProblem(null);
-      stream.current?.getTracks().forEach((track) => track.stop());
+      if (stream.current) stopAll(stream.current);
+      stream.current = null;
       live.current.ear?.close();
       live.current.ear = null;
-      const session = audioSession();
-      try {
-        if (session) session.type = "play-and-record";
-      } catch {}
-      const videoWanted: MediaTrackConstraints = { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
-      // The sound as a camera records it: no call-style processing, which thins the voice and,
-      // on an iPhone, turns the director's own voice down to the earpiece.
-      const audioWanted: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
-      let got: MediaStream | null = null;
-      try {
-        got = await navigator.mediaDevices.getUserMedia({ video: videoWanted, audio: audioWanted });
-      } catch {
-        try {
-          got = await navigator.mediaDevices.getUserMedia({ video: videoWanted, audio: false });
-        } catch (e) {
-          if (cancelled) return;
-          const name = e instanceof DOMException ? e.name : "";
-          const tt = live.current.t;
-          setProblem(
-            name === "NotAllowedError"
-              ? tt("The camera isn't allowed. Allow it in your browser's settings for this site, then try again.", "La caméra n'est pas autorisée. Autorisez-la dans les réglages de votre navigateur pour ce site, puis réessayez.")
-              : name === "NotFoundError"
-                ? tt("No camera found on this device.", "Aucune caméra trouvée sur cet appareil.")
-                : tt("The camera couldn't start. Close other apps using it, then try again.", "La caméra n'a pas pu démarrer. Fermez les autres apps qui l'utilisent, puis réessayez."),
-          );
-          setStage("failed");
-          return;
-        }
+      // The camera asked for in the tap that opened this screen (or switched the camera, or tried
+      // again): Safari only asks from a tap.
+      const opened = await cameraFor(facing);
+      if ("error" in opened) {
+        if (cancelled) return;
+        setFailure((f) => ({ error: opened.error, tries: (f?.tries ?? 0) + 1 }));
+        setStage("failed");
+        return;
       }
-      if (cancelled) return got.getTracks().forEach((track) => track.stop());
+      let got = opened.stream;
+      if (cancelled) return stopAll(got);
+      setFailure(null);
+      const videoWanted = videoFor(facing);
       // The shot's lens on a phone (0.5x ultra wide, 2x tele) once the camera is allowed and its
       // lenses have names; the main lens when it has none.
       if (lens !== "1x") {
@@ -286,8 +275,9 @@ export function LiveCamera({
         const current = got.getVideoTracks()[0]?.getSettings().deviceId;
         if (id && id !== current) {
           try {
-            const other = await navigator.mediaDevices.getUserMedia({ video: { ...videoWanted, facingMode: undefined, deviceId: { exact: id } }, audio: audioWanted });
-            got.getTracks().forEach((track) => track.stop());
+            const hasSound = got.getAudioTracks().length > 0;
+            const other = await navigator.mediaDevices.getUserMedia({ video: { ...videoWanted, facingMode: undefined, deviceId: { exact: id } }, audio: hasSound ? SOUND : false });
+            stopAll(got);
             got = other;
           } catch {}
         } else if (!id && lens === "2x") {
@@ -295,7 +285,7 @@ export function LiveCamera({
           const range = (track?.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined)?.zoom;
           if (range && range.max >= 2) await track.applyConstraints({ advanced: [{ zoom: 2 } as MediaTrackConstraintSet] }).catch(() => {});
         }
-        if (cancelled) return got.getTracks().forEach((track) => track.stop());
+        if (cancelled) return stopAll(got);
       }
       stream.current = got;
       const settings = got.getVideoTracks()[0]?.getSettings();
@@ -312,9 +302,23 @@ export function LiveCamera({
     return () => {
       cancelled = true;
     };
-  }, [facing, lens, setStage]);
+  }, [facing, lens, attempt, setStage]);
 
-  useEffect(() => void askToSense(), []);
+  // The phone's level where it needs no permission; an iPhone asks from the set checklist's Ready.
+  useEffect(() => void askToSense(false), []);
+
+  // Asking again, or the other camera: from the tap, first thing.
+  const retry = () => {
+    if (stream.current) stopAll(stream.current);
+    askCamera(facing);
+    setAttempt((a) => a + 1);
+  };
+  const switchCamera = () => {
+    const next: Facing = facing === "user" ? "environment" : "user";
+    if (stream.current) stopAll(stream.current);
+    askCamera(next);
+    setFacing(next);
+  };
 
   useEffect(
     () => () => {
@@ -357,6 +361,8 @@ export function LiveCamera({
     return () => clearTimeout(id);
   }, [setup]);
   const ready = () => {
+    // An iPhone asks for its level sensors from a tap, and this one comes after the camera's question.
+    void askToSense();
     try {
       sessionStorage.setItem(`magik.director.setup.${filmId}`, "1");
     } catch {}
@@ -713,7 +719,7 @@ export function LiveCamera({
   return createPortal(
     <div className="director-camera fixed inset-x-0 top-0 z-[9600] flex h-dvh flex-col bg-black text-white" role="dialog" aria-label={t("Camera", "Caméra")}>
       {/* The top bar: close, the shot, the voice, the camera. */}
-      <div className="director-camera-bar flex shrink-0 items-center gap-1.5 px-2.5 pt-[max(8px,env(safe-area-inset-top))] pb-1.5">
+      <div className="director-camera-bar relative z-30 flex shrink-0 items-center gap-1.5 px-2.5 pt-[max(8px,env(safe-area-inset-top))] pb-1.5">
         <button type="button" onClick={onClose} disabled={recording} aria-label={t("Close the camera", "Fermer la caméra")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
           <X size={19} aria-hidden />
         </button>
@@ -757,7 +763,7 @@ export function LiveCamera({
             </div>
           )}
         </div>
-        <button type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")} disabled={recording} aria-label={t("Switch camera", "Changer de caméra")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
+        <button type="button" onClick={switchCamera} disabled={recording} aria-label={t("Switch camera", "Changer de caméra")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
           <SwitchCamera size={18} aria-hidden />
         </button>
       </div>
@@ -850,12 +856,6 @@ export function LiveCamera({
               {t("Checking your line against the script…", "Je compare votre réplique au script…")}
             </span>
           )}
-          {phase === "failed" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 p-6 text-center">
-              <CircleAlert size={22} className="text-warning" aria-hidden />
-              <p className="text-[14px]">{problem}</p>
-            </div>
-          )}
 
           {/* Before the first take: the set, in three pictures. */}
           {setup && phase !== "failed" && (
@@ -910,6 +910,9 @@ export function LiveCamera({
         )}
         {problem && phase !== "failed" && <p className="text-[12.5px] text-warning">{problem}</p>}
       </div>
+
+      {/* The camera didn't open: why, the steps to allow it here, and the ways on. */}
+      {phase === "failed" && <CameraHelp error={failure?.error ?? "Error"} tries={failure?.tries ?? 1} onRetry={retry} onCameraApp={onCameraApp} />}
     </div>,
     document.body,
   );

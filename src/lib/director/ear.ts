@@ -66,15 +66,24 @@ export function recordSound(stream: MediaStream): { stop: () => Promise<Blob | n
   }
 }
 
-// The phone's balance. iPhones ask first, and only from a tap: call askToSense() from the button
-// that starts filming.
+// The phone's balance. iPhones ask first, and only from a tap of its own: an iPhone shows one
+// permission question at a time, so askToSense() is called from a tap after the camera's
+// question (the set checklist's Ready), never from the tap that opens the camera.
 let gravity: { x: number; y: number; z: number } | null = null;
 let watching = false;
+let asked = false;
 const ios = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const motion = () => (typeof window === "undefined" ? undefined : (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent);
 
-export async function askToSense() {
-  const Motion = (window as unknown as { DeviceMotionEvent?: { requestPermission?: () => Promise<string> } }).DeviceMotionEvent;
-  if (Motion?.requestPermission) await Motion.requestPermission().catch(() => "denied");
+// Whether this page still has to ask for the phone's level from a tap (an iPhone, not asked yet).
+export const senseNeedsTap = () => !asked && !!motion()?.requestPermission;
+
+export async function askToSense(fromTap = true) {
+  const Motion = motion();
+  if (fromTap && !asked && Motion?.requestPermission) {
+    asked = true;
+    await Motion.requestPermission().catch(() => "denied");
+  }
   if (watching || typeof window === "undefined") return;
   watching = true;
   window.addEventListener("devicemotion", (e) => {
