@@ -8,7 +8,8 @@ import { BLOWN, DARK, SHAKY, TEXT_ROOM, framingFault, orientationFault } from ".
 import type { Aspect, Measures, Shot } from "./types.ts";
 import { EMPTY_PRO, type ProMeasures, type Voice } from "./pro.ts";
 import { specOf, type Spec } from "./grammar.ts";
-import { seenOver, shotAdvice, type BodyCut, type Flow, type HandsSeen, type Thing } from "./recognize.ts";
+import { seenOver, shotAdvice, thingOf, type BodyCut, type Flow, type HandsSeen, type Thing } from "./recognize.ts";
+import { skillFor } from "./skills.ts";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -200,6 +201,8 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
     if (turned === "sideways") return { key: "sideways", say: w("Turn the phone on its side.", "Tournez le téléphone sur le côté."), label: w("turn it sideways", "sur le côté"), ready: false };
   }
 
+  const spec = specOf(shot);
+  const skill = skillFor(shot, spec);
   const light = median(recent.map((s) => s.light));
   if (light < DARK) return { key: "dark", say: w("It's too dark. Face a window or turn on a lamp.", "C'est trop sombre. Placez-vous face à une fenêtre ou allumez une lampe."), label: w("too dark", "trop sombre"), ready: false };
   if (median(recent.map((s) => s.blown)) > BLOWN) return { key: "blown", say: w("Too bright. Step out of the direct light.", "Trop de lumière. Sortez de la lumière directe."), label: w("too bright", "trop clair"), ready: false };
@@ -210,8 +213,11 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
   // Held flat for a shot from above, the phone has no horizon to level.
   const flat = pitch !== null && Math.abs(pitch) > 55;
   if (lean !== null && lean > 5 && !flat) return { key: "level", say: w("The phone is tilted. Hold it straight, level with the floor.", "Le téléphone penche. Tenez-le bien droit, à niveau."), label: w(`tilted ${Math.round(lean)}°`, `penché ${Math.round(lean)}°`), ready: false };
+  // A building or a room: its walls and door frames must stand straight.
+  if (skill.level && lean !== null && lean > 2.5 && !flat) return { key: "level", say: w("Straighten the phone a little: the walls must stand straight.", "Redressez un peu le téléphone : les murs doivent être bien droits."), label: w(`tilted ${Math.round(lean)}°`, `penché ${Math.round(lean)}°`), ready: false };
 
-  if (shot.subject === "face" && watch.faceCheck) {
+  // Someone walking in starts on an empty frame: no face yet is the shot, not a fault.
+  if (shot.subject === "face" && watch.faceCheck && !skill.emptyStart) {
     const looked = recent.filter((s) => s.face !== undefined);
     const faces = looked.map((s) => s.face).filter((f): f is Box => !!f);
     if (looked.length >= 3 && faces.length / looked.length < 0.5) return { key: "noface", say: w("I can't see a face yet. Get in the frame, or press record if the shot hides it.", "Je ne vois pas encore de visage. Entrez dans le cadre, ou lancez l'enregistrement si le plan le cache."), label: w("no face in view", "aucun visage"), ready: false };
@@ -237,9 +243,17 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
   }
 
   // The script's shot: what it is of, how big, the angle (recognize.ts).
-  const spec = specOf(shot);
   const match = shotAdvice(recent, spec, { phone: watch.phone, mirrored: watch.mirrored }, lang);
   if (match) return { ...match, ready: !!watch.relax || !!match.soft };
+
+  // A product goes in the middle of the frame.
+  if (skill.centered) {
+    const middles = recent.map((s) => (s.things ? thingOf(s.things, spec) : null)).filter((t): t is Thing => !!t).map((t) => t.box.x + t.box.w / 2);
+    if (middles.length >= 3) {
+      const middle = median(middles);
+      if (middle < 0.3 || middle > 0.7) return { key: "center", say: w("Put it in the middle of the frame.", "Mettez-le au centre du cadre."), label: w("in the middle", "au centre"), ready: true, soft: true };
+    }
+  }
 
   if (shot.subject === "face" && shot.framing !== "wide") {
     const eyes = mid(values(recent, (s) => s.eyes));
@@ -254,6 +268,8 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
   const moves = recent.map((s) => s.move).filter((m): m is [number, number] => !!m);
   const width = recent.find((s) => s.width)?.width ?? 240;
   if (moves.length >= 4 && shakeOf(moves, width) > SHAKY) return { key: "shaky", say: w("Hold the phone steady, or rest it against something.", "Tenez le téléphone bien stable, ou appuyez-le contre quelque chose."), label: w("shaky", "instable"), ready: false };
+  // A small detail, or the same frame twice: stiller than usual.
+  if (skill.still && moves.length >= 4 && shakeOf(moves, width) > SHAKY * 0.6) return { key: "shaky", say: w("Brace your elbows and hold very still.", "Appuyez vos coudes et restez très immobile."), label: w("hold still", "immobile"), ready: false };
 
   return { key: "ready", say: w("Good. Hold it there.", "Bien. Restez comme ça."), label: w("looks right", "c'est bon"), ready: true };
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Clapperboard, Plus } from "lucide-react";
+import { ChevronDown, Clapperboard, GraduationCap, Plus } from "lucide-react";
 import { requireApp } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -11,6 +11,7 @@ import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { filmViewer, planOf } from "@/lib/director/access";
 import { localStory, placeName } from "@/lib/director/scenes";
+import { SKILL_LIST } from "@/lib/director/skills";
 import type { Plan } from "@/lib/director/types";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -145,6 +146,26 @@ export default async function DirectorPage() {
           })}
         </ul>
       )}
+
+      {/* What the director knows: the shot recipes it films with, folded away. */}
+      <details className="group frost mt-7 rounded-[18px] px-4 py-3.5">
+        <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+          <GraduationCap size={18} className="shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14.5px] font-semibold text-ink">{t("The director's skills", "Les savoir-faire du réalisateur")}</span>
+            <span className="block text-[12.5px] text-muted">{t(`${SKILL_LIST.length} ways a professional films a shot, used on set`, `${SKILL_LIST.length} façons de filmer comme un pro, utilisées en tournage`)}</span>
+          </span>
+          <ChevronDown size={17} className="shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <ul className="mt-3.5 grid gap-2 @min-[44rem]:grid-cols-2">
+          {SKILL_LIST.map((skill) => (
+            <li key={skill.id} className="rounded-[14px] bg-white/[0.05] px-3.5 py-2.5">
+              <p className="text-[13.5px] font-semibold text-ink">{t(skill.name)}</p>
+              <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{t(skill.why)}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
     </WindowPage>
   );
 }

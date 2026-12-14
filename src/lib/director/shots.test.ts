@@ -75,13 +75,18 @@ test("a scriptwriter's structured shot is saved with the plan's shot", () => {
   assert.equal(plan.shots[0].framing, "close");
 });
 
-test("a person's size is where the frame cuts the body", () => {
-  assert.equal(personSize({ x: 0.2, y: 0.1, w: 0.6, h: 0.55 }, null), "ecu");
+test("a person's size is where the frame's bottom falls on the body, in head heights", () => {
+  // The chin cut off: just the eyes and mouth.
+  assert.equal(personSize({ x: 0.15, y: 0.05, w: 0.7, h: 0.75 }, null), "ecu");
+  // Two heads: the face and the neck.
   assert.equal(personSize({ x: 0.3, y: 0.2, w: 0.4, h: 0.35 }, { cut: "shoulders", span: 0.9 }), "cu");
-  assert.equal(personSize({ x: 0.4, y: 0.2, w: 0.2, h: 0.17 }, { cut: "shoulders", span: 0.8 }), "mcu");
-  assert.equal(personSize({ x: 0.4, y: 0.15, w: 0.15, h: 0.12 }, { cut: "hips", span: 0.8 }), "ms");
-  assert.equal(personSize({ x: 0.45, y: 0.1, w: 0.1, h: 0.08 }, { cut: "knees", span: 0.85 }), "mws");
-  assert.equal(personSize(null, { cut: "ankles", span: 0.8 }), "ws");
+  assert.equal(personSize({ x: 0.38, y: 0.22, w: 0.24, h: 0.24 }, { cut: "shoulders", span: 0.8 }), "mcu");
+  assert.equal(personSize({ x: 0.4, y: 0.15, w: 0.15, h: 0.15 }, { cut: "hips", span: 0.8 }), "ms");
+  assert.equal(personSize({ x: 0.45, y: 0.1, w: 0.1, h: 0.11 }, { cut: "knees", span: 0.85 }), "mws");
+  // A desk hides the legs: the head's size still says the frame goes down to the knees and past.
+  assert.equal(personSize(null, { cut: "hips", span: 0.4, head: { h: 0.1, top: 0.3 } }), "ws");
+  // Feet in the frame: head to toe at least, whatever the head says.
+  assert.equal(personSize({ x: 0.4, y: 0.15, w: 0.15, h: 0.15 }, { cut: "ankles", span: 0.8 }), "ws");
   assert.equal(personSize(null, { cut: "ankles", span: 0.25 }), "ews");
   assert.equal(personSize(null, null), null);
   assert.equal(angleOf(-80), "top");

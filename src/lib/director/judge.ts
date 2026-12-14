@@ -6,6 +6,7 @@ import type { Aspect, Finding, Framing, Measures, Shot, Verdict } from "./types.
 import { review, type Score } from "./pro.ts";
 import { specOf } from "./grammar.ts";
 import { checkShot } from "./recognize.ts";
+import { skillFor } from "./skills.ts";
 
 // Text cards sit above the head: they need this much of the frame's height.
 export const TEXT_ROOM = 0.12;
@@ -89,6 +90,7 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   const fr = lang === "fr";
   const w = (en: string, french: string) => (fr ? french : en);
   const pct = (v: number) => `${Math.round(v * 100)}${fr ? " %" : "%"}`;
+  const skill = skillFor(shot);
   const secs = (v: number) => (fr ? `${v.toFixed(1).replace(".", ",")} s` : `${v.toFixed(1)}s`);
   const findings: Finding[] = [];
   // The first thing wrong is the one to fix: one instruction at a time.
@@ -147,8 +149,9 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   }
 
   // A face that fills the frame moves the whole picture when the person does: it takes more
-  // before that counts as the phone shaking.
-  const slack = m.faceHeight !== null && m.faceHeight > 0.3 ? 2.2 : 1;
+  // before that counts as the phone shaking. A camera walking with the action sways by design; a
+  // small detail or a before/after must be stiller than usual.
+  const slack = (m.faceHeight !== null && m.faceHeight > 0.3 ? 2.2 : 1) * (skill.sway ?? 1) * (skill.still ? 0.75 : 1);
   const shaky = m.shake > SHAKY * slack;
   const wobble = !shaky && m.shake > WOBBLE * slack;
   findings.push({ key: "steadiness", label: w("Steadiness", "Stabilité"), value: shaky ? w("shaky", "instable") : wobble ? w("a little shaky", "un peu instable") : w("steady", "stable"), ok: !shaky });
@@ -158,7 +161,7 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   if (!fault && m.seconds > Math.max(20, shot.hold * 4)) note = note ? `${note}, long` : "long: trim it";
 
   // The craft: script, voice, eyes, body, emotion, horizon, light on the face.
-  const pro = m.pro ? review(m.pro, shot, lang) : null;
+  const pro = m.pro ? review(m.pro, shot, lang, { eyesOff: skill.eyesOff }) : null;
   const scores: Score[] = pro?.scores ?? [];
   // The picture's own checks become scores too, so every take reads the same way.
   const has = (key: Score["key"]) => scores.some((s) => s.key === key);

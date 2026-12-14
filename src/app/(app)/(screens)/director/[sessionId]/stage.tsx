@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowRight, Check, CircleAlert, Clapperboard, Eye, FileInput, Focus, Gauge, Loader, Mic, RefreshCw, RotateCcw, Scissors, Shuffle, Smile, Sparkles, Square, Sun, User, Video, Volume2, VolumeX, Waves } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Clapperboard, Eye, FileInput, Focus, Gauge, GraduationCap, Loader, Mic, RefreshCw, RotateCcw, Scissors, Shuffle, Smile, Sparkles, Square, Sun, User, Video, Volume2, VolumeX, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
@@ -9,6 +9,7 @@ import { lookAt, type Look } from "@/lib/director/check";
 import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
 import { specOf } from "@/lib/director/grammar";
 import { betterShot } from "@/lib/director/recognize";
+import { beforeOf, skillFor } from "@/lib/director/skills";
 import { hush, speak, warm } from "@/lib/director/voice";
 import { askCamera } from "@/lib/director/camera";
 import { spoken, type Score } from "@/lib/director/pro";
@@ -88,10 +89,10 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     if (!sound) return;
     speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) }, lang);
   };
-  // The shot's direction; the hook (the first shot, when it is said to camera) is the one that
-  // keeps people from scrolling past.
+  // The shot's direction and the one thing its skill says matters most; the hook (the first shot,
+  // when it is said to camera) is the one that keeps people from scrolling past.
   const lineFor = (s: Shot, i: number) =>
-    `${i === 0 ? t("First shot.", "Premier plan.") : i === shots.length - 1 ? t("Last shot.", "Dernier plan.") : t("Next shot.", "Plan suivant.")} ${s.direction}${i === 0 && s.lines ? t(" It's the hook: start strong on the very first word.", " C'est l'accroche : commencez fort dès le premier mot.") : ""}`;
+    `${i === 0 ? t("First shot.", "Premier plan.") : i === shots.length - 1 ? t("Last shot.", "Dernier plan.") : t("Next shot.", "Plan suivant.")} ${s.direction}${i === 0 && s.lines ? t(" It's the hook: start strong on the very first word.", " C'est l'accroche : commencez fort dès le premier mot.") : ` ${t(skillFor(s).say)}`}`;
   // "Two more." after a kept take.
   const more = (n: number) => (n === 0 ? t("That was the last one.", "C'était le dernier.") : t(`${COUNT[n] ?? n} more.`, n === 1 ? "Plus qu'un." : `Plus que ${COUNT_FR[n] ?? n}.`));
 
@@ -242,6 +243,9 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     });
 
   const verdict = checked?.verdict ?? null;
+  // A before/after: the kept "before" frame, to line the "after" up on it.
+  const before = beforeOf(shot, shots);
+  const ghost = before ? (kept.get(before.id)?.thumb ?? null) : null;
   const footage = shots.reduce((total, s) => total + s.hold, 0);
   const face = checked?.look.face ?? null;
   const room = checked?.look.measures.headroom ?? null;
@@ -391,10 +395,12 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                 input.current?.click();
               }}
               onShot={(step) => goTo(shots[Math.max(0, Math.min(shots.length - 1, index + step))] ?? null)}
+              ghost={ghost}
               report={
                 checked && verdict ? (
                   <TakeReport
                     verdict={verdict}
+                    bonus={t(skillFor(checked.shot).bonus)}
                     elsewhere={elsewhere ? { index: shots.indexOf(elsewhere.shot), title: elsewhere.shot.title, file: () => void fileAs(elsewhere.shot) } : null}
                     last={left === 0 || (verdict.good && left <= 1 && !kept.has(shot.id))}
                     onNext={() => goTo(shots.find((s) => s.id !== shot.id && !kept.has(s.id)) ?? null)}
@@ -516,6 +522,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                 ))}
               </dl>
             </div>
+            <ProWay shot={shot} />
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[12.5px]">
               {kept.has(shot.id) ? (
                 <span className="inline-flex items-center gap-1.5 text-success">
@@ -599,6 +606,28 @@ function ShotNotes({ shot, index, total }: { shot: Shot; index: number; total: n
         {shot.setup} · {shot.camera === "front" ? t("selfie camera", "caméra avant") : t("back camera", "caméra arrière")} · {t(`hold ${shot.hold}s`, `${shot.hold} s`)}
       </p>
       {shot.tip && <p className="text-[12.5px] text-muted">{shot.tip}</p>}
+      <ProWay shot={shot} />
+    </div>
+  );
+}
+
+// How a professional films this kind of shot: the director's skill for it, in its steps.
+function ProWay({ shot }: { shot: Shot }) {
+  const t = useT();
+  const skill = skillFor(shot);
+  return (
+    <div className="rounded-[14px] bg-accent-soft px-3.5 py-3">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">
+        <GraduationCap size={14} aria-hidden /> {t("The pro way", "Comme un pro")} · {t(skill.name)}
+      </p>
+      <ol className="mt-2 flex flex-col gap-1.5 text-[13.5px] text-ink">
+        {skill.steps.map((step, i) => (
+          <li key={i} className="flex items-start gap-2 leading-snug">
+            <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-accent text-[10.5px] font-bold text-accent-ink tabular-nums">{i + 1}</span>
+            {t(step)}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -634,7 +663,7 @@ const SCORE_NAME: Record<Score["key"], { en: string; fr: string }> = {
   edit: { en: "Edit", fr: "Montage" },
 };
 
-function TakeReport({ verdict, last, elsewhere, onNext, onAgain, onKeep }: { verdict: Verdict; last: boolean; elsewhere?: { index: number; title: string; file: () => void } | null; onNext: () => void; onAgain: () => void; onKeep?: () => void }) {
+function TakeReport({ verdict, bonus, last, elsewhere, onNext, onAgain, onKeep }: { verdict: Verdict; bonus?: string; last: boolean; elsewhere?: { index: number; title: string; file: () => void } | null; onNext: () => void; onAgain: () => void; onKeep?: () => void }) {
   const t = useT();
   const scores = verdict.scores ?? [];
   return (
@@ -663,6 +692,15 @@ function TakeReport({ verdict, last, elsewhere, onNext, onAgain, onKeep }: { ver
             </li>
           ))}
         </ul>
+      )}
+      {/* A keeper: the extra a professional grabs for the edit, while the set is ready. */}
+      {verdict.good && bonus && (
+        <p className="mt-3 flex items-start gap-2 rounded-[12px] bg-white/[0.07] px-3 py-2 text-[12.5px] leading-snug text-white/85">
+          <GraduationCap size={15} className="mt-px shrink-0 text-accent" aria-hidden />
+          <span>
+            <span className="font-semibold text-white">{t("Bonus for the edit", "Bonus pour le montage")}</span> · {bonus}
+          </span>
+        </p>
       )}
       {/* The director recognised another shot of the script in this take. */}
       {elsewhere && (

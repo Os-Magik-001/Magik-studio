@@ -12,8 +12,9 @@ import type { Shot } from "./types.ts";
 export type Box = { x: number; y: number; w: number; h: number };
 // The lowest part of a body still in the frame: where the frame cuts the person.
 export type Cut = "head" | "shoulders" | "elbows" | "hips" | "knees" | "ankles";
-// A person's body: where the frame cuts it, and how tall the person stands in it (0 to 1).
-export type BodyCut = { cut: Cut; span: number };
+// A person's body: where the frame cuts it, how tall the person stands in it (0 to 1), and the
+// head's height and top read from the body (shoulders, neck, ears) when the pose model saw them.
+export type BodyCut = { cut: Cut; span: number; head?: { h: number; top: number } | null };
 export type HandsSeen = { n: number; box: Box };
 export type Thing = { label: string; score: number; box: Box };
 // The picture's motion over a short while: across (dx, dy, in frame widths and heights) and in
@@ -64,44 +65,61 @@ const median = (values: number[]) => {
 
 // ---------------------------------------------------------------- one look
 
-// A person's size: a face that fills the frame is a close-up whatever the body; otherwise where
-// the frame cuts the body; with no body read, the face's size alone.
-// The head's share of the frame's height for each size follows from where the frame cuts: the
-// whole frame is about 1.3 heads for an extreme close-up, 2 for a close-up (neck), 3 to the chest,
-// 4.5 to the waist, 6 to the knees, 8 head to toe.
+// A person's size, the way a camera operator reads it: where the bottom of the frame falls on the
+// body, counted in head heights below the top of the head. Under 1.3 heads it cuts the chin (just
+// the eyes), 2.2 the neck and shoulders (the face), 3 the chest, 5.1 the waist and lap, 6.7 the
+// knees, 9.5 the feet; past that the person is small in a view of the place. A table or a desk
+// hiding the legs doesn't change it, nor a phone held a little high. The head comes from the face
+// model, else from the body. What the pose model sees low in the frame sets a floor: feet in it is
+// head to toe at least, knees in it is from the knees up at least.
+// Trained on labelled frames of real shoots (src/lib/director/training): see trained.test.ts.
+export const HEADS: [Size, number][] = [
+  ["ecu", 1.3],
+  ["cu", 2.2],
+  ["mcu", 2.99],
+  ["ms", 5.12],
+  ["mws", 6.71],
+  ["ws", 9.5],
+];
 export function personSize(face: Box | null | undefined, body: BodyCut | null | undefined): Size | null {
-  const head = face ? headOf(face) : null;
-  if (head !== null && head >= 0.68) return "ecu";
-  if (head !== null && head >= 0.44) return "cu";
-  if (body) {
-    // A small figure far off: the place is the shot, whatever part of the body shows.
-    if (body.span < 0.2 && body.cut !== "head") return "ews";
-    if (body.cut === "ankles") return body.span < 0.38 ? "ews" : "ws";
-    if (body.cut === "knees") return "mws";
-    if (body.cut === "hips" || body.cut === "elbows") return "ms";
-    if (body.cut === "shoulders") return head !== null && head < 0.18 ? "ms" : "mcu";
-    return head !== null && head >= 0.3 ? "cu" : "mcu";
-  }
-  if (head === null) return null;
-  return head >= 0.28 ? "mcu" : head >= 0.18 ? "ms" : head >= 0.12 ? "mws" : "ws";
+  const head = face ? { h: headOf(face), top: face.y - face.h * 0.33 } : (body?.head ?? null);
+  const counted = head && head.h > 0 ? (HEADS.find(([, most]) => (1 - head.top) / head.h < most)?.[0] ?? "ews") : null;
+  if (body?.cut === "ankles") return body.span >= 0.38 ? "ws" : "ews";
+  if (body?.cut === "knees" && (!counted || SIZES.indexOf(counted) < SIZES.indexOf("mws"))) return "mws";
+  if (counted) return counted;
+  if (!body) return null;
+  return body.cut === "hips" || body.cut === "elbows" ? "ms" : body.cut === "shoulders" ? "mcu" : "cu";
 }
 
-// Hands and things: how much of the frame they fill.
-export const handsSize = (h: HandsSeen): Size => (big(h.box) >= 0.85 ? "ecu" : big(h.box) >= 0.42 ? "cu" : big(h.box) >= 0.24 ? "mcu" : "ms");
-export const thingSize = (b: Box): Size => (big(b) >= 0.85 ? "ecu" : big(b) >= 0.48 ? "cu" : big(b) >= 0.28 ? "mcu" : big(b) >= 0.15 ? "ms" : "ws");
+// Hands and things: how much of the frame they fill (the detector's box runs a little larger
+// than the thing itself).
+export const handsSize = (h: HandsSeen): Size => (big(h.box) >= 0.85 ? "ecu" : big(h.box) >= 0.38 ? "cu" : big(h.box) >= 0.24 ? "mcu" : "ms");
+export const thingSize = (b: Box): Size => (big(b) >= 0.9 ? "ecu" : big(b) >= 0.55 ? "cu" : big(b) >= 0.32 ? "mcu" : big(b) >= 0.16 ? "ms" : "ws");
+
+// What the object detector boxes the whole frame with: the table under the plate, the counter
+// behind the cup, a crowd's tent read as a boat. Never the thing a shot is of, unless asked for.
+const SURFACES = new Set(["dining table", "bed", "couch", "bench", "oven", "sink", "refrigerator", "boat", "surfboard", "airplane", "umbrella", "train", "bus", "kite"]);
+const subjectThing = (things: Thing[]) => things.filter((t) => t.label !== "person" && !SURFACES.has(t.label) && t.score >= 0.4).sort((a, b) => area(b.box) - area(a.box))[0] ?? null;
 
 const propSeen = (things: Thing[], labels: string[]) => things.filter((t) => labels.includes(t.label) && t.score >= 0.32).sort((a, b) => area(b.box) - area(a.box))[0] ?? null;
+
+// The thing the shot is of in a look: the script's prop when it names one, else the biggest thing.
+export const thingOf = (things: Thing[], spec: Pick<Spec, "props">) => (spec.props.length ? (spec.props.map((p) => propSeen(things, p.labels)).find(Boolean) ?? null) : subjectThing(things));
 
 // What a look shows, whatever was asked.
 export function focusOf(r: Reads): Focus | null {
   if (r.face === undefined && r.body === undefined && r.hands === undefined && r.things === undefined) return null;
-  const head = r.face ? headOf(r.face) : 0;
+  // The head's size from the face, or from the body when the face is hidden (a mask, a hood).
+  const head = r.face ? headOf(r.face) : (r.body?.head?.h ?? 0);
   if (head >= 0.3) return "person";
-  if (r.hands && big(r.hands.box) >= 0.3 && head < 0.15) return "hands";
   const size = personSize(r.face, r.body);
+  // Hands near the lens, unless they are someone's hands in a shot that shows their knees or feet.
+  const framed = r.body?.cut === "knees" || r.body?.cut === "ankles";
+  if (r.hands && big(r.hands.box) >= 0.3 && head < 0.15 && !framed) return "hands";
   if (size === "ws" || size === "ews") return "place";
   if (size) return "person";
-  if (r.things?.some((t) => t.label !== "person" && t.score >= 0.4 && big(t.box) >= 0.3)) return "object";
+  const thing = r.things ? subjectThing(r.things) : null;
+  if (thing && big(thing.box) >= 0.3) return "object";
   if (r.hands) return "hands";
   return "place";
 }
@@ -112,7 +130,7 @@ export function sizeFor(r: Reads, spec: Spec): Size | null | undefined {
   if (spec.focus === "object") {
     if (r.things === undefined) return undefined;
     if (!r.things) return null;
-    const own = spec.props.length ? spec.props.map((p) => propSeen(r.things!, p.labels)).find(Boolean) : r.things.filter((t) => t.label !== "person" && t.score >= 0.4).sort((a, b) => area(b.box) - area(a.box))[0];
+    const own = thingOf(r.things, spec);
     return own ? thingSize(own.box) : null;
   }
   if (r.face === undefined && r.body === undefined) return undefined;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BellOff, ChevronLeft, ChevronRight, Clapperboard, Eye, Mic, Ruler, Sparkles, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
+import { BellOff, ChevronLeft, ChevronRight, Clapperboard, Eye, GraduationCap, Mic, Ruler, Sparkles, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { faceDetector, findFace, flowOf, frameLight, grey, shift, type Crop, type Grey, type Look } from "@/lib/director/check";
@@ -15,6 +15,7 @@ import { CameraHelp } from "../camera-help";
 import { scriptMatch, spoken, wordsOf } from "@/lib/director/pro";
 import { specOf, type Focus, type Size } from "@/lib/director/grammar";
 import { seenOver } from "@/lib/director/recognize";
+import { rollFor, skillFor, told } from "@/lib/director/skills";
 import { START, follow, phraseAt, phrasesOf, type Follow } from "@/lib/director/prompter";
 import { VOICES, chooseVoice, chosenVoice, hush, type VoiceId } from "@/lib/director/voice";
 import type { Aspect, Shot } from "@/lib/director/types";
@@ -89,6 +90,7 @@ export function LiveCamera({
   onCameraApp,
   onShot,
   report,
+  ghost,
 }: {
   filmId: string;
   shot: Shot;
@@ -110,6 +112,8 @@ export function LiveCamera({
   onShot?: (step: -1 | 1) => void;
   // The review of the take just filmed, shown over the camera.
   report?: ReactNode;
+  // A before/after: the kept "before" frame, faint over the picture, to line the "after" up on.
+  ghost?: string | null;
 }) {
   const t = useT();
   const video = useRef<HTMLVideoElement>(null);
@@ -155,6 +159,9 @@ export function LiveCamera({
     return () => clearTimeout(id);
   }, [phase]);
   const spec = useMemo(() => specOf(shot), [shot]);
+  // How a professional films this kind of shot (skills.ts): its steps show when the shot comes up.
+  const skill = useMemo(() => skillFor(shot, spec), [shot, spec]);
+  const [howTo, setHowTo] = useState(true);
   const phrases = useMemo(() => phrasesOf(spoken(shot.lines ?? "")), [shot.lines]);
   const lens = isPhone() && facing === "environment" ? shot.zoom : "1x";
 
@@ -199,6 +206,7 @@ export function LiveCamera({
     timers: [] as ReturnType<typeof setTimeout>[],
     shot,
     spec,
+    skill,
     phrases,
     t,
   });
@@ -223,12 +231,14 @@ export function LiveCamera({
     setShotId(shot.id);
     setAdvice(null);
     setSeenNow({ size: null, focus: null });
+    setHowTo(true);
     if (isPhone()) setFacing(shot.camera === "front" ? "user" : "environment");
   }
   useEffect(() => {
     const l = live.current;
     l.shot = shot;
     l.spec = spec;
+    l.skill = skill;
     l.phrases = phrases;
     l.samples = [];
     l.adviceKey = "";
@@ -237,7 +247,7 @@ export function LiveCamera({
     l.readySince = 0;
     l.matchKey = "";
     l.matchSince = 0;
-  }, [shot, spec, phrases]);
+  }, [shot, spec, skill, phrases]);
 
   // The models a shot of hands or of a thing needs: fetched once, while the camera starts.
   useEffect(() => {
@@ -352,6 +362,14 @@ export function LiveCamera({
     };
   }, []);
 
+  // The shot's how-to shows when the shot comes up, then steps aside (the chip brings it back).
+  const showHowTo = howTo && !setup && !report && phase !== "recording" && phase !== "failed";
+  useEffect(() => {
+    if (!showHowTo || phase !== "watching") return;
+    const id = setTimeout(() => setHowTo(false), 7000);
+    return () => clearTimeout(id);
+  }, [showHowTo, phase, shot.id]);
+
   // The set checklist, said once when it comes up.
   const toldSetup = useRef(false);
   useEffect(() => {
@@ -367,7 +385,7 @@ export function LiveCamera({
       sessionStorage.setItem(`magik.director.setup.${filmId}`, "1");
     } catch {}
     setSetup(false);
-    onSay(`${t("Let's go.", "C'est parti.")} ${shot.direction}`);
+    onSay(`${t("Let's go.", "C'est parti.")} ${shot.direction} ${told(skill.say, t.lang)}`);
   };
 
   // What was said, from the take's sound, against the script.
@@ -576,7 +594,7 @@ export function LiveCamera({
         light: (light === null ? "off" : light < 52 || (backlit !== null && backlit < 0.62) ? "bad" : light < 70 || (backlit !== null && backlit < 0.75) ? "warn" : "good") as Light,
         frame: (l.shot.subject !== "face" ? "off" : !onFace ? "warn" : "good") as Light,
         level: (lean === null || (flat !== null && Math.abs(flat) > 55) ? "off" : lean > 5 ? "bad" : lean > 2.5 ? "warn" : "good") as Light,
-        eyes: (gaze === null || l.shot.subject !== "face" ? "off" : gaze >= 0.55 ? "good" : gaze >= 0.35 ? "warn" : "bad") as Light,
+        eyes: (gaze === null || l.shot.subject !== "face" || l.skill.eyesOff ? "off" : gaze >= 0.55 ? "good" : gaze >= 0.35 ? "warn" : "bad") as Light,
         voice: (db === null || !l.shot.lines ? "off" : db > -2 ? "bad" : db > -45 ? "good" : "warn") as Light,
         lean: lean === null ? null : Math.round(lean),
       };
@@ -622,7 +640,7 @@ export function LiveCamera({
             const quietFor = lastTalk >= 0 ? (now - l.taken[lastTalk].at) / 1000 : seconds;
             const words = wordsOf(l.shot.lines).length;
             if ((spoken >= Math.min(1.5, words * 0.25) && quietFor >= 1.1 && seconds >= 2) || (spoken === 0 && seconds >= l.shot.hold + 4) || seconds >= Math.max(20, l.shot.hold * 3)) stop();
-          } else if (seconds >= l.shot.hold + 1.2) stop();
+          } else if (seconds >= rollFor(l.shot, l.skill) + 1.2) stop();
         }
         if (seconds >= 90) stop();
         return;
@@ -677,7 +695,7 @@ export function LiveCamera({
         setStage("countdown");
         setCount(COUNT_FROM);
         l.spokenKey = "ready";
-        handlers.current.onSay(l.shot.lines ? (lang === "fr" ? "Parfait. On tourne. Regardez l'objectif." : "Perfect. Rolling. Eyes on the lens.") : lang === "fr" ? "Parfait. On tourne." : "Perfect. Rolling.");
+        handlers.current.onSay(l.shot.lines && !l.skill.eyesOff ? (lang === "fr" ? "Parfait. On tourne. Regardez l'objectif." : "Perfect. Rolling. Eyes on the lens.") : lang === "fr" ? "Parfait. On tourne." : "Perfect. Rolling.");
         let n = COUNT_FROM;
         const step = () => {
           n -= 1;
@@ -769,7 +787,10 @@ export function LiveCamera({
       </div>
 
       {/* The script's shot: its size on the ladder (with where the picture is now), its angle and move. */}
-      <div className="director-camera-shot flex shrink-0 items-center justify-center gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
+      <div className="director-camera-shot flex shrink-0 items-center justify-center-safe gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
+        <button type="button" onClick={() => setHowTo((o) => !o)} aria-expanded={showHowTo} className={cx("inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold", showHowTo ? "bg-accent text-accent-ink" : "bg-accent/20 text-accent")}>
+          <GraduationCap size={14} aria-hidden /> {t(skill.name)}
+        </button>
         <SizeLadder asked={spec.size} seen={seenNow.size} />
         <ShotChips spec={spec} compact />
       </div>
@@ -782,6 +803,14 @@ export function LiveCamera({
           <span aria-hidden className="absolute inset-y-0 left-2/3 w-px bg-white/15" />
           <span aria-hidden className="absolute inset-x-0 top-1/3 h-px bg-white/20" />
           <span aria-hidden className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
+          {/* A before/after: the before, faint, to line the after up on it. */}
+          {ghost && !recording && !report && (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={ghost} alt="" aria-hidden className={cx("pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40", mirrored && "-scale-x-100")} />
+              <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-[11.5px] font-semibold whitespace-nowrap backdrop-blur">{t("Line it up with the before", "Alignez sur l'avant")}</span>
+            </>
+          )}
           {/* The ghost of the script's framing, until the shot is right. */}
           {!recording && !report && !isReady && phase === "watching" && <FrameGuide spec={spec} aspect={aspect} textRoom={shot.textRoom} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300" />}
           {shot.textRoom && (
@@ -792,7 +821,7 @@ export function LiveCamera({
           {shown && shot.subject === "face" && <span aria-hidden className={cx("absolute rounded-[12px] border-2 transition-all duration-150", isReady ? "border-success" : "border-white/70")} style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }} />}
 
           {/* The status lights. */}
-          {status.length > 0 && !recording && !setup && (
+          {status.length > 0 && !recording && !setup && !showHowTo && (
             <ul className="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5" aria-label={t("What the director checks", "Ce que le réalisateur vérifie")}>
               {status.map((s) => (
                 <li key={s.key} className="flex items-center gap-1.5 rounded-full bg-black/55 py-1 pr-2.5 pl-2 text-[11.5px] font-medium backdrop-blur max-sm:pr-2" title={s.label}>
@@ -818,13 +847,14 @@ export function LiveCamera({
             </span>
           )}
           {action && (
-            <span className="director-action pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[44px] font-bold tracking-[0.18em] uppercase" aria-live="assertive">
+            <span className="director-action pointer-events-none absolute inset-0 flex flex-col items-center justify-center font-display text-[44px] font-bold tracking-[0.18em] uppercase" aria-live="assertive">
               {t("Action", "Action")}
+              {!shot.lines && <span className="mt-2 px-6 text-center font-sans text-[17px] font-semibold tracking-normal normal-case">{t(skill.cue)}</span>}
             </span>
           )}
 
           {/* The prompter: the line to say, near the lens; while filming it follows the voice. */}
-          {(shot.lines || shot.delivery) && !report && !setup && (
+          {(shot.lines || shot.delivery) && !report && !setup && !showHowTo && (
             <div className={cx("absolute inset-x-2.5 rounded-[16px] bg-black/60 px-4 py-3 backdrop-blur-md", prompterTop ? "top-14" : "bottom-3")}>
               {shot.delivery && <p className="mb-1 text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">{shot.delivery}</p>}
               {shot.lines &&
@@ -848,6 +878,23 @@ export function LiveCamera({
                   <p className="line-clamp-3 text-[17px] leading-snug font-semibold sm:text-[20px]">{spoken(shot.lines).replace(/\s+\/\s+/g, " ")}</p>
                 ))}
             </div>
+          )}
+
+          {/* How a professional films this shot: the skill's steps. */}
+          {showHowTo && (
+            <button type="button" onClick={() => setHowTo(false)} className="animate-pop-in absolute inset-x-2.5 top-2.5 rounded-[18px] bg-[rgba(20,20,22,0.82)] p-3.5 text-left shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.2)] backdrop-blur-md" aria-label={t("Hide the how-to", "Masquer les conseils")}>
+              <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-accent uppercase">
+                <GraduationCap size={14} aria-hidden /> {t("The pro way", "Comme un pro")} · {t(skill.name)}
+              </span>
+              <ol className="mt-2 flex flex-col gap-1.5">
+                {skill.steps.map((step, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[14px] leading-snug">
+                    <span className="mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-white text-[10.5px] font-bold text-black tabular-nums">{i + 1}</span>
+                    {t(step)}
+                  </li>
+                ))}
+              </ol>
+            </button>
           )}
 
           {phase === "hearing" && (
@@ -889,7 +936,7 @@ export function LiveCamera({
       {/* One thing to fix, and the controls. */}
       <div className="director-camera-controls flex shrink-0 flex-col items-center gap-2.5 px-4 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
         <p className={cx("min-h-[22px] max-w-[560px] text-center text-[15px] leading-snug font-semibold", isReady ? "text-success" : "text-white")} aria-live="polite">
-          {recording ? (shot.lines ? t("Say your line. I stop a second after you finish.", "Dites votre réplique. J'arrête une seconde après la fin.") : t("Hold it…", "Tenez le plan…")) : phase === "starting" ? (slowStart ? t("Getting the director ready (the first time takes a moment)…", "Je me prépare (la première fois prend un moment)…") : t("Starting the camera…", "Démarrage de la caméra…")) : !report && !setup ? advice?.say : ""}
+          {recording ? (shot.lines ? t("Say your line. I stop a second after you finish.", "Dites votre réplique. J'arrête une seconde après la fin.") : t(skill.cue)) : phase === "starting" ? (slowStart ? t("Getting the director ready (the first time takes a moment)…", "Je me prépare (la première fois prend un moment)…") : t("Starting the camera…", "Démarrage de la caméra…")) : !report && !setup ? advice?.say : ""}
         </p>
         {!report && (
           <div className="flex items-center gap-6">

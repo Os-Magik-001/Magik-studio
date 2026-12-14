@@ -167,7 +167,9 @@ export type ProReview = {
   note: string | null;
 };
 
-export function review(p: ProMeasures, shot: Shot, lang: Lang = "en"): ProReview {
+// `eyesOff`: the shot's skill puts the eyes off the lens (an interview answer, a reaction, a moment
+// caught): looking away is right there, and looking into the lens is the note.
+export function review(p: ProMeasures, shot: Shot, lang: Lang = "en", how: { eyesOff?: boolean } = {}): ProReview {
   const fr = lang === "fr";
   const w = (en: string, french: string) => (fr ? french : en);
   const pct = (v: number) => `${Math.round(v * 100)}${fr ? " %" : "%"}`;
@@ -224,8 +226,10 @@ export function review(p: ProMeasures, shot: Shot, lang: Lang = "en"): ProReview
     else if (fast) tips.push(w("Slow down a touch and let the key word land.", "Ralentissez un peu et laissez tomber le mot clé."));
   }
 
-  // The eyes: on the lens for a line said to camera.
-  if (face && p.eyeContact !== null) {
+  // The eyes: on the lens for a line said to camera; beside it, on the person asking, in an interview.
+  if (face && p.eyeContact !== null && how.eyesOff) {
+    if (lines && p.eyeContact > 0.7) tips.push(w("Look at the person asking, just beside the lens, not into it.", "Regardez la personne qui pose les questions, juste à côté de l'objectif, pas dedans."));
+  } else if (face && p.eyeContact !== null) {
     scores.push({ key: "eyes", score: clamp(p.eyeContact * 100), value: pct(p.eyeContact) });
     if (lines && p.eyeContact < 0.45) fail("eyes away", w("Your eyes drifted off the lens. Look right into the camera, like into someone's eyes, and we go again.", "Votre regard a quitté l'objectif. Regardez droit dans la caméra, comme dans les yeux de quelqu'un, et on la refait."));
     else if (lines && p.eyeContact < 0.7) tips.push(w("Keep your eyes on the lens through the whole line.", "Gardez les yeux sur l'objectif pendant toute la réplique."));
@@ -277,7 +281,7 @@ export function review(p: ProMeasures, shot: Shot, lang: Lang = "en"): ProReview
   // Confidence: eyes, voice, few fillers, an open body, a steady pace.
   if (face && lines) {
     const parts: number[] = [];
-    if (p.eyeContact !== null) parts.push(p.eyeContact * 100);
+    if (p.eyeContact !== null && !how.eyesOff) parts.push(p.eyeContact * 100);
     if (v) parts.push(v.speaking < 0.08 ? 20 : clamp(100 - Math.max(0, -28 - (v.level ?? -60)) * 4));
     if (sp) parts.push(clamp(100 - sp.fillers * 18));
     const body = scores.find((s) => s.key === "body");

@@ -176,11 +176,29 @@ function subjectOf(poses: Landmark[][]): Landmark[] | null {
   return best;
 }
 
+// How tall the head is in the picture (a share of its height), and where its top is, from the
+// body alone: when the face is too small, turned away or hidden for the face model. Measured on
+// real shoots where both read (src/lib/director/training): the shoulders are 1.36 heads wide, the
+// nose sits 0.72 head above the shoulders' line, the ears 0.56 head apart, and the nose 0.57 head
+// below the top of the head. The middle of the three, so one odd pose doesn't decide.
+export function headFromPose(pose: Landmark[], ratio: number): { h: number; top: number } | null {
+  const seen = (i: number) => (pose[i]?.visibility ?? 1) > 0.5;
+  const across = (a: number, b: number) => Math.hypot((pose[a].x - pose[b].x) * ratio, pose[a].y - pose[b].y);
+  const guesses: number[] = [];
+  if (seen(11) && seen(12)) guesses.push(across(11, 12) / 1.36);
+  if (seen(0) && seen(11) && seen(12)) guesses.push(((pose[11].y + pose[12].y) / 2 - pose[0].y) / 0.72);
+  if (seen(7) && seen(8)) guesses.push(across(7, 8) / 0.56);
+  const sorted = guesses.filter((g) => g > 0.01).sort((a, b) => a - b);
+  if (!sorted.length || !seen(0)) return null;
+  const h = sorted.length === 2 ? (sorted[0] + sorted[1]) / 2 : sorted[Math.floor(sorted.length / 2)];
+  return { h, top: pose[0].y - 0.57 * h };
+}
+
 export function readBody(model: PoseModel, canvas: HTMLCanvasElement): BodyRead | null {
   const pose = subjectOf(model.detect(canvas).landmarks ?? []);
   if (!pose?.length) return null;
   const seen = (i: number) => (pose[i]?.visibility ?? 1) > 0.5;
-  const inside = (i: number) => (pose[i]?.visibility ?? 1) > 0.65 && pose[i].y >= 0 && pose[i].y <= 0.96 && pose[i].x >= -0.02 && pose[i].x <= 1.02;
+  const inside = (i: number) => (pose[i]?.visibility ?? 1) > 0.65 && pose[i].y >= 0 && pose[i].y <= 1 && pose[i].x >= -0.02 && pose[i].x <= 1.02;
   // Each part counts only where a body can have it: the model also draws legs it can't see,
   // folded up inside the picture, when the frame cuts at the waist.
   const at = (ids: number[]) => {
@@ -207,7 +225,10 @@ export function readBody(model: PoseModel, canvas: HTMLCanvasElement): BodyRead 
   const top = shoulderY !== null ? eyeY - Math.max(0, shoulderY - eyeY) * 0.9 : eyeY;
   // Without the head in view, the person's size in the picture is unknown: counted as large.
   const span = head === null ? 1 : Math.max(0, Math.min(1, lowest) - Math.max(0, top));
-  if (!seen(11) || !seen(12)) return { cut, span, shoulders: null, crossed: false };
+  // A head with nothing under it: the pose model drawing a person in a pattern or a crowd.
+  if ((cut === "head" || cut === "shoulders") && span < 0.05) return null;
+  const sized = headFromPose(pose, canvas.width / canvas.height);
+  if (!seen(11) || !seen(12)) return { cut, span, head: sized, shoulders: null, crossed: false };
   const w = canvas.width;
   const h = canvas.height;
   const [ls, rs] = [pose[11], pose[12]];
@@ -221,5 +242,7 @@ export function readBody(model: PoseModel, canvas: HTMLCanvasElement): BodyRead 
   const chest = (p: Landmark) => p.y > chestTop && p.y < chestBottom;
   const sideOf = (p: Landmark) => Math.sign(p.x - center);
   const crossed = seen(15) && seen(16) && chest(lw) && chest(rw) && sideOf(lw) === Math.sign(rs.x - center) && sideOf(rw) === Math.sign(ls.x - center);
-  return { cut, span, shoulders: Math.abs(angle), crossed };
+  // Shoulders steeply off level: someone lying back or bent over (in a barber's chair, over a
+  // table), where the body's proportions no longer give the head's size.
+  return { cut, span, head: Math.abs(angle) > 25 ? null : sized, shoulders: Math.abs(angle), crossed };
 }
