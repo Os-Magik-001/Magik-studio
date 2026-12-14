@@ -7,6 +7,8 @@ import type { Lang } from "../i18n.ts";
 import { BLOWN, DARK, SHAKY, TEXT_ROOM, framingFault, orientationFault } from "./judge.ts";
 import type { Aspect, Measures, Shot } from "./types.ts";
 import { EMPTY_PRO, type ProMeasures, type Voice } from "./pro.ts";
+import { specOf, type Spec } from "./grammar.ts";
+import { seenOver, shotAdvice, type BodyCut, type Flow, type HandsSeen, type Thing } from "./recognize.ts";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -41,6 +43,14 @@ export type Sample = {
   clipped?: boolean;
   // The face's brightness against the whole frame's (below ~0.7: lit from behind).
   backlit?: number;
+  // What the shot is (recognize.ts): where the frame cuts the body, the hands, the things in it,
+  // the camera's elevation (degrees, -90 straight down), and the picture's motion over half a
+  // second. Undefined: not read at this look; null: read, nothing found.
+  body?: BodyCut | null;
+  hands?: HandsSeen | null;
+  things?: Thing[] | null;
+  pitch?: number;
+  flow?: Flow;
 };
 
 const median = (values: number[]) => {
@@ -65,7 +75,7 @@ const headHeight = (f: Box) => f.h * 1.35;
 const roomAbove = (f: Box) => f.y - f.h * 0.33;
 
 // A take's measures from the looks taken while it was recorded.
-export function measuresOf(samples: Sample[], take: { seconds: number; width: number; height: number; noFaceCheck: boolean }): Measures {
+export function measuresOf(samples: Sample[], take: { seconds: number; width: number; height: number; noFaceCheck: boolean }, spec?: Spec): Measures {
   const looked = samples.filter((s) => s.face !== undefined);
   const faces = looked.map((s) => s.face).filter((f): f is Box => !!f);
   const rooms = faces.map(roomAbove).sort((x, y) => x - y);
@@ -85,6 +95,7 @@ export function measuresOf(samples: Sample[], take: { seconds: number; width: nu
     shake: shakeOf(samples.map((s) => s.move).filter((m): m is [number, number] => !!m), width),
     noFaceCheck: take.noFaceCheck,
     pro: proOf(samples),
+    ...(spec ? { seen: seenOver(samples, spec) } : {}),
   };
 }
 
@@ -157,6 +168,8 @@ export type Advice = {
   // Right enough to record on its own. A face shot with no face in view can still be recorded
   // by hand: some shots hide the face on purpose.
   ready: boolean;
+  // Ready, but with something the detectors may have missed: the take waits a little longer.
+  soft?: boolean;
 };
 
 export type Watch = {
@@ -169,6 +182,9 @@ export type Watch = {
   aspect: Aspect;
   // A face detector runs on this device.
   faceCheck: boolean;
+  // The same shot advice has stood for a long while: it is still shown, but no longer holds the
+  // take back (the recognition may be wrong; the person knows the shot).
+  relax?: boolean;
 };
 
 // What to say about the last second of the live picture, in the person's language.
@@ -190,7 +206,10 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
   const behind = mid(values(recent, (s) => s.backlit));
   if (shot.subject === "face" && behind !== null && behind < 0.62) return { key: "backlit", say: w("The light is behind you. Turn to face the window.", "La lumière est derrière vous. Tournez-vous face à la fenêtre."), label: w("backlit", "contre-jour"), ready: false };
   const lean = mid(values(recent, (s) => s.lean));
-  if (lean !== null && lean > 5) return { key: "level", say: w("The phone is tilted. Hold it straight, level with the floor.", "Le téléphone penche. Tenez-le bien droit, à niveau."), label: w(`tilted ${Math.round(lean)}°`, `penché ${Math.round(lean)}°`), ready: false };
+  const pitch = mid(values(recent, (s) => s.pitch));
+  // Held flat for a shot from above, the phone has no horizon to level.
+  const flat = pitch !== null && Math.abs(pitch) > 55;
+  if (lean !== null && lean > 5 && !flat) return { key: "level", say: w("The phone is tilted. Hold it straight, level with the floor.", "Le téléphone penche. Tenez-le bien droit, à niveau."), label: w(`tilted ${Math.round(lean)}°`, `penché ${Math.round(lean)}°`), ready: false };
 
   if (shot.subject === "face" && watch.faceCheck) {
     const looked = recent.filter((s) => s.face !== undefined);
@@ -217,11 +236,17 @@ export function advise(samples: Sample[], shot: Shot, watch: Watch, now: number,
     }
   }
 
+  // The script's shot: what it is of, how big, the angle (recognize.ts).
+  const spec = specOf(shot);
+  const match = shotAdvice(recent, spec, { phone: watch.phone, mirrored: watch.mirrored }, lang);
+  if (match) return { ...match, ready: !!watch.relax || !!match.soft };
+
   if (shot.subject === "face" && shot.framing !== "wide") {
     const eyes = mid(values(recent, (s) => s.eyes));
     if (eyes !== null && eyes > 0.58) return { key: "eyeline", say: w("Raise the phone to eye level: your eyes go a third of the way down.", "Montez le téléphone à hauteur des yeux : vos yeux au tiers du haut."), label: w("raise the phone", "montez le téléphone"), ready: false };
     const tip = mid(values(recent, (s) => s.tip));
-    if (tip !== null && tip > 25) return { key: "tip", say: w("Hold the phone straight up, not tipped toward the floor or the ceiling.", "Tenez le téléphone bien vertical, sans l'incliner vers le sol ou le plafond."), label: w("phone tipped", "téléphone incliné"), ready: false };
+    // With the phone's elevation known, the angle was judged above against the script's own.
+    if (tip !== null && tip > 25 && pitch === null && spec.angle === "eye") return { key: "tip", say: w("Hold the phone straight up, not tipped toward the floor or the ceiling.", "Tenez le téléphone bien vertical, sans l'incliner vers le sol ou le plafond."), label: w("phone tipped", "téléphone incliné"), ready: false };
     const crossed = share(recent.filter((s) => s.crossed !== undefined).map((s) => !!s.crossed));
     if (crossed !== null && crossed > 0.6) return { key: "arms", say: w("Uncross your arms: open hands look confident.", "Décroisez les bras : des mains ouvertes donnent confiance."), label: w("arms crossed", "bras croisés"), ready: false };
   }

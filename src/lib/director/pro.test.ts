@@ -80,7 +80,8 @@ test("eyes away from the lens on a line ask for a retake", () => {
 test("a good take is kept, with one tip like a director gives", () => {
   const v = judge(measures({ eyeContact: 0.9, smile: 0.05, expression: 0.02, voice, speech: { heard: "ici on se lève avant le soleil", coverage: 1, missing: [], fillers: 0, wordsPerSecond: 2.5 } }), shot, 1, "9:16", "fr");
   assert.equal(v.good, true);
-  assert.match(v.say, /sourire/);
+  // The note is something to do (an action), not a feeling to show.
+  assert.match(v.say, /confiiez un secret/);
   assert.ok(v.scores?.some((s) => s.key === "confidence"));
 });
 

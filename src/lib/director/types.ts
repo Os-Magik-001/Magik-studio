@@ -3,6 +3,8 @@
 // Plain data, shared by the planner, the checker, the screens and the server.
 
 import type { ProMeasures, Score } from "./pro.ts";
+import type { Spec } from "./grammar.ts";
+import type { Seen } from "./recognize.ts";
 
 // What a beat asks of the person on camera: a low moment, the work, the payoff.
 export type Mood = "low" | "work" | "high";
@@ -48,6 +50,11 @@ export type Shot = Scene & {
   onScreen?: string;
   // How the line is said, from the script ("warm, smiling", "serious"): the emotion asked for.
   delivery?: string;
+  // The shot in film grammar (size, angle, move, what it is of, the things in it), when the
+  // script gave it; otherwise read from its words (specOf in grammar.ts).
+  spec?: Partial<Spec>;
+  // Lines said by a voice over this shot (not on camera): shown, never prompted.
+  voiceOver?: string;
 };
 
 // The picture's shape: vertical reels by default; a script's video may be square or wide.
@@ -79,9 +86,11 @@ export type Measures = {
   noFaceCheck: boolean;
   // The professional reads (eyes, body, emotion, voice, script, horizon), when they could run.
   pro?: ProMeasures;
+  // The shot recognised in the take (its size, what it is of, the angle, the camera's move).
+  seen?: Seen;
 };
 
-export type Finding = { key: "framing" | "headroom" | "light" | "steadiness" | "length" | "upright"; label: string; value: string; ok: boolean; note?: string };
+export type Finding = { key: "shot" | "framing" | "headroom" | "light" | "steadiness" | "length" | "upright"; label: string; value: string; ok: boolean; note?: string };
 
 export type Verdict = {
   good: boolean;

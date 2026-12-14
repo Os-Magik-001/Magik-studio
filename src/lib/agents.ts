@@ -287,9 +287,18 @@ const Script = z.object({
         on_screen_text: z.string(),
         seconds: z.number(),
         notes: z.string().describe("Takes to get (e.g. 3 takes, one closer), lighting, sound, anything the videographer must not forget."),
+        // The shot in film grammar, for the Director app: it recognises the shot through the
+        // camera and checks each take against these.
+        shot_size: z
+          .enum(["extreme close-up", "close-up", "medium close-up", "medium", "medium wide", "wide", "establishing"])
+          .describe("Where the frame cuts: extreme close-up (eyes or one detail), close-up (face or the thing fills the frame), medium close-up (chest up), medium (waist up, the usual talking head in 9:16), medium wide (knees up), wide (head to toe), establishing (the whole place)."),
+        angle: z.enum(["eye level", "high", "low", "top-down"]).describe("The camera's angle: eye level by default; high looks down a little; low looks up; top-down points straight down (flat lay, hands on a table, a plate)."),
+        movement: z.enum(["static", "pan", "tilt", "push in", "pull out", "follow", "orbit", "handheld"]).describe("The camera's move during the shot: static (phone resting) unless the shot needs a move."),
+        subject: z.enum(["person", "hands", "object", "place"]).describe("What the shot is of: a person (speaking or acting), their hands at work, a thing (product, dish), or the place."),
+        props: z.array(z.string()).describe("Up to 3 things that must be visible, as simple English nouns a camera can recognise (cup, bottle, plate, cake, laptop, phone, book, flowers, scissors, hair dryer, chair, sofa, bed, table, sink, car, bike, dog, bag); empty when none of these."),
       }),
     )
-    .describe("The shoot plan, scene by scene, in the order to film when that is easier."),
+    .describe("The shoot plan, scene by scene, in the order to film when that is easier. Vary the shot sizes from one scene to the next (wide, then medium, then close) so the edit can cut, and give every talking scene a close detail or hands shot as b-roll."),
   broll: z.array(z.string()).describe("B-roll shots to capture, one per line."),
   props_wardrobe: z.array(z.string()),
   shots: z.array(z.string()).describe("A flat checklist of every shot to capture, one short line each."),

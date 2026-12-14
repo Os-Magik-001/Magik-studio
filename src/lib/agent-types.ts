@@ -62,6 +62,12 @@ export type ShootPlan = {
     notes: string;
     // How the lines are said (scripts written since Dec 2026).
     delivery?: string;
+    // The shot in film grammar (scripts written since Dec 14 2026; see lib/director/grammar.ts).
+    shot_size?: string;
+    angle?: string;
+    movement?: string;
+    subject?: string;
+    props?: string[];
   }[];
   broll: string[];
   props_wardrobe: string[];

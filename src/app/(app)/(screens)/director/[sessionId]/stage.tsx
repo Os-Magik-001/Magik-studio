@@ -1,18 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowRight, Check, CircleAlert, Clapperboard, Eye, Gauge, Loader, Mic, RefreshCw, RotateCcw, Scissors, Shuffle, Smile, Sparkles, Square, Sun, User, Video, Volume2, VolumeX, Waves } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Clapperboard, Eye, FileInput, Focus, Gauge, Loader, Mic, RefreshCw, RotateCcw, Scissors, Shuffle, Smile, Sparkles, Square, Sun, User, Video, Volume2, VolumeX, Waves } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { lookAt, type Look } from "@/lib/director/check";
 import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
+import { specOf } from "@/lib/director/grammar";
+import { betterShot } from "@/lib/director/recognize";
 import { hush, speak, warm } from "@/lib/director/voice";
 import { askToSense } from "@/lib/director/ear";
-import type { Score } from "@/lib/director/pro";
+import { spoken, type Score } from "@/lib/director/pro";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
-import { Framing, Orb, Trays, beatOf } from "../parts";
+import { Orb, Trays, beatOf } from "../parts";
+import { ShotChips, ShotSketch } from "../shot-ui";
 import { LiveCamera, canFilmLive } from "./live";
 
 const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
@@ -63,6 +66,12 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     for (const take of takes) if (take.good) map.set(take.shotId, take);
     return map;
   }, [takes]);
+  // The models the script's shots call for: hands for a shot of hands, the object detector for a
+  // shot that names a thing.
+  const needs = useMemo(() => {
+    const specs = shots.map(specOf);
+    return { hands: specs.some((sp) => sp.focus === "hands"), things: specs.some((sp) => sp.focus === "object" || sp.props.length > 0) };
+  }, [shots]);
   const live: Plan = useMemo(() => ({ ...plan, shots }), [plan, shots]);
   const next = shots.find((s) => !kept.has(s.id)) ?? null;
   const upNext = shots.find((s) => s.id === picked) ?? next ?? shots[shots.length - 1];
@@ -79,7 +88,10 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     if (!sound) return;
     speak(text, { onStart: () => setSpeaking(true), onEnd: () => setSpeaking(false) }, lang);
   };
-  const lineFor = (s: Shot, i: number) => `${i === 0 ? t("First shot.", "Premier plan.") : i === shots.length - 1 ? t("Last shot.", "Dernier plan.") : t("Next shot.", "Plan suivant.")} ${s.direction}`;
+  // The shot's direction; the hook (the first shot, when it is said to camera) is the one that
+  // keeps people from scrolling past.
+  const lineFor = (s: Shot, i: number) =>
+    `${i === 0 ? t("First shot.", "Premier plan.") : i === shots.length - 1 ? t("Last shot.", "Dernier plan.") : t("Next shot.", "Plan suivant.")} ${s.direction}${i === 0 && s.lines ? t(" It's the hook: start strong on the very first word.", " C'est l'accroche : commencez fort dès le premier mot.") : ""}`;
   // "Two more." after a kept take.
   const more = (n: number) => (n === 0 ? t("That was the last one.", "C'était le dernier.") : t(`${COUNT[n] ?? n} more.`, n === 1 ? "Plus qu'un." : `Plus que ${COUNT_FR[n] ?? n}.`));
 
@@ -119,7 +131,9 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     const result: Checked = { shot, file, look, verdict, takeNumber: number };
     setChecked(result);
     const remaining = left - (verdict.good && !kept.has(shot.id) ? 1 : 0);
-    say(verdict.good ? `${verdict.say} ${more(remaining)}` : verdict.say);
+    // On the live camera the director calls the cut, as on set.
+    const cut = camera ? `${t("Cut.", "Coupez.")} ` : "";
+    say(verdict.good ? `${cut}${verdict.say} ${more(remaining)}` : `${cut}${verdict.say}`);
     await keep(result, false);
     if (camera && verdict.good && remaining > 0) {
       // The next shot still to film (the one just kept isn't in `kept` yet), announced aloud.
@@ -138,7 +152,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     setChecking(true);
     hush();
     try {
-      await judgeTake(file, await lookAt(file));
+      await judgeTake(file, await lookAt(file, specOf(shot), needs));
     } catch {
       setProblem(t("I couldn't open that clip on this device. Film it again and choose the new clip.", "Je n'arrive pas à ouvrir ce clip sur cet appareil. Refaites la prise et choisissez le nouveau clip."));
       setChecked(null);
@@ -156,6 +170,24 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     } finally {
       setChecking(false);
     }
+  };
+
+  // The take fits another shot of the script much better (filmed out of order, or the wrong one):
+  // it is judged again as that shot and kept there if it is good.
+  const elsewhere =
+    checked && checked.look.measures.seen && !checked.verdict.good
+      ? betterShot(checked.look.measures.seen, checked.shot, shots, new Set(kept.keys()), checked.look.measures.pro?.voice ? checked.look.measures.pro.voice.speaking > 0.2 : null)
+      : null;
+  const fileAs = async (target: Shot) => {
+    if (!checked) return;
+    advance.current++;
+    const number = takes.filter((tk) => tk.shotId === target.id).length + 1;
+    const verdict = judge(checked.look.measures, target, number, plan.aspect ?? "9:16", lang);
+    const result: Checked = { shot: target, file: checked.file, look: checked.look, verdict, takeNumber: number };
+    setPicked(target.id);
+    setChecked(result);
+    say(verdict.good ? `${t(`Filed as shot ${shots.indexOf(target) + 1}.`, `Classée au plan ${shots.indexOf(target) + 1}.`)} ${verdict.say}` : verdict.say);
+    await keep(result, false);
   };
 
   const goTo = (target: Shot | null) => {
@@ -326,6 +358,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
         {filmingLive ? (
           <div className="order-first flex min-w-0 flex-col gap-3 @min-[60rem]:order-none">
             <LiveCamera
+              filmId={sessionId}
+              needs={needs}
               shot={shot}
               index={index}
               total={shots.length}
@@ -349,6 +383,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                 checked && verdict ? (
                   <TakeReport
                     verdict={verdict}
+                    elsewhere={elsewhere ? { index: shots.indexOf(elsewhere.shot), title: elsewhere.shot.title, file: () => void fileAs(elsewhere.shot) } : null}
                     last={left === 0 || (verdict.good && left <= 1 && !kept.has(shot.id))}
                     onNext={() => goTo(shots.find((s) => s.id !== shot.id && !kept.has(s.id)) ?? null)}
                     onAgain={() => {
@@ -400,6 +435,16 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                 {checking && <p className="text-muted">{t("Reading the frames…", "Lecture des images…")}</p>}
                 {checked?.look.measures.noFaceCheck && <p className="text-[12px] text-muted">{t("Framing couldn’t be checked on this device.", "Le cadrage n’a pas pu être vérifié sur cet appareil.")}</p>}
               </dl>
+              {elsewhere && (
+                <button type="button" onClick={() => void fileAs(elsewhere.shot)} className="mt-3 flex w-full items-center gap-2.5 rounded-[14px] bg-accent-soft px-3 py-2.5 text-left">
+                  <FileInput size={17} className="shrink-0 text-accent" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-semibold text-ink">{t(`This looks like shot ${shots.indexOf(elsewhere.shot) + 1}`, `On dirait le plan ${shots.indexOf(elsewhere.shot) + 1}`)}</span>
+                    <span className="block truncate text-[12px] text-muted">{elsewhere.shot.title}</span>
+                  </span>
+                  <span className="shrink-0 text-[12.5px] font-semibold text-accent">{t("File it there", "La classer")}</span>
+                </button>
+              )}
             </div>
           </section>
         ) : (
@@ -415,8 +460,14 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
               <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">{shot.direction}</p>
             </div>
             {/* A script's shot: what is said on camera, and the text that will sit on the shot. */}
-            {(shot.lines || shot.onScreen) && (
+            {(shot.lines || shot.onScreen || shot.voiceOver) && (
               <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] px-3.5 py-3">
+                {shot.voiceOver && (
+                  <p className="text-[14px] leading-relaxed text-ink-2">
+                    <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("Voice-over", "Voix off")}</span>
+                    {spoken(shot.voiceOver)}
+                  </p>
+                )}
                 {shot.lines && (
                   <p className="text-[15px] leading-relaxed text-ink">
                     <span className="mr-1.5 text-[11px] font-semibold tracking-[0.1em] text-muted uppercase">{t("Lines", "Texte")}</span>« {shot.lines} »
@@ -430,10 +481,11 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
                 )}
               </div>
             )}
+            <ShotChips spec={specOf(shot)} />
             <div className="flex gap-4">
-              <div className="w-[86px] shrink-0">
-                <Framing shot={shot} className="w-full" />
-                <p className="mt-1.5 text-center text-[11.5px] text-muted">
+              <div className="w-[92px] shrink-0">
+                <ShotSketch spec={specOf(shot)} aspect={plan.aspect ?? "9:16"} textRoom={shot.textRoom} />
+                <p className="mt-1.5 text-center text-[11px] text-muted">
                   {shot.camera === "front" ? t("Selfie camera", "Caméra avant") : t("Back camera", "Caméra arrière")} · {shot.zoom}
                 </p>
               </div>
@@ -472,6 +524,15 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
       </div>
 
       <Trays plan={live} kept={kept} current={shot.id} onPick={(id) => goTo(shots.find((s) => s.id === id) ?? null)} />
+
+      {/* On a phone the page is long: Start stays in reach at the bottom of the window. */}
+      {!started && !allKept && (
+        <div className="sticky bottom-3 z-10 flex justify-center @min-[60rem]:hidden">
+          <Button variant="primary" onClick={start} className="h-12 w-full max-w-[420px] px-7 text-[15px] shadow-[0_10px_30px_-8px_rgba(0,0,0,0.7)]">
+            <Video size={17} aria-hidden /> {t(`Start · ${shots.length} shots`, `Commencer · ${shots.length} plans`)}
+          </Button>
+        </div>
+      )}
 
       {unsaved.length > 0 && (
         <ul className="flex flex-col gap-1.5 text-[12.5px]">
@@ -533,6 +594,7 @@ function ShotNotes({ shot, index, total }: { shot: Shot; index: number; total: n
 // The review of a take, over the camera: keep or retake, the director's note, and a score for
 // each craft (script, eyes, emotion, voice, pace, body, confidence, picture).
 const SCORE_ICON: Record<Score["key"], React.ReactNode> = {
+  shot: <Focus size={15} aria-hidden />,
   script: <Clapperboard size={15} aria-hidden />,
   eyes: <Eye size={15} aria-hidden />,
   emotion: <Smile size={15} aria-hidden />,
@@ -546,6 +608,7 @@ const SCORE_ICON: Record<Score["key"], React.ReactNode> = {
   edit: <Scissors size={15} aria-hidden />,
 };
 const SCORE_NAME: Record<Score["key"], { en: string; fr: string }> = {
+  shot: { en: "Shot", fr: "Plan" },
   script: { en: "Script", fr: "Texte" },
   eyes: { en: "Eyes", fr: "Regard" },
   emotion: { en: "Emotion", fr: "Émotion" },
@@ -559,7 +622,7 @@ const SCORE_NAME: Record<Score["key"], { en: string; fr: string }> = {
   edit: { en: "Edit", fr: "Montage" },
 };
 
-function TakeReport({ verdict, last, onNext, onAgain, onKeep }: { verdict: Verdict; last: boolean; onNext: () => void; onAgain: () => void; onKeep?: () => void }) {
+function TakeReport({ verdict, last, elsewhere, onNext, onAgain, onKeep }: { verdict: Verdict; last: boolean; elsewhere?: { index: number; title: string; file: () => void } | null; onNext: () => void; onAgain: () => void; onKeep?: () => void }) {
   const t = useT();
   const scores = verdict.scores ?? [];
   return (
@@ -579,10 +642,8 @@ function TakeReport({ verdict, last, onNext, onAgain, onKeep }: { verdict: Verdi
             <li key={s.key} className="flex items-center gap-2 rounded-[12px] bg-white/[0.07] px-2.5 py-2">
               <span className={cx(s.score >= 80 ? "text-success" : s.score >= 60 ? "text-warning" : "text-danger")}>{SCORE_ICON[s.key]}</span>
               <span className="min-w-0 flex-1">
-                <span className="flex items-baseline justify-between gap-1 text-[12px]">
-                  <span className="truncate font-semibold">{t(SCORE_NAME[s.key])}</span>
-                  <span className="truncate text-white/60">{s.value}</span>
-                </span>
+                <span className="block truncate text-[12px] leading-tight font-semibold">{t(SCORE_NAME[s.key])}</span>
+                <span className="block truncate text-[11px] leading-tight text-white/60">{s.value}</span>
                 <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/10">
                   <span className={cx("block h-full rounded-full", s.score >= 80 ? "bg-success" : s.score >= 60 ? "bg-warning" : "bg-danger")} style={{ width: `${Math.max(6, s.score)}%` }} />
                 </span>
@@ -590,6 +651,17 @@ function TakeReport({ verdict, last, onNext, onAgain, onKeep }: { verdict: Verdi
             </li>
           ))}
         </ul>
+      )}
+      {/* The director recognised another shot of the script in this take. */}
+      {elsewhere && (
+        <button type="button" onClick={elsewhere.file} className="mt-3 flex w-full items-center gap-2.5 rounded-[14px] bg-accent/15 px-3 py-2.5 text-left shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.35)]">
+          <FileInput size={17} className="shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13.5px] font-semibold">{t(`This looks like shot ${elsewhere.index + 1}`, `On dirait le plan ${elsewhere.index + 1}`)}</span>
+            <span className="block truncate text-[12px] text-white/70">{elsewhere.title}</span>
+          </span>
+          <span className="shrink-0 text-[12.5px] font-semibold text-accent">{t("File it there", "La classer")}</span>
+        </button>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {verdict.good ? (

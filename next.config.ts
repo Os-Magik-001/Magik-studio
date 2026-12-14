@@ -26,6 +26,12 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
         ],
       },
+      // The Director's on-device models (about 30 MB): a phone downloads them once, not at every
+      // shoot.
+      {
+        source: "/vendor/mediapipe/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }],
+      },
     ];
   },
   // The script file readers are Node libraries; pdf.js loads parts of itself at run time.

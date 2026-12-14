@@ -221,10 +221,11 @@ test("a recorded take's measures come from the looks taken while it was filmed",
 test("in French the director speaks French; the take's badge and note stay English for the record", () => {
   const verdict = judge({ ...GOOD, faceHeight: 0.42, headroom: 0.03 }, face(), 1, "9:16", "fr");
   assert.equal(verdict.badge, "too tight");
-  assert.equal(verdict.say, "Le plan est trop serré et il n'y a pas de place au-dessus de votre tête pour le texte. Reculez et recommencez.");
+  // What went well comes first, then the one note.
+  assert.equal(verdict.say, "La lumière est belle. Une chose : le plan est trop serré et il n'y a pas de place au-dessus de votre tête pour le texte. Reculez et recommencez.");
   assert.deepEqual(verdict.findings.map((f) => f.label), ["Cadrage", "Espace au-dessus", "Lumière", "Stabilité", "Durée"]);
   assert.equal(verdict.findings.find((f) => f.key === "headroom")?.value, "3 %");
-  assert.equal(judge({ ...GOOD, seconds: 1.2 }, face(), 1, "9:16", "fr").say, "C'était 1 seconde. Tenez le plan 5 secondes, puis arrêtez.");
+  assert.equal(judge({ ...GOOD, seconds: 1.2 }, face(), 1, "9:16", "fr").say, "La lumière est belle. Une chose : c'était 1 seconde. Tenez le plan 5 secondes, puis arrêtez.");
   const kept = judge({ ...GOOD, shake: 0.007, seconds: 26 }, face(), 1, "9:16", "fr");
   assert.equal(kept.say, "C'est la bonne.");
   assert.equal(kept.note, "a little shaky, long");

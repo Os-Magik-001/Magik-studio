@@ -1,26 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, CircleAlert, Eye, Mic, Ruler, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
+import { BellOff, ChevronLeft, ChevronRight, CircleAlert, Clapperboard, Eye, Mic, Ruler, Sparkles, Square, Sun, SwitchCamera, Volume2, VolumeX, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
-import { faceDetector, findFace, frameLight, grey, shift, type Crop, type Grey, type Look } from "@/lib/director/check";
+import { faceDetector, findFace, flowOf, frameLight, grey, shift, type Crop, type Grey, type Look } from "@/lib/director/check";
 import { advise, measuresOf, speakingOf, type Advice, type Box, type Sample } from "@/lib/director/coach";
 import { TEXT_ROOM } from "@/lib/director/judge";
-import { eyes, readBody, readFace } from "@/lib/director/vision";
+import { eyes, handsModel, readBody, readFace, readHands, readThings, thingsModel } from "@/lib/director/vision";
 import { askToSense, balance, listen, recordSound, type Ear } from "@/lib/director/ear";
 import { scriptMatch, spoken, wordsOf } from "@/lib/director/pro";
+import { specOf, type Focus, type Size } from "@/lib/director/grammar";
+import { seenOver } from "@/lib/director/recognize";
+import { START, follow, phraseAt, phrasesOf, type Follow } from "@/lib/director/prompter";
 import { VOICES, chooseVoice, chosenVoice, hush, type VoiceId } from "@/lib/director/voice";
 import type { Aspect, Shot } from "@/lib/director/types";
+import { FrameGuide, ShotChips, SizeLadder } from "../shot-ui";
 
 // The director on set, through the phone's or the computer's camera, full screen like a camera
 // app. About ten times a second it reads the picture on the device (nothing is sent anywhere):
-// the light on the face, the framing and the eye line, the phone's level, where the eyes look,
-// the smile and the body; and the microphone. It says one thing to fix at a time; when the shot
-// is right it counts down and films. A line said on camera is prompted near the lens, and the
-// take stops by itself once the line is said. Afterwards the take's sound is turned into text
-// and checked against the script, and the review comes up over the camera.
+// the light on the face, the framing and the eye line, the phone's level and angle, where the
+// eyes look, the smile and the body, the hands and the things in the shot; and the microphone.
+// It recognises the shot (how big, what it is of, from which angle) against the script's, says
+// one thing to fix at a time, and when the shot is right it counts down, rolls, and calls
+// "Action". A line said on camera is prompted near the lens and follows the voice; the take
+// stops by itself once the line is said. Afterwards the take's sound is turned into text and
+// checked against the script, and the review comes up over the camera.
 
 type Phase = "starting" | "watching" | "countdown" | "recording" | "hearing" | "failed";
 
@@ -28,6 +34,10 @@ const RATIO: Record<Aspect, number> = { "9:16": 9 / 16, "1:1": 1, "16:9": 16 / 9
 const TYPES = ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
 const TICK = 100;
 const COUNT_FROM = 3;
+// Advice about the shot itself (its size, what it is of, the angle) stops holding the take back
+// after this long: the recognition may be wrong, and the person can see the picture.
+const PATIENCE = 12_000;
+const MATCH = /^(size-|focus-|no-hands|prop-|angle-)/;
 
 function cropFor(width: number, height: number, aspect: Aspect): Crop {
   const ratio = RATIO[aspect];
@@ -46,13 +56,32 @@ export const canFilmLive = () => typeof window !== "undefined" && !!navigator.me
 const linesLang = (text: string, fallback: "en" | "fr") =>
   /[àâçéèêëîïôûùüœ]|(?<!\p{L})(le|la|les|et|est|une|des|on|nous|vous|je|tu|pas|pour|avec|ici)(?!\p{L})/iu.test(text) ? "fr" : /(?<!\p{L})(the|and|is|you|we|our|with|for)(?!\p{L})/iu.test(text) ? "en" : fallback;
 
+// Safari's audio session (iPhone): recording and playing at once, so the director's voice isn't
+// pushed down to the earpiece while the microphone is open.
+type AudioSession = { type: string };
+const audioSession = () => (typeof navigator !== "undefined" ? (navigator as Navigator & { audioSession?: AudioSession }).audioSession : undefined);
+
+// A lens for the shot's zoom on a phone's back camera, by the name the phone gives it.
+async function lensFor(zoom: Shot["zoom"]): Promise<string | null> {
+  if (zoom === "1x") return null;
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+    const want = zoom === "0.5x" ? /ultra ?wide|ultra[- ]grand|ultragrand/i : /telephoto|téléobjectif|tele/i;
+    return cams.find((c) => want.test(c.label) && !/front|avant/i.test(c.label))?.deviceId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 type Light = "good" | "warn" | "bad" | "off";
 
 export function LiveCamera({
+  filmId,
   shot,
   index,
   total,
   aspect,
+  needs,
   holdUntil,
   sound,
   onSound,
@@ -63,10 +92,13 @@ export function LiveCamera({
   onShot,
   report,
 }: {
+  filmId: string;
   shot: Shot;
   index: number;
   total: number;
   aspect: Aspect;
+  // The models this film's script calls for: hands (a shot of hands), things (a shot naming one).
+  needs: { hands: boolean; things: boolean };
   holdUntil: number;
   sound: boolean;
   onSound: (on: boolean) => void;
@@ -92,18 +124,50 @@ export function LiveCamera({
   const [elapsed, setElapsed] = useState(0);
   const [mirrored, setMirrored] = useState(facing === "user");
   const [lights, setLights] = useState<{ light: Light; frame: Light; level: Light; eyes: Light; voice: Light; lean: number | null }>({ light: "off", frame: "off", level: "off", eyes: "off", voice: "off", lean: null });
+  // The shot as recognised in the last second: how big, and what it is of.
+  const [seenNow, setSeenNow] = useState<{ size: Size | null; focus: Focus | null }>({ size: null, focus: null });
   // The camera only opens in the browser (after Start), so the saved choice can be read at once.
   const [voiceId, setVoiceId] = useState<VoiceId>(chosenVoice);
   const [voiceMenu, setVoiceMenu] = useState(false);
+  // "Action!" on the picture, a moment after it starts rolling: the editor gets a clean lead-in.
+  const [action, setAction] = useState(false);
+  // The prompter's place in the line while it is said.
+  const [wordAt, setWordAt] = useState(0);
+  // Before the first take of a film: the set checklist (the lens, the phone's calls, the light).
+  const [setup, setSetup] = useState(() => {
+    try {
+      return !sessionStorage.getItem(`magik.director.setup.${filmId}`);
+    } catch {
+      return true;
+    }
+  });
+
+  // The first time on a phone, the director's eyes (the on-device models) take a while to arrive.
+  const [slowStart, setSlowStart] = useState(false);
+  useEffect(() => {
+    if (phase !== "starting") return;
+    const id = setTimeout(() => setSlowStart(true), 3500);
+    return () => clearTimeout(id);
+  }, [phase]);
+  const spec = useMemo(() => specOf(shot), [shot]);
+  const phrases = useMemo(() => phrasesOf(spoken(shot.lines ?? "")), [shot.lines]);
+  const lens = isPhone() && facing === "environment" ? shot.zoom : "1x";
 
   const live = useRef({
     samples: [] as Sample[],
     taken: [] as Sample[],
     last: null as Grey | null,
+    // The last half second of frames, for the picture's motion (pan, push in).
+    greys: [] as Grey[],
+    travel: [0, 0] as [number, number],
     lastFace: null as Box | null,
     tick: 0,
+    // The models' time per look (ms, smoothed): a slow phone looks less often.
+    cost: 0,
     detector: null as Awaited<ReturnType<typeof faceDetector>>,
     models: null as Awaited<ReturnType<typeof eyes>> | null,
+    hands: null as Awaited<ReturnType<typeof handsModel>>,
+    things: null as Awaited<ReturnType<typeof thingsModel>>,
     ear: null as Ear | null,
     sound: null as ReturnType<typeof recordSound>,
     crop: null as Crop | null,
@@ -115,15 +179,22 @@ export function LiveCamera({
     spokenKey: "",
     spokenAt: 0,
     readySince: 0,
+    matchKey: "",
+    matchSince: 0,
     recorder: null as MediaRecorder | null,
     chunks: [] as Blob[],
     startedAt: 0,
     snapshot: null as { frame: string; thumb: string; face: Box | null } | null,
     auto: true,
     holdUntil: 0,
-    // A take's review is on screen: no countdown, no advice, until it is dismissed.
+    // A take's review (or the set checklist) is on screen: no countdown, no advice.
     paused: false,
+    front: facing === "user",
+    prompt: START as Follow,
+    timers: [] as ReturnType<typeof setTimeout>[],
     shot,
+    spec,
+    phrases,
     t,
   });
   const handlers = useRef({ onSay, onRecordStart, onTake });
@@ -131,8 +202,9 @@ export function LiveCamera({
     handlers.current = { onSay, onRecordStart, onTake };
     live.current.auto = auto;
     live.current.holdUntil = holdUntil;
-    live.current.paused = !!report;
+    live.current.paused = !!report || setup;
     live.current.t = t;
+    live.current.front = facing === "user";
   });
 
   const setStage = useCallback((next: Phase) => {
@@ -145,17 +217,28 @@ export function LiveCamera({
   if (shotId !== shot.id) {
     setShotId(shot.id);
     setAdvice(null);
+    setSeenNow({ size: null, focus: null });
     if (isPhone()) setFacing(shot.camera === "front" ? "user" : "environment");
   }
   useEffect(() => {
     const l = live.current;
     l.shot = shot;
+    l.spec = spec;
+    l.phrases = phrases;
     l.samples = [];
     l.adviceKey = "";
     l.shownKey = "";
     l.spokenKey = "";
     l.readySince = 0;
-  }, [shot]);
+    l.matchKey = "";
+    l.matchSince = 0;
+  }, [shot, spec, phrases]);
+
+  // The models a shot of hands or of a thing needs: fetched once, while the camera starts.
+  useEffect(() => {
+    if (needs.hands) void handsModel().then((m) => (live.current.hands = m));
+    if (needs.things) void thingsModel().then((m) => (live.current.things = m));
+  }, [needs.hands, needs.things]);
 
   // The camera and the microphone; the models that read the face and the body; the phone's level.
   useEffect(() => {
@@ -166,10 +249,17 @@ export function LiveCamera({
       stream.current?.getTracks().forEach((track) => track.stop());
       live.current.ear?.close();
       live.current.ear = null;
+      const session = audioSession();
+      try {
+        if (session) session.type = "play-and-record";
+      } catch {}
       const videoWanted: MediaTrackConstraints = { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+      // The sound as a camera records it: no call-style processing, which thins the voice and,
+      // on an iPhone, turns the director's own voice down to the earpiece.
+      const audioWanted: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
       let got: MediaStream | null = null;
       try {
-        got = await navigator.mediaDevices.getUserMedia({ video: videoWanted, audio: { echoCancellation: true, noiseSuppression: true } });
+        got = await navigator.mediaDevices.getUserMedia({ video: videoWanted, audio: audioWanted });
       } catch {
         try {
           got = await navigator.mediaDevices.getUserMedia({ video: videoWanted, audio: false });
@@ -189,6 +279,24 @@ export function LiveCamera({
         }
       }
       if (cancelled) return got.getTracks().forEach((track) => track.stop());
+      // The shot's lens on a phone (0.5x ultra wide, 2x tele) once the camera is allowed and its
+      // lenses have names; the main lens when it has none.
+      if (lens !== "1x") {
+        const id = await lensFor(lens);
+        const current = got.getVideoTracks()[0]?.getSettings().deviceId;
+        if (id && id !== current) {
+          try {
+            const other = await navigator.mediaDevices.getUserMedia({ video: { ...videoWanted, facingMode: undefined, deviceId: { exact: id } }, audio: audioWanted });
+            got.getTracks().forEach((track) => track.stop());
+            got = other;
+          } catch {}
+        } else if (!id && lens === "2x") {
+          const track = got.getVideoTracks()[0];
+          const range = (track?.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined)?.zoom;
+          if (range && range.max >= 2) await track.applyConstraints({ advanced: [{ zoom: 2 } as MediaTrackConstraintSet] }).catch(() => {});
+        }
+        if (cancelled) return got.getTracks().forEach((track) => track.stop());
+      }
       stream.current = got;
       const settings = got.getVideoTracks()[0]?.getSettings();
       setMirrored(settings?.facingMode ? settings.facingMode === "user" : !isPhone() || facing === "user");
@@ -204,7 +312,7 @@ export function LiveCamera({
     return () => {
       cancelled = true;
     };
-  }, [facing, setStage]);
+  }, [facing, lens, setStage]);
 
   useEffect(() => void askToSense(), []);
 
@@ -216,8 +324,13 @@ export function LiveCamera({
         l.recorder.onstop = null;
         l.recorder.stop();
       }
+      l.timers.forEach(clearTimeout);
       l.ear?.close();
       stream.current?.getTracks().forEach((track) => track.stop());
+      try {
+        const session = audioSession();
+        if (session) session.type = "auto";
+      } catch {}
     },
     [],
   );
@@ -234,6 +347,22 @@ export function LiveCamera({
       document.body.style.overflow = overflow;
     };
   }, []);
+
+  // The set checklist, said once when it comes up.
+  const toldSetup = useRef(false);
+  useEffect(() => {
+    if (!setup || toldSetup.current) return;
+    toldSetup.current = true;
+    const id = setTimeout(() => handlers.current.onSay(live.current.t("Before we roll: wipe the lens, turn on Do Not Disturb, and face the light.", "Avant de tourner : essuyez l'objectif, activez Ne pas déranger, et mettez-vous face à la lumière.")), 400);
+    return () => clearTimeout(id);
+  }, [setup]);
+  const ready = () => {
+    try {
+      sessionStorage.setItem(`magik.director.setup.${filmId}`, "1");
+    } catch {}
+    setSetup(false);
+    onSay(`${t("Let's go.", "C'est parti.")} ${shot.direction}`);
+  };
 
   // What was said, from the take's sound, against the script.
   const hear = useCallback(async (blob: Blob | null, taken: Sample[]) => {
@@ -288,18 +417,24 @@ export function LiveCamera({
     l.recorder = recorder;
     l.chunks = [];
     l.taken = [];
+    l.greys = [];
+    l.travel = [0, 0];
     l.snapshot = null;
+    l.prompt = START;
+    setWordAt(0);
     l.startedAt = performance.now();
     l.sound = l.shot.lines ? recordSound(stream.current) : null;
     recorder.ondataavailable = (e) => e.data.size && l.chunks.push(e.data);
     recorder.onstop = async () => {
       stopCopy();
+      l.timers.forEach(clearTimeout);
+      setAction(false);
       const seconds = (performance.now() - l.startedAt) / 1000;
       const mime = recorder.mimeType || type || "video/mp4";
       const file = new File([new Blob(l.chunks, { type: mime })], `take.${mime.includes("webm") ? "webm" : "mp4"}`, { type: mime.split(";")[0] });
       const out = exact ? { width: el.videoWidth, height: el.videoHeight } : { width: crop.w, height: crop.h };
       const taken = l.taken;
-      const measures = measuresOf(taken, { seconds, ...out, noFaceCheck: !l.models?.face && !l.detector });
+      const measures = measuresOf(taken, { seconds, ...out, noFaceCheck: !l.models?.face && !l.detector }, l.spec);
       l.recorder = null;
       l.readySince = 0;
       const sound = l.sound;
@@ -315,6 +450,8 @@ export function LiveCamera({
     recorder.start(250);
     setElapsed(0);
     setStage("recording");
+    // "Action": a beat after it rolls, so every take starts with a clean second for the editor.
+    l.timers = [setTimeout(() => setAction(true), 450), setTimeout(() => setAction(false), 1350)];
     handlers.current.onRecordStart();
   }, [aspect, hear, setStage]);
 
@@ -331,38 +468,72 @@ export function LiveCamera({
     const large = document.createElement("canvas");
     let countdown: ReturnType<typeof setTimeout> | null = null;
     let lastLights = "";
+    let lastSeen = "";
     const timer = setInterval(() => {
       const l = live.current;
       const el = video.current;
       if (!el || el.readyState < 2 || !el.videoWidth) return;
       if (l.phase === "hearing") return;
       const now = performance.now();
+      const recording = l.phase === "recording";
       l.crop = cropFor(el.videoWidth, el.videoHeight, aspect);
       const g = grey(el, small, 240, l.crop);
       const move = l.last && l.last.w === g.w && l.last.h === g.h ? shift(l.last.data, g.data, g.w, g.h) : null;
       l.last = g;
       const tick = l.tick++;
-      // The face, five times a second; the body, twice and a half.
+      const spec = l.spec;
+
+      // The models, spread over the looks: the face five times a second (fewer on a slow phone),
+      // the body, the hands and the things less often, and only those this shot needs (all of
+      // them while filming, to recognise which shot the take really is).
+      const slow = l.cost > 55;
+      const wantFace = !!(l.models?.face || l.detector) && tick % (slow ? 4 : 2) === 0;
+      const wantBody = !!l.models?.pose && tick % (slow ? 8 : 4) === 1;
+      const wantHands = !!l.hands && (spec.focus === "hands" || recording) && tick % (slow ? 8 : 4) === 3;
+      const wantThings = !!l.things && (spec.focus === "object" || spec.props.length > 0 || recording) && tick % (slow ? 12 : 6) === 5;
       let found: Box | null | undefined;
       let mesh: ReturnType<typeof readFace> | undefined;
       let body: ReturnType<typeof readBody> | undefined;
-      if ((l.models?.face || l.detector) && tick % 2 === 0) {
+      let hands: ReturnType<typeof readHands> | undefined;
+      let things: ReturnType<typeof readThings> | undefined;
+      if (wantFace || wantBody || wantHands || wantThings) {
+        const t0 = performance.now();
         large.width = 360;
         large.height = Math.round((360 * l.crop.h) / l.crop.w);
         large.getContext("2d")!.drawImage(el, l.crop.x, l.crop.y, l.crop.w, l.crop.h, 0, 0, large.width, large.height);
-        if (l.models?.face) {
-          mesh = readFace(l.models.face, large);
-          found = mesh?.box ?? null;
-        } else if (l.detector) found = findFace(l.detector, large);
-        if (l.models?.pose && l.shot.subject === "face" && tick % 4 === 0) body = readBody(l.models.pose, large) ?? undefined;
-        l.lastFace = found ?? null;
-        setFace(found ?? null);
+        try {
+          if (wantFace) {
+            if (l.models?.face) {
+              mesh = readFace(l.models.face, large);
+              found = mesh?.box ?? null;
+            } else if (l.detector) found = findFace(l.detector, large);
+            l.lastFace = found ?? null;
+            setFace(found ?? null);
+          }
+          if (wantBody) body = readBody(l.models!.pose!, large);
+          if (wantHands) hands = readHands(l.hands!, large);
+          if (wantThings) things = readThings(l.things!, large);
+        } catch {}
+        l.cost = l.cost * 0.85 + (performance.now() - t0) * 0.15;
       }
       const onFace = found === undefined ? l.lastFace : found;
       const lit = frameLight(g, onFace);
       const whole = onFace ? frameLight(g, null).light : lit.light;
       const sense = balance();
       const heard = l.ear?.level();
+
+      // The picture's motion over the last half second, while filming: pans and pushes.
+      let flow: ReturnType<typeof flowOf> | undefined;
+      if (recording) {
+        if (move) l.travel = [l.travel[0] + move[0], l.travel[1] + move[1]];
+        l.greys.push(g);
+        if (l.greys.length > 6) l.greys.shift();
+        if (tick % 5 === 0 && l.greys.length === 6) {
+          flow = flowOf(l.greys[0], g, l.travel);
+          l.travel = [0, 0];
+        }
+      }
+
       const sample: Sample = {
         at: now,
         ...(found !== undefined ? { face: found } : {}),
@@ -370,10 +541,15 @@ export function LiveCamera({
         move,
         width: g.w,
         ...(mesh ? { eyes: mesh.eyes, yaw: mesh.yaw, roll: mesh.roll, gaze: mesh.gaze, smile: mesh.smile, lift: mesh.lift } : {}),
-        ...(body ? { shoulders: body.shoulders, crossed: body.crossed } : {}),
-        ...(sense ? { lean: sense.lean, tip: sense.tip } : {}),
+        ...(body !== undefined ? { body: body ? { cut: body.cut, span: body.span } : null } : {}),
+        ...(body && l.shot.subject === "face" ? { ...(body.shoulders !== null ? { shoulders: body.shoulders } : {}), crossed: body.crossed } : {}),
+        ...(hands !== undefined ? { hands } : {}),
+        ...(things !== undefined ? { things } : {}),
+        // The selfie camera looks the other way from the back one.
+        ...(sense ? { lean: sense.lean, tip: sense.tip, pitch: l.front ? -sense.pitch : sense.pitch } : {}),
         ...(heard ? { db: heard.db, clipped: heard.clipped } : {}),
         ...(onFace ? { backlit: lit.light / Math.max(1, whole) } : {}),
+        ...(flow ? { flow } : {}),
       };
       l.samples.push(sample);
       if (l.samples.length > 40) l.samples.shift();
@@ -389,10 +565,11 @@ export function LiveCamera({
       const lean = avg((s) => s.lean);
       const gaze = avg((s) => s.gaze);
       const db = avg((s) => s.db);
+      const flat = avg((s) => s.pitch);
       const next = {
         light: (light === null ? "off" : light < 52 || (backlit !== null && backlit < 0.62) ? "bad" : light < 70 || (backlit !== null && backlit < 0.75) ? "warn" : "good") as Light,
         frame: (l.shot.subject !== "face" ? "off" : !onFace ? "warn" : "good") as Light,
-        level: (lean === null ? "off" : lean > 5 ? "bad" : lean > 2.5 ? "warn" : "good") as Light,
+        level: (lean === null || (flat !== null && Math.abs(flat) > 55) ? "off" : lean > 5 ? "bad" : lean > 2.5 ? "warn" : "good") as Light,
         eyes: (gaze === null || l.shot.subject !== "face" ? "off" : gaze >= 0.55 ? "good" : gaze >= 0.35 ? "warn" : "bad") as Light,
         voice: (db === null || !l.shot.lines ? "off" : db > -2 ? "bad" : db > -45 ? "good" : "warn") as Light,
         lean: lean === null ? null : Math.round(lean),
@@ -402,8 +579,17 @@ export function LiveCamera({
         lastLights = key;
         setLights(next);
       }
+      // The shot as it is now, on the size ladder.
+      if (tick % 5 === 0) {
+        const seen = seenOver(l.samples.slice(-14), spec, false);
+        const seenKey = `${seen.size}-${seen.focus}`;
+        if (seenKey !== lastSeen) {
+          lastSeen = seenKey;
+          setSeenNow({ size: seen.size, focus: seen.focus });
+        }
+      }
 
-      if (l.phase === "recording") {
+      if (recording) {
         l.taken.push(sample);
         const seconds = (now - l.startedAt) / 1000;
         setElapsed(seconds);
@@ -414,6 +600,13 @@ export function LiveCamera({
           tiny.getContext("2d")!.drawImage(large, 0, 0, tiny.width, tiny.height);
           l.snapshot = { frame: large.toDataURL("image/jpeg", 0.72), thumb: tiny.toDataURL("image/jpeg", 0.6), face: found };
         }
+        // The prompter follows the voice.
+        if (l.shot.lines && l.ear) {
+          const talk = speakingOf(l.taken);
+          const nextPrompt = follow(l.prompt, !!talk[talk.length - 1], TICK / 1000, l.phrases);
+          if (Math.floor(nextPrompt.at) !== Math.floor(l.prompt.at)) setWordAt(Math.floor(nextPrompt.at));
+          l.prompt = nextPrompt;
+        }
         if (l.auto) {
           // A line said on camera: the take ends a second after the last word, never mid-sentence.
           if (l.shot.lines && l.ear) {
@@ -423,7 +616,7 @@ export function LiveCamera({
             const quietFor = lastTalk >= 0 ? (now - l.taken[lastTalk].at) / 1000 : seconds;
             const words = wordsOf(l.shot.lines).length;
             if ((spoken >= Math.min(1.5, words * 0.25) && quietFor >= 1.1 && seconds >= 2) || (spoken === 0 && seconds >= l.shot.hold + 4) || seconds >= Math.max(20, l.shot.hold * 3)) stop();
-          } else if (seconds >= l.shot.hold + 0.8) stop();
+          } else if (seconds >= l.shot.hold + 1.2) stop();
         }
         if (seconds >= 90) stop();
         return;
@@ -434,7 +627,18 @@ export function LiveCamera({
       const phone = isPhone();
       const held = phone ? { cameraWidth: window.innerWidth, cameraHeight: window.innerHeight } : { cameraWidth: el.videoWidth, cameraHeight: el.videoHeight };
       const lang = l.t.lang;
-      const said = advise(l.samples, l.shot, { ...held, phone, mirrored, aspect, faceCheck: !!(l.models?.face || l.detector) }, now, lang);
+      // The same advice about the shot itself for a long while: still said, no longer holding back.
+      const relax = !!l.matchKey && now - l.matchSince > PATIENCE;
+      const said = advise(l.samples, l.shot, { ...held, phone, mirrored, aspect, faceCheck: !!(l.models?.face || l.detector), relax }, now, lang);
+      if (MATCH.test(said.key)) {
+        if (said.key !== l.matchKey) {
+          l.matchKey = said.key;
+          l.matchSince = now;
+        }
+      } else {
+        l.matchKey = "";
+        l.matchSince = 0;
+      }
       if (said.key !== l.adviceKey) {
         l.adviceKey = said.key;
         l.keySince = now;
@@ -455,14 +659,15 @@ export function LiveCamera({
         return;
       }
       const steady = now - l.keySince > 700;
-      const worthSaying = said.key !== "looking" && !(said.ready && l.auto);
+      const worthSaying = said.key !== "looking" && (!(said.ready && l.auto) || !!said.soft);
       if (!quiet && steady && worthSaying && (said.key !== l.spokenKey || (!said.ready && now - l.spokenAt > 7000)) && now - l.spokenAt > 2200) {
         l.spokenKey = said.key;
         l.spokenAt = now;
-        handlers.current.onSay(said.ready ? (lang === "fr" ? "C'est bon. Filmez quand vous voulez." : "That looks right. Film when you're ready.") : said.say);
+        handlers.current.onSay(said.ready && !said.soft ? (lang === "fr" ? "C'est bon. Filmez quand vous voulez." : "That looks right. Film when you're ready.") : said.say);
       }
       l.readySince = said.ready ? l.readySince || now : 0;
-      if (l.auto && !quiet && said.ready && now - l.readySince > 900) {
+      // Something the detectors may have missed: a few seconds to fix it before rolling.
+      if (l.auto && !quiet && said.ready && now - l.readySince > (said.soft ? 4500 : 900)) {
         setStage("countdown");
         setCount(COUNT_FROM);
         l.spokenKey = "ready";
@@ -485,15 +690,18 @@ export function LiveCamera({
   }, [running, aspect, mirrored, record, setStage, stop]);
 
   const recording = phase === "recording";
-  const ready = advice?.ready ?? false;
+  const isReady = (advice?.ready ?? false) && !advice?.soft;
   const shown = face && (mirrored ? { ...face, x: 1 - face.x - face.w } : face);
   const roomTight = advice?.key === "room" || (advice?.key === "tight" && shot.textRoom);
   // The prompter sits near the lens: at the top for the selfie camera or a computer's (both face
   // the person), at the bottom for a phone's back camera.
   const prompterTop = mirrored;
+  const matchOff = !!advice && MATCH.test(advice.key);
+  const current = phraseAt(phrases, wordAt);
 
   const dot: Record<Light, string> = { good: "bg-success", warn: "bg-warning", bad: "bg-danger", off: "bg-white/25" };
   const status = [
+    { key: "shot", icon: <Clapperboard size={13} aria-hidden />, label: t("Shot", "Plan"), state: (matchOff ? (advice?.soft ? "warn" : "bad") : seenNow.size || seenNow.focus ? "good" : "off") as Light },
     { key: "light", icon: <Sun size={14} aria-hidden />, label: t("Light", "Lumière"), state: lights.light },
     { key: "frame", icon: <Square size={13} aria-hidden />, label: t("Frame", "Cadre"), state: lights.frame },
     { key: "level", icon: <Ruler size={14} aria-hidden />, label: lights.lean === null ? t("Level", "Niveau") : `${lights.lean}°`, state: lights.level },
@@ -503,31 +711,29 @@ export function LiveCamera({
 
   // Above the whole desktop: a window's own transform would otherwise hold the camera inside it.
   return createPortal(
-    <div className="director-camera fixed inset-0 z-[9600] flex flex-col bg-black text-white" role="dialog" aria-label={t("Camera", "Caméra")}>
+    <div className="director-camera fixed inset-x-0 top-0 z-[9600] flex h-dvh flex-col bg-black text-white" role="dialog" aria-label={t("Camera", "Caméra")}>
       {/* The top bar: close, the shot, the voice, the camera. */}
-      <div className="flex shrink-0 items-center gap-2 px-3 pt-[max(10px,env(safe-area-inset-top))] pb-2">
-        <button type="button" onClick={onClose} disabled={recording} aria-label={t("Close the camera", "Fermer la caméra")} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
+      <div className="director-camera-bar flex shrink-0 items-center gap-1.5 px-2.5 pt-[max(8px,env(safe-area-inset-top))] pb-1.5">
+        <button type="button" onClick={onClose} disabled={recording} aria-label={t("Close the camera", "Fermer la caméra")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
           <X size={19} aria-hidden />
         </button>
-        <button type="button" onClick={() => onShot?.(-1)} disabled={recording || index === 0} aria-label={t("Previous shot", "Plan précédent")} className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 disabled:opacity-25">
+        <button type="button" onClick={() => onShot?.(-1)} disabled={recording || index === 0} aria-label={t("Previous shot", "Plan précédent")} className="flex h-10 w-8 shrink-0 items-center justify-center rounded-full text-white/80 disabled:opacity-25">
           <ChevronLeft size={20} aria-hidden />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <p className="text-[11px] font-semibold tracking-[0.14em] text-white/60 uppercase tabular-nums">
-            {t(`Shot ${index + 1} of ${total}`, `Plan ${index + 1} sur ${total}`)}
-          </p>
+          <p className="text-[11px] font-semibold tracking-[0.14em] text-white/60 uppercase tabular-nums">{t(`Shot ${index + 1} of ${total}`, `Plan ${index + 1} sur ${total}`)}</p>
           <p className="truncate text-[15px] font-semibold">{shot.title}</p>
         </div>
-        <button type="button" onClick={() => onShot?.(1)} disabled={recording || index === total - 1} aria-label={t("Next shot", "Plan suivant")} className="flex h-9 w-9 items-center justify-center rounded-full text-white/80 disabled:opacity-25">
+        <button type="button" onClick={() => onShot?.(1)} disabled={recording || index === total - 1} aria-label={t("Next shot", "Plan suivant")} className="flex h-10 w-8 shrink-0 items-center justify-center rounded-full text-white/80 disabled:opacity-25">
           <ChevronRight size={20} aria-hidden />
         </button>
-        <div className="relative">
+        <div className="relative shrink-0">
           <button type="button" onClick={() => setVoiceMenu((o) => !o)} aria-label={t("The director's voice", "La voix du réalisateur")} aria-expanded={voiceMenu} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12">
             {sound ? <Volume2 size={18} aria-hidden /> : <VolumeX size={18} aria-hidden />}
           </button>
           {voiceMenu && (
             <div className="glass-pop animate-pop-in absolute top-12 right-0 z-10 w-[230px] rounded-[16px] p-1.5 text-[13.5px] text-ink">
-              <button type="button" onClick={() => onSound(!sound)} className="flex h-9 w-full items-center gap-2 rounded-[10px] px-2.5 text-left hover:bg-white/10">
+              <button type="button" onClick={() => onSound(!sound)} className="flex h-10 w-full items-center gap-2 rounded-[10px] px-2.5 text-left hover:bg-white/10">
                 {sound ? <VolumeX size={15} aria-hidden /> : <Volume2 size={15} aria-hidden />} {sound ? t("Mute the director", "Couper la voix") : t("Turn the voice on", "Activer la voix")}
               </button>
               <div className="mx-2 my-1 h-px bg-white/10" />
@@ -542,7 +748,7 @@ export function LiveCamera({
                     if (!sound) onSound(true);
                     onSay(t("This is my voice on set.", "Voici ma voix sur le plateau."));
                   }}
-                  className={cx("flex h-9 w-full items-center justify-between rounded-[10px] px-2.5 text-left hover:bg-white/10", voiceId === v.id && "text-accent")}
+                  className={cx("flex h-10 w-full items-center justify-between rounded-[10px] px-2.5 text-left hover:bg-white/10", voiceId === v.id && "text-accent")}
                 >
                   {t(v)}
                   {voiceId === v.id && <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />}
@@ -551,40 +757,49 @@ export function LiveCamera({
             </div>
           )}
         </div>
-        <button type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")} disabled={recording} aria-label={t("Switch camera", "Changer de caméra")} className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
+        <button type="button" onClick={() => setFacing(facing === "user" ? "environment" : "user")} disabled={recording} aria-label={t("Switch camera", "Changer de caméra")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/12 disabled:opacity-40">
           <SwitchCamera size={18} aria-hidden />
         </button>
       </div>
 
+      {/* The script's shot: its size on the ladder (with where the picture is now), its angle and move. */}
+      <div className="director-camera-shot flex shrink-0 items-center justify-center gap-2 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
+        <SizeLadder asked={spec.size} seen={seenNow.size} />
+        <ShotChips spec={spec} compact />
+      </div>
+
       {/* The picture. */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center px-2">
+      <div className="director-camera-pic relative flex min-h-0 flex-1 items-center justify-center px-2">
         <div className={cx("relative max-h-full max-w-full overflow-hidden rounded-[18px] bg-black", recording && "ring-[3px] ring-danger")} style={{ aspectRatio: aspect.replace(":", " / "), height: aspect === "16:9" ? "auto" : "100%", width: aspect === "16:9" ? "100%" : "auto" }}>
           <video ref={video} muted playsInline autoPlay className={cx("absolute inset-0 h-full w-full object-cover", mirrored && "-scale-x-100")} />
           <span aria-hidden className="absolute inset-y-0 left-1/3 w-px bg-white/15" />
           <span aria-hidden className="absolute inset-y-0 left-2/3 w-px bg-white/15" />
           <span aria-hidden className="absolute inset-x-0 top-1/3 h-px bg-white/20" />
           <span aria-hidden className="absolute inset-x-0 top-2/3 h-px bg-white/15" />
+          {/* The ghost of the script's framing, until the shot is right. */}
+          {!recording && !report && !isReady && phase === "watching" && <FrameGuide spec={spec} aspect={aspect} textRoom={shot.textRoom} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-300" />}
           {shot.textRoom && (
             <span aria-hidden className={cx("absolute inset-x-0 top-0 flex items-start justify-center border-b border-dashed pt-1.5 text-[10px] font-semibold tracking-[0.12em] uppercase", roomTight ? "border-danger bg-danger/20" : "border-white/50 bg-white/[0.06]")} style={{ height: `${TEXT_ROOM * 100}%` }}>
               {t("text goes here", "le texte va ici")}
             </span>
           )}
-          {shown && shot.subject === "face" && <span aria-hidden className={cx("absolute rounded-[12px] border-2 transition-all duration-150", ready ? "border-success" : "border-white/70")} style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }} />}
+          {shown && shot.subject === "face" && <span aria-hidden className={cx("absolute rounded-[12px] border-2 transition-all duration-150", isReady ? "border-success" : "border-white/70")} style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }} />}
 
           {/* The status lights. */}
-          {status.length > 0 && !recording && (
-            <ul className="absolute top-2.5 right-2.5 flex flex-col gap-1.5" aria-label={t("What the director checks", "Ce que le réalisateur vérifie")}>
+          {status.length > 0 && !recording && !setup && (
+            <ul className="absolute top-2.5 right-2.5 flex flex-col items-end gap-1.5" aria-label={t("What the director checks", "Ce que le réalisateur vérifie")}>
               {status.map((s) => (
-                <li key={s.key} className="flex items-center gap-1.5 rounded-full bg-black/55 py-1 pr-2.5 pl-2 text-[11.5px] font-medium backdrop-blur">
+                <li key={s.key} className="flex items-center gap-1.5 rounded-full bg-black/55 py-1 pr-2.5 pl-2 text-[11.5px] font-medium backdrop-blur max-sm:pr-2" title={s.label}>
                   <span className={cx("h-2 w-2 rounded-full", dot[s.state])} aria-hidden />
                   {s.icon}
-                  {s.label}
+                  {/* On a phone the light and its icon say enough: the picture stays clear. */}
+                  <span className="max-sm:sr-only">{s.label}</span>
                 </li>
               ))}
             </ul>
           )}
 
-          {/* Recording: the time; the countdown. */}
+          {/* Recording: the time; the countdown; "Action". */}
           {recording && (
             <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-danger px-3 py-1 text-[12.5px] font-semibold tabular-nums">
               <span className="h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden />
@@ -596,12 +811,35 @@ export function LiveCamera({
               {count}
             </span>
           )}
+          {action && (
+            <span className="director-action pointer-events-none absolute inset-0 flex items-center justify-center font-display text-[44px] font-bold tracking-[0.18em] uppercase" aria-live="assertive">
+              {t("Action", "Action")}
+            </span>
+          )}
 
-          {/* The prompter: the line to say, near the lens. */}
-          {(shot.lines || shot.delivery) && !report && (
+          {/* The prompter: the line to say, near the lens; while filming it follows the voice. */}
+          {(shot.lines || shot.delivery) && !report && !setup && (
             <div className={cx("absolute inset-x-2.5 rounded-[16px] bg-black/60 px-4 py-3 backdrop-blur-md", prompterTop ? "top-14" : "bottom-3")}>
               {shot.delivery && <p className="mb-1 text-[11px] font-semibold tracking-[0.12em] text-accent uppercase">{shot.delivery}</p>}
-              {shot.lines && <p className="text-[19px] leading-snug font-semibold @min-[40rem]:text-[22px]">{spoken(shot.lines)}</p>}
+              {shot.lines &&
+                (recording && phrases.ends.length > 1 ? (
+                  <p className="text-[21px] leading-snug font-semibold @min-[40rem]:text-[24px]">
+                    {/* The phrase being said (its words dim as they go by), and the next one, smaller. */}
+                    {phrases.words.map((word, i) => {
+                      const phrase = phraseAt(phrases, i);
+                      if (phrase !== current && phrase !== current + 1) return null;
+                      const firstOfNext = phrase === current + 1 && i === phrases.ends[current];
+                      return (
+                        <span key={i} className={cx(phrase === current ? (i < wordAt ? "text-white/45" : "text-white") : "text-[0.78em] text-white/55")}>
+                          {firstOfNext && <br />}
+                          {word}{" "}
+                        </span>
+                      );
+                    })}
+                  </p>
+                ) : (
+                  <p className="text-[19px] leading-snug font-semibold @min-[40rem]:text-[22px]">{spoken(shot.lines)}</p>
+                ))}
             </div>
           )}
 
@@ -618,19 +856,43 @@ export function LiveCamera({
             </div>
           )}
 
+          {/* Before the first take: the set, in three pictures. */}
+          {setup && phase !== "failed" && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+              <section className="animate-pop-in w-full max-w-[340px] rounded-[22px] bg-[rgba(20,20,22,0.9)] p-4 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.2)]" aria-label={t("Before we roll", "Avant de tourner")}>
+                <p className="text-center text-[12px] font-semibold tracking-[0.14em] text-white/60 uppercase">{t("Before we roll", "Avant de tourner")}</p>
+                <ul className="mt-3 grid grid-cols-3 gap-2">
+                  {[
+                    { icon: <Sparkles size={22} aria-hidden />, label: t("Wipe the lens", "Essuyez l'objectif") },
+                    { icon: <BellOff size={22} aria-hidden />, label: t("Do Not Disturb", "Ne pas déranger") },
+                    { icon: <Sun size={22} aria-hidden />, label: t("Face the light", "Face à la lumière") },
+                  ].map((item) => (
+                    <li key={item.label} className="flex flex-col items-center gap-2 rounded-[14px] bg-white/[0.07] px-1.5 py-3 text-center text-[12px] leading-tight font-medium">
+                      <span className="text-accent">{item.icon}</span>
+                      {item.label}
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" onClick={ready} className="mt-3 h-12 w-full rounded-full bg-white text-[15px] font-semibold text-black">
+                  {t("Ready", "Prêt")}
+                </button>
+              </section>
+            </div>
+          )}
+
           {/* The take's review, over the picture. */}
           {report && <div className="absolute inset-x-2 bottom-2 max-h-[78%] overflow-y-auto">{report}</div>}
         </div>
       </div>
 
       {/* One thing to fix, and the controls. */}
-      <div className="flex shrink-0 flex-col items-center gap-3 px-4 pt-3 pb-[max(14px,env(safe-area-inset-bottom))]">
-        <p className={cx("min-h-[22px] max-w-[560px] text-center text-[15px] font-semibold", ready ? "text-success" : "text-white")} aria-live="polite">
-          {recording ? (shot.lines ? t("Say your line. I stop a second after you finish.", "Dites votre réplique. J'arrête une seconde après la fin.") : t("Hold it…", "Tenez le plan…")) : phase === "starting" ? t("Starting the camera…", "Démarrage de la caméra…") : !report ? advice?.say : ""}
+      <div className="director-camera-controls flex shrink-0 flex-col items-center gap-2.5 px-4 pt-2.5 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <p className={cx("min-h-[22px] max-w-[560px] text-center text-[15px] leading-snug font-semibold", isReady ? "text-success" : "text-white")} aria-live="polite">
+          {recording ? (shot.lines ? t("Say your line. I stop a second after you finish.", "Dites votre réplique. J'arrête une seconde après la fin.") : t("Hold it…", "Tenez le plan…")) : phase === "starting" ? (slowStart ? t("Getting the director ready (the first time takes a moment)…", "Je me prépare (la première fois prend un moment)…") : t("Starting the camera…", "Démarrage de la caméra…")) : !report && !setup ? advice?.say : ""}
         </p>
         {!report && (
           <div className="flex items-center gap-6">
-            <button type="button" onClick={() => setAuto(!auto)} aria-pressed={auto} disabled={recording} className={cx("h-10 min-w-[64px] rounded-full px-3 text-[12px] font-semibold disabled:opacity-40", auto ? "bg-white text-black" : "bg-white/12 text-white")}>
+            <button type="button" onClick={() => setAuto(!auto)} aria-pressed={auto} disabled={recording} className={cx("h-11 min-w-[66px] rounded-full px-3 text-[12px] font-semibold disabled:opacity-40", auto ? "bg-white text-black" : "bg-white/12 text-white")}>
               {auto ? t("Auto", "Auto") : t("Manual", "Manuel")}
             </button>
             {recording ? (
@@ -638,11 +900,11 @@ export function LiveCamera({
                 <span className="h-7 w-7 rounded-[6px] bg-danger" aria-hidden />
               </button>
             ) : (
-              <button type="button" onClick={record} disabled={phase !== "watching" && phase !== "countdown"} aria-label={t("Film now", "Filmer maintenant")} className="flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-white disabled:opacity-40">
+              <button type="button" onClick={record} disabled={(phase !== "watching" && phase !== "countdown") || setup} aria-label={t("Film now", "Filmer maintenant")} className="flex h-[74px] w-[74px] items-center justify-center rounded-full border-4 border-white disabled:opacity-40">
                 <span className="h-[58px] w-[58px] rounded-full bg-danger" aria-hidden />
               </button>
             )}
-            <span className="w-[64px]" aria-hidden />
+            <span className="w-[66px]" aria-hidden />
           </div>
         )}
         {problem && phase !== "failed" && <p className="text-[12.5px] text-warning">{problem}</p>}

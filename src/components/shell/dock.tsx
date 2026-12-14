@@ -38,7 +38,8 @@ export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
   const width = screen?.width ?? 1440;
   const chosen = width < 640 ? 54 : screen?.choice === "small" ? 50 : screen?.choice === "medium" ? 62 : 74;
   const slots = items.length + minimized.length + (minimized.length ? 0.4 : 0);
-  const item = Math.max(34, Math.floor(Math.min(chosen, (width - 96) / slots)));
+  // A phone keeps its icons big enough for a thumb, and the Dock scrolls sideways instead.
+  const item = Math.max(width < 640 ? 46 : 34, Math.floor(Math.min(chosen, (width - 96) / slots)));
   const size = { item, icon: Math.round(item * 0.76) };
 
   const openApp = (app: AppDef) => {
@@ -52,15 +53,15 @@ export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
   };
 
   return (
-    <nav ref={ref} aria-label="Dock" className="dock-wrap pointer-events-none fixed inset-x-0 bottom-2.5 z-[8900] flex justify-center px-2 select-none sm:bottom-3">
+    <nav ref={ref} aria-label="Dock" className="dock-wrap pointer-events-none fixed inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-[8900] flex justify-center px-2 select-none sm:bottom-[max(12px,env(safe-area-inset-bottom))]">
       <ul
-        className="dock pointer-events-auto flex max-w-full items-end overflow-x-auto overflow-y-visible rounded-[28px] px-2 pt-2.5 pb-1.5 sm:rounded-[32px] sm:px-3 sm:pt-3"
+        className="dock pointer-events-auto flex max-w-full snap-x snap-proximity items-end overflow-x-auto overflow-y-visible overscroll-x-contain rounded-[28px] px-2 pt-2.5 pb-1.5 [scrollbar-width:none] sm:rounded-[32px] sm:px-3 sm:pt-3"
       >
         {items.map((app) => {
           const running = app.id !== "home" && d.wins.some((w) => w.appId === app.id);
           const on = app.id === focusedApp;
           return (
-            <li key={app.id} className="shrink-0">
+            <li key={app.id} className="shrink-0 snap-start">
               <button
                 type="button"
                 ref={(el) => d.registerDockIcon(app.id, el)}

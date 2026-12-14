@@ -5,6 +5,7 @@
 // the lighter detector, and the other checks.
 
 import type { Box } from "./check";
+import type { BodyCut, Cut, HandsSeen, Thing } from "./recognize";
 
 export type FaceRead = {
   // Brow to chin, like the face detector's box, in fractions of the picture.
@@ -21,9 +22,10 @@ export type FaceRead = {
   lift: number;
 };
 
-export type BodyRead = {
-  // The shoulders' slope in degrees, and whether the arms are crossed.
-  shoulders: number;
+export type BodyRead = BodyCut & {
+  // The shoulders' slope in degrees (null when they aren't both in view), and whether the arms
+  // are crossed.
+  shoulders: number | null;
   crossed: boolean;
 };
 
@@ -31,14 +33,21 @@ type Landmark = { x: number; y: number; z?: number; visibility?: number };
 type Category = { categoryName: string; score: number };
 type FaceModel = { detect: (image: HTMLCanvasElement) => { faceLandmarks: Landmark[][]; faceBlendshapes?: { categories: Category[] }[] } };
 type PoseModel = { detect: (image: HTMLCanvasElement) => { landmarks: Landmark[][] } };
+type HandModel = { detect: (image: HTMLCanvasElement) => { landmarks: Landmark[][] } };
+type ThingModel = { detect: (image: HTMLCanvasElement) => { detections: { boundingBox?: { originX: number; originY: number; width: number; height: number }; categories: Category[] }[] } };
 
 let loading: Promise<{ face: FaceModel | null; pose: PoseModel | null }> | null = null;
+let fileset: Promise<unknown> | null = null;
+const filesOnce = async () => {
+  const vision = await import("@mediapipe/tasks-vision");
+  fileset ??= vision.FilesetResolver.forVisionTasks("/vendor/mediapipe");
+  return { vision, files: (await fileset) as Awaited<ReturnType<typeof vision.FilesetResolver.forVisionTasks>> };
+};
 
 export function eyes(): Promise<{ face: FaceModel | null; pose: PoseModel | null }> {
   loading ??= (async () => {
     try {
-      const vision = await import("@mediapipe/tasks-vision");
-      const files = await vision.FilesetResolver.forVisionTasks("/vendor/mediapipe");
+      const { vision, files } = await filesOnce();
       const [face, pose] = await Promise.all([
         vision.FaceLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: "/vendor/mediapipe/face_landmarker.task", delegate: "CPU" },
@@ -49,7 +58,9 @@ export function eyes(): Promise<{ face: FaceModel | null; pose: PoseModel | null
         vision.PoseLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: "/vendor/mediapipe/pose_landmarker_lite.task", delegate: "CPU" },
           runningMode: "IMAGE",
-          numPoses: 1,
+          // People behind the subject (a queue, a crowd) are read too, and left out: the subject
+          // is the biggest one (readBody).
+          numPoses: 3,
         }).catch(() => null),
       ]);
       return { face: face as unknown as FaceModel | null, pose: pose as unknown as PoseModel | null };
@@ -99,11 +110,104 @@ export function readFace(model: FaceModel, canvas: HTMLCanvasElement): FaceRead 
   };
 }
 
+// The hands (loaded only for a film whose script has a shot of hands) and the things in the
+// picture (for a shot that names one: a cup, a laptop, a car): the same way, on the device.
+let handsLoading: Promise<HandModel | null> | null = null;
+export function handsModel(): Promise<HandModel | null> {
+  handsLoading ??= (async () => {
+    try {
+      const { vision, files } = await filesOnce();
+      return (await vision.HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: "/vendor/mediapipe/hand_landmarker.task", delegate: "CPU" }, runningMode: "IMAGE", numHands: 2 })) as unknown as HandModel;
+    } catch {
+      return null;
+    }
+  })();
+  return handsLoading;
+}
+let thingsLoading: Promise<ThingModel | null> | null = null;
+export function thingsModel(): Promise<ThingModel | null> {
+  thingsLoading ??= (async () => {
+    try {
+      const { vision, files } = await filesOnce();
+      return (await vision.ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: "/vendor/mediapipe/efficientdet_lite0.tflite", delegate: "CPU" }, runningMode: "IMAGE", scoreThreshold: 0.3, maxResults: 6 })) as unknown as ThingModel;
+    } catch {
+      return null;
+    }
+  })();
+  return thingsLoading;
+}
+
+export function readHands(model: HandModel, canvas: HTMLCanvasElement): HandsSeen | null {
+  const hands = model.detect(canvas).landmarks ?? [];
+  const points = hands.flat().filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+  if (!points.length) return null;
+  const x0 = Math.max(0, Math.min(...points.map((p) => p.x)));
+  const x1 = Math.min(1, Math.max(...points.map((p) => p.x)));
+  const y0 = Math.max(0, Math.min(...points.map((p) => p.y)));
+  const y1 = Math.min(1, Math.max(...points.map((p) => p.y)));
+  return { n: hands.length, box: { x: x0, y: y0, w: Math.max(0.01, x1 - x0), h: Math.max(0.01, y1 - y0) } };
+}
+
+export function readThings(model: ThingModel, canvas: HTMLCanvasElement): Thing[] {
+  return (model.detect(canvas).detections ?? [])
+    .map((d) => {
+      const b = d.boundingBox;
+      const c = d.categories?.[0];
+      return b && c ? { label: c.categoryName, score: c.score, box: { x: b.originX / canvas.width, y: b.originY / canvas.height, w: b.width / canvas.width, h: b.height / canvas.height } } : null;
+    })
+    .filter((t): t is Thing => !!t);
+}
+
+// The subject among the people read: the one whose shoulders are widest (the nearest), or the
+// tallest when no shoulders are in view.
+function subjectOf(poses: Landmark[][]): Landmark[] | null {
+  let best: Landmark[] | null = null;
+  let size = 0;
+  for (const pose of poses) {
+    if (!pose?.length) continue;
+    const vis = (i: number) => (pose[i]?.visibility ?? 1) > 0.5;
+    const ys = pose.filter((p) => (p.visibility ?? 1) > 0.5).map((p) => p.y);
+    const s = vis(11) && vis(12) ? Math.abs(pose[11].x - pose[12].x) * 3 : ys.length ? (Math.max(...ys) - Math.min(...ys)) * 0.5 : 0;
+    if (s > size) {
+      size = s;
+      best = pose;
+    }
+  }
+  return best;
+}
+
 export function readBody(model: PoseModel, canvas: HTMLCanvasElement): BodyRead | null {
-  const pose = model.detect(canvas).landmarks?.[0];
+  const pose = subjectOf(model.detect(canvas).landmarks ?? []);
   if (!pose?.length) return null;
   const seen = (i: number) => (pose[i]?.visibility ?? 1) > 0.5;
-  if (!seen(11) || !seen(12)) return null;
+  const inside = (i: number) => (pose[i]?.visibility ?? 1) > 0.65 && pose[i].y >= 0 && pose[i].y <= 0.96 && pose[i].x >= -0.02 && pose[i].x <= 1.02;
+  // Each part counts only where a body can have it: the model also draws legs it can't see,
+  // folded up inside the picture, when the frame cuts at the waist.
+  const at = (ids: number[]) => {
+    const ys = ids.filter(inside).map((i) => pose[i].y);
+    return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : null;
+  };
+  const head = at([0, 2, 5]);
+  const shoulderY = at([11, 12]);
+  const hipsAt = at([23, 24]);
+  const hips = hipsAt !== null && (shoulderY === null || hipsAt > shoulderY + 0.06) ? hipsAt : null;
+  const torso = hips !== null && shoulderY !== null ? hips - shoulderY : null;
+  const kneesAt = at([25, 26]);
+  const knees = kneesAt !== null && hips !== null && kneesAt >= hips + (torso !== null ? torso * 0.6 : 0.08) ? kneesAt : null;
+  const anklesAt = at([27, 28]);
+  const ankles = anklesAt !== null && knees !== null && hips !== null && anklesAt >= knees + (knees - hips) * 0.5 ? anklesAt : null;
+  const elbowsAt = at([13, 14]);
+  const elbows = elbowsAt !== null && shoulderY !== null && elbowsAt > shoulderY + 0.04 ? elbowsAt : null;
+  const cut: Cut | null = ankles !== null ? "ankles" : knees !== null ? "knees" : hips !== null ? "hips" : elbows !== null ? "elbows" : shoulderY !== null ? "shoulders" : head !== null ? "head" : null;
+  if (!cut) return null;
+  // How tall the person stands in the picture: the top of the head (above the eyes by about the
+  // eyes-to-shoulders distance) to the lowest part still in it.
+  const lowest = ankles ?? knees ?? hips ?? elbows ?? shoulderY ?? head ?? 0;
+  const eyeY = Math.min(head ?? lowest, lowest);
+  const top = shoulderY !== null ? eyeY - Math.max(0, shoulderY - eyeY) * 0.9 : eyeY;
+  // Without the head in view, the person's size in the picture is unknown: counted as large.
+  const span = head === null ? 1 : Math.max(0, Math.min(1, lowest) - Math.max(0, top));
+  if (!seen(11) || !seen(12)) return { cut, span, shoulders: null, crossed: false };
   const w = canvas.width;
   const h = canvas.height;
   const [ls, rs] = [pose[11], pose[12]];
@@ -117,5 +221,5 @@ export function readBody(model: PoseModel, canvas: HTMLCanvasElement): BodyRead 
   const chest = (p: Landmark) => p.y > chestTop && p.y < chestBottom;
   const sideOf = (p: Landmark) => Math.sign(p.x - center);
   const crossed = seen(15) && seen(16) && chest(lw) && chest(rw) && sideOf(lw) === Math.sign(rs.x - center) && sideOf(rw) === Math.sign(ls.x - center);
-  return { shoulders: Math.abs(angle), crossed };
+  return { cut, span, shoulders: Math.abs(angle), crossed };
 }

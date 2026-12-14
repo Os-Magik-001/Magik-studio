@@ -539,7 +539,8 @@ export function Desktop({
 
   return (
     <DesktopContext value={api}>
-      <div className="desktop" data-mission={mission || gliding || undefined} onClickCapture={onClickCapture}>
+      {/* On a phone a window covers the whole screen: Home under it is hidden (Safari doesn't blur behind it). */}
+      <div className="desktop" data-mission={mission || gliding || undefined} data-cover={(phone && mounted && state.wins.some((w) => w.id === state.focused && !w.minimized)) || undefined} onClickCapture={onClickCapture}>
         <div className="home-layer" onPointerDown={() => dispatch({ type: "desktop" })}>
           {home}
         </div>

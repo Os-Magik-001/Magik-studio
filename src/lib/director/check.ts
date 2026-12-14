@@ -4,6 +4,9 @@
 // from, and how much the picture jumps from one frame to the next.
 
 import type { Measures } from "./types";
+import type { Spec } from "./grammar";
+import { seenOver, type Flow, type Reads } from "./recognize";
+import { eyes, handsModel, readBody, readHands, readThings, thingsModel } from "./vision";
 
 export type Look = {
   measures: Measures;
@@ -138,12 +141,54 @@ export function shift(a: Uint8Array, b: Uint8Array, w: number, h: number, reach 
   return at;
 }
 
+// How far one part of the picture moved between two frames, looked for around a guess.
+function partShift(a: Uint8Array, b: Uint8Array, w: number, h: number, part: { x0: number; x1: number; y0: number; y1: number }, guess: [number, number], reach: number): [number, number] {
+  let best = Infinity;
+  let at: [number, number] = guess;
+  const x0 = Math.max(Math.round(part.x0 * w), reach + Math.abs(guess[0]));
+  const x1 = Math.min(Math.round(part.x1 * w), w - reach - Math.abs(guess[0]) - 1);
+  const y0 = Math.max(Math.round(part.y0 * h), reach + Math.abs(guess[1]));
+  const y1 = Math.min(Math.round(part.y1 * h), h - reach - Math.abs(guess[1]) - 1);
+  if (x1 <= x0 || y1 <= y0) return guess;
+  for (let dy = guess[1] - reach; dy <= guess[1] + reach; dy++) {
+    for (let dx = guess[0] - reach; dx <= guess[0] + reach; dx++) {
+      let sum = 0;
+      let n = 0;
+      for (let y = y0; y < y1; y += 3) for (let x = x0; x < x1; x += 3, n++) sum += Math.abs(a[y * w + x] - b[(y + dy) * w + x + dx]);
+      const score = sum / Math.max(1, n) + (Math.abs(dx - guess[0]) + Math.abs(dy - guess[1])) * 0.02;
+      if (score < best) {
+        best = score;
+        at = [dx, dy];
+      }
+    }
+  }
+  return at;
+}
+
+// The picture's motion between two frames some time apart: how far it travelled across, and how
+// much it grew (the four edges moving apart: the camera moved in) or shrank (it moved back).
+// `guess`: the travel already known from the frame-to-frame shifts in between.
+export function flowOf(a: Grey, b: Grey, guess: [number, number] = [0, 0]): Flow {
+  const { w, h } = a;
+  if (b.w !== w || b.h !== h) return { dx: 0, dy: 0, scale: 1 };
+  const g: [number, number] = [Math.max(-20, Math.min(20, Math.round(guess[0]))), Math.max(-20, Math.min(20, Math.round(guess[1])))];
+  const left = partShift(a.data, b.data, w, h, { x0: 0.03, x1: 0.3, y0: 0.12, y1: 0.88 }, g, 9);
+  const right = partShift(a.data, b.data, w, h, { x0: 0.7, x1: 0.97, y0: 0.12, y1: 0.88 }, g, 9);
+  const top = partShift(a.data, b.data, w, h, { x0: 0.12, x1: 0.88, y0: 0.03, y1: 0.24 }, g, 9);
+  const bottom = partShift(a.data, b.data, w, h, { x0: 0.12, x1: 0.88, y0: 0.76, y1: 0.97 }, g, 9);
+  const sx = 1 + (right[0] - left[0]) / (0.67 * w);
+  const sy = 1 + (bottom[1] - top[1]) / (0.73 * h);
+  return { dx: (left[0] + right[0] + top[0] + bottom[0]) / 4 / w, dy: (left[1] + right[1] + top[1] + bottom[1]) / 4 / h, scale: (sx + sy) / 2 };
+}
+
 const median = (values: number[]) => {
   const sorted = [...values].sort((x, y) => x - y);
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 };
 
-export async function lookAt(file: File): Promise<Look> {
+// A clip filmed with the camera app: `spec` is the script's shot it was filmed for, `needs` the
+// models the film's script calls for (hands, things), read on the same frames.
+export async function lookAt(file: File, spec?: Spec, needs: { hands?: boolean; things?: boolean } = {}): Promise<Look> {
   const url = URL.createObjectURL(file);
   const video = document.createElement("video");
   video.muted = true;
@@ -159,6 +204,8 @@ export async function lookAt(file: File): Promise<Look> {
       () => {},
     );
     const detector = await faceDetector();
+    const [models, hands, things] = spec ? await Promise.all([eyes(), needs.hands ? handsModel() : null, needs.things ? thingsModel() : null]) : [null, null, null];
+    const reads: Reads[] = [];
     const seconds = video.duration;
     const small = document.createElement("canvas");
     const large = document.createElement("canvas");
@@ -182,6 +229,16 @@ export async function lookAt(file: File): Promise<Look> {
       large.getContext("2d")!.drawImage(video, 0, 0, large.width, large.height);
       const face = detector ? findFace(detector, large) : null;
       if (face) faces.push(face);
+      // What the shot is: the body, the hands, the things in it.
+      if (spec) {
+        const r: Reads = { ...(detector ? { face } : {}) };
+        try {
+          if (models?.pose) r.body = readBody(models.pose, large);
+          if (hands) r.hands = readHands(hands, large);
+          if (things) r.things = readThings(things, large);
+        } catch {}
+        reads.push(r);
+      }
 
       const lit = frameLight(first, face);
       lights.push(lit.light);
@@ -234,6 +291,7 @@ export async function lookAt(file: File): Promise<Look> {
         side: median(sides),
         shake,
         noFaceCheck: !detector,
+        ...(spec && reads.length ? { seen: seenOver(reads, spec, false) } : {}),
       },
       thumb,
       frame,

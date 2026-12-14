@@ -4,6 +4,8 @@
 import type { Lang } from "../i18n.ts";
 import type { Aspect, Finding, Framing, Measures, Shot, Verdict } from "./types.ts";
 import { review, type Score } from "./pro.ts";
+import { specOf } from "./grammar.ts";
+import { checkShot } from "./recognize.ts";
 
 // Text cards sit above the head: they need this much of the frame's height.
 export const TEXT_ROOM = 0.12;
@@ -56,13 +58,28 @@ const WORDS_FR: Record<string, string> = {
   "a little shaky": "un peu instable",
   "long: trim it": "longue : à raccourcir",
   long: "longue",
+  "too wide": "trop large",
+  "not the shot": "pas le bon plan",
+  angle: "angle",
+  "no move": "sans mouvement",
+  "a little tight": "un peu serré",
+  "a little wide": "un peu large",
+  "camera drifts": "la caméra bouge",
+  "off script": "hors texte",
+  "too quiet": "trop faible",
+  "cut off": "mots coupés",
+  "eyes away": "regard ailleurs",
+  tilted: "penché",
+  "slightly tilted": "un peu penché",
+  backlit: "contre-jour",
+  "filed here": "classée ici",
 };
 
 export function takeWords(text: string, lang: Lang): string {
   if (lang !== "fr") return text;
   return text
     .split(", ")
-    .map((part) => WORDS_FR[part] ?? part)
+    .map((part) => WORDS_FR[part] ?? (part.endsWith(" not seen") ? `${part.slice(0, -9)} non vu` : part))
     .join(", ");
 }
 
@@ -122,6 +139,13 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
     }
   }
 
+  // The script's shot, as recognised in the take: what it is of, how big, the angle, the move.
+  const shotCheck = m.seen ? checkShot(m.seen, specOf(shot), lang) : null;
+  if (shotCheck) {
+    findings.push({ key: "shot", label: w("Shot", "Plan"), value: shotCheck.value, ok: shotCheck.ok });
+    if (shotCheck.retake) fail(shotCheck.retake.badge, shotCheck.retake.say);
+  }
+
   // A face that fills the frame moves the whole picture when the person does: it takes more
   // before that counts as the phone shaking.
   const slack = m.faceHeight !== null && m.faceHeight > 0.3 ? 2.2 : 1;
@@ -144,16 +168,35 @@ export function judge(m: Measures, shot: Shot, takeNumber = 1, aspect: Aspect = 
   if (steady) scores.push({ key: "steady", score: shaky ? 35 : wobble ? 70 : 100, value: steady.value });
   const framed = findings.find((f) => f.key === "framing");
   if (framed && !has("frame")) scores.push({ key: "frame", score: framed.ok ? 95 : 40, value: framed.value });
-  const ORDER: Score["key"][] = ["script", "eyes", "emotion", "voice", "pace", "body", "confidence", "frame", "light", "steady", "edit"];
+  if (shotCheck) scores.push({ key: "shot", score: shotCheck.score, value: shotCheck.value });
+  const ORDER: Score["key"][] = ["shot", "script", "eyes", "emotion", "voice", "pace", "body", "confidence", "frame", "light", "steady", "edit"];
   scores.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 
   const found = (fault ?? pro?.retake ?? null) as { badge: string; say: string } | null;
-  const order = ["framing", "headroom", "light", "steadiness", "length"];
+  const order = ["shot", "framing", "headroom", "light", "steadiness", "length"];
   findings.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-  if (found) return { good: false, badge: found.badge, say: found.say, findings, note: null, scores };
+  // A retake starts with what went well, then the one note: how a director keeps people going.
+  if (found) {
+    const strength = PRAISE_ORDER.map((key) => scores.find((sc) => sc.key === key && sc.score >= 85)).find(Boolean);
+    const words = strength ? PRAISE[strength.key] : undefined;
+    const praise = words ? (fr ? words.fr : words.en) : null;
+    const say = praise ? `${praise} ${w("One thing:", "Une chose :")} ${found.say.charAt(0).toLowerCase()}${found.say.slice(1)}` : found.say;
+    return { good: false, badge: found.badge, say, findings, note: null, scores };
+  }
   const keepers = fr ? KEEPERS_FR : KEEPERS;
   const keeper = keepers[(takeNumber - 1) % keepers.length];
-  const notes = [note, pro?.note].filter(Boolean).join(", ") || null;
+  const notes = [note, shotCheck?.note, pro?.note].filter(Boolean).join(", ") || null;
+  const tip = shotCheck?.tip ?? pro?.tip ?? null;
   // A keeper, with the one thing to do even better next time, as a director would say it.
-  return { good: true, badge: "good shot", say: pro?.tip ? `${keeper} ${pro.tip}` : keeper, findings, note: notes, scores };
+  return { good: true, badge: "good shot", say: tip ? `${keeper} ${tip}` : keeper, findings, note: notes, scores };
 }
+
+// What went well, said first when a take is done again.
+const PRAISE_ORDER: Score["key"][] = ["eyes", "emotion", "voice", "light", "steady"];
+const PRAISE: Partial<Record<Score["key"], { en: string; fr: string }>> = {
+  eyes: { en: "Great eye contact.", fr: "Super regard caméra." },
+  emotion: { en: "Nice energy.", fr: "Belle énergie." },
+  voice: { en: "Your voice is clear.", fr: "Votre voix est claire." },
+  light: { en: "The light is good.", fr: "La lumière est belle." },
+  steady: { en: "Nice and steady.", fr: "Bien stable." },
+};

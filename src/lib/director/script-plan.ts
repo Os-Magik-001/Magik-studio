@@ -3,13 +3,15 @@
 // beats, give the shots. Pure, so it can be tested on its own.
 
 import type { Aspect, Framing, Plan, Shot, Story, Subject } from "./types.ts";
+import { specFromFields, type Spec, type SpecFields } from "./grammar.ts";
 
 export type ScriptForFilm = {
   title: string;
   // The video's shape: the live camera crops to it and a take is checked against it.
   aspect?: string | null;
   concept?: string | null;
-  scenes?: { name?: string; location?: string; setup?: string; action?: string; lines?: string; on_screen_text?: string; seconds?: number; notes?: string; delivery?: string }[];
+  // Scripts written since Dec 14 2026 also give each scene's shot in film grammar (SpecFields).
+  scenes?: ({ name?: string; location?: string; setup?: string; action?: string; lines?: string; on_screen_text?: string; seconds?: number; notes?: string; delivery?: string } & SpecFields)[];
   broll?: string[];
   // The script's shot list, one line per shot.
   shots?: string[];
@@ -52,11 +54,35 @@ function subjectFrom(lines: string, text: string): Subject {
   return "body";
 }
 
-function shotFrom(id: string, beat: string, n: number, s: { name: string; location: string; setup: string; action: string; lines: string; onScreen: string; seconds: number; notes: string; delivery?: string }): Shot {
+const SUBJECT_OF: Record<Spec["focus"], Subject> = { person: "body", hands: "hands", object: "object", place: "object" };
+const FRAMING_OF = (size: Spec["size"]): Framing => (size === "ecu" || size === "cu" ? "close" : size === "ws" || size === "ews" ? "wide" : "medium");
+
+// A line said by a voice over the picture ("Léa (VO): …", "VO: …", "Voix off : …") isn't said on
+// camera: the shot shows something else, and the voice is recorded on its own.
+const SPEAKER_TAG = /([\p{Lu}][\p{L}'’.\-]{0,20}(?: [\p{L}][\p{L}'’.\-]{0,20})?)\s*(\([^)]{1,14}\))?\s*:/gu;
+const VO_TAG = /^(?:vo|v\.o\.|voix off|narrat\w*|off)$/iu;
+const VO_PAREN = /\((?:vo|v\.o\.|off|voix off|hors champ)\)/iu;
+export function voiceOverOnly(lines: string): boolean {
+  const tags = [...lines.matchAll(SPEAKER_TAG)];
+  return tags.length > 0 && tags.every((m) => VO_TAG.test(m[1].trim()) || VO_PAREN.test(m[2] ?? ""));
+}
+
+// A saved shot whose lines are all voice-over: the lines move aside (`voiceOver`), and the shot is
+// read from what it shows.
+export function onCamera(shot: Shot): Shot {
+  if (!shot.lines || !voiceOverOnly(shot.lines)) return shot;
+  const { lines, ...rest } = shot;
+  const subject = shot.subject === "face" ? subjectFrom("", `${shot.setup} ${shot.direction} ${shot.title}`) : shot.subject;
+  return { ...rest, subject, textRoom: false, voiceOver: lines };
+}
+
+function shotFrom(id: string, beat: string, n: number, s: { name: string; location: string; setup: string; action: string; lines: string; onScreen: string; seconds: number; notes: string; delivery?: string; spec?: Partial<Spec> }): Shot {
   const all = `${s.setup} ${s.action} ${s.name}`;
-  const subject = subjectFrom(s.lines, all);
+  const spec = s.spec ?? {};
+  // The scriptwriter's own shot first; else the words it used.
+  const subject = s.lines ? "face" : spec.focus ? SUBJECT_OF[spec.focus] : subjectFrom(s.lines, all);
   // Only a face shot's framing is checked on a take; for the others it is the drawing shown.
-  const framing = framingFrom(all);
+  const framing = spec.size ? FRAMING_OF(spec.size) : framingFrom(all);
   return {
     id,
     beat,
@@ -76,6 +102,7 @@ function shotFrom(id: string, beat: string, n: number, s: { name: string; locati
     ...(s.lines ? { lines: s.lines } : {}),
     ...(s.onScreen ? { onScreen: s.onScreen } : {}),
     ...(s.delivery ? { delivery: s.delivery } : {}),
+    ...(Object.keys(spec).length ? { spec } : {}),
   };
 }
 
@@ -103,6 +130,7 @@ export function planFromScript(script: ScriptForFilm): Plan | null {
           notes: clean(s.notes),
           // How the lines are said: the scene's own, else the beat that says the same words.
           delivery: clean(s.delivery) || clean((script.beats ?? []).find((b) => clean(s.lines) && clean(b?.voice) && clean(b.voice).includes(clean(s.lines).slice(0, 24)))?.delivery),
+          spec: specFromFields({ shot_size: s.shot_size, angle: s.angle, movement: s.movement, subject: s.subject, props: Array.isArray(s.props) ? s.props.filter((p): p is string => typeof p === "string") : [] }),
         }),
       ),
     );
@@ -119,6 +147,7 @@ export function planFromScript(script: ScriptForFilm): Plan | null {
     );
   }
   if (!shots.length) return null;
+  shots.forEach((shot, i) => (shots[i] = onCamera(shot)));
 
   const beats: Story["beats"] = [
     { id: "scene", name: "Scenes", mood: "work" as const },

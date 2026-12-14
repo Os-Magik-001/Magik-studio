@@ -144,7 +144,7 @@ function near(a: string, b: string) {
 
 // ---------------------------------------------------------------- the review
 
-export type ScoreKey = "frame" | "light" | "steady" | "eyes" | "body" | "emotion" | "voice" | "pace" | "script" | "edit" | "confidence";
+export type ScoreKey = "shot" | "frame" | "light" | "steady" | "eyes" | "body" | "emotion" | "voice" | "pace" | "script" | "edit" | "confidence";
 export type Score = { key: ScoreKey; score: number; value: string };
 
 // What the line asks of the face, from the words the scriptwriter used for its delivery.
@@ -250,9 +250,10 @@ export function review(p: ProMeasures, shot: Shot, lang: Lang = "en"): ProReview
     const ok = mood === "smile" ? smiling : mood === "serious" ? p.smile < 0.6 : mood === "energy" ? energy >= 0.08 : energy >= 0.04 || smiling;
     scores.push({ key: "emotion", score: clamp(ok ? 85 + Math.min(15, energy * 100) : 45), value: smiling ? w("smiling", "souriant") : energy >= 0.08 ? w("lively", "expressif") : w("flat", "neutre") });
     if (!ok && lines) {
-      if (mood === "smile") tips.push(w("This line wants a smile: think of a regular you love serving.", "Cette réplique demande un sourire : pensez à un client que vous aimez servir."));
-      else if (mood === "serious") tips.push(w("Keep it calm and sincere on this one.", "Restez calme et sincère sur celle-ci."));
-      else tips.push(w("Give it more energy: lift your eyebrows on the key word.", "Mettez plus d'énergie : levez les sourcils sur le mot clé."));
+      // Something to do, not a feeling to show: people can play an action, not an emotion.
+      if (mood === "smile") tips.push(w("Say it like you're letting a friend in on a secret.", "Dites-le comme si vous confiiez un secret à une amie."));
+      else if (mood === "serious") tips.push(w("Say it to reassure one worried client, right there in the lens.", "Dites-le pour rassurer un client inquiet, là, dans l'objectif."));
+      else tips.push(w("Say it to convince me to come today, and lean on the key word.", "Dites-le pour me convaincre de venir aujourd'hui, en appuyant sur le mot clé."));
     }
   }
 
@@ -286,7 +287,7 @@ export function review(p: ProMeasures, shot: Shot, lang: Lang = "en"): ProReview
     if (parts.length >= 2) {
       const c = clamp(parts.reduce((a, b) => a + b, 0) / parts.length);
       scores.push({ key: "confidence", score: c, value: c >= 80 ? w("confident", "assuré") : c >= 60 ? w("almost there", "presque") : w("hesitant", "hésitant") });
-      if (c < 60 && !tips.length) tips.push(w("Take a breath, smile, and say it like you mean it.", "Prenez une respiration, souriez, et dites-le comme vous le pensez."));
+      if (c < 60 && !tips.length) tips.push(w("Talk to one person you like behind the lens, not to a crowd.", "Parlez à une seule personne que vous aimez, derrière l'objectif, pas à une foule."));
     }
   }
   return { scores, retake, tip: tips[0] ?? null, note: notes.length ? notes.join(", ") : null };

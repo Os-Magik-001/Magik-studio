@@ -28,11 +28,16 @@ export async function generateMetadata(): Promise<Metadata> {
       lang === "fr"
         ? `L'espace de travail de ${brand.studio} : planifier, écrire, tourner, monter, réviser et approuver.`
         : `The workspace that runs ${brand.studio}: plan, script, shoot, edit, review and approve.`,
-    icons: { icon: brand.icon ?? "/brand-icon.svg", apple: brand.appleIcon ?? brand.icon ?? "/brand-icon.svg" },
+    // A phone's home screen wants a PNG at 180 px: drawn from the studio's icon (/icons/180.png).
+    icons: { icon: brand.icon ?? "/brand-icon.svg", apple: "/icons/180.png" },
+    // Added to an iPhone's home screen, the app opens full screen under the studio's name.
+    appleWebApp: { capable: true, title: brand.short, statusBarStyle: "black" },
   };
 }
 
-export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark" };
+// The page reaches the screen's edges (an iPhone's rounded corners and home bar): the bars and
+// the camera keep clear of them with env(safe-area-inset-*).
+export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark", viewportFit: "cover" };
 
 // Runs before the first paint, so the look the person picked (Settings > Appearance: wallpaper,
 // dimming, Dock, windows) shows at once. components/shell/look.ts writes what it reads.

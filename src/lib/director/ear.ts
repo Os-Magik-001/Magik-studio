@@ -87,8 +87,10 @@ export async function askToSense() {
 }
 
 // How far the phone leans off level (in the picture's own orientation) and tips toward the floor
-// or the ceiling, in degrees; null without motion sensors.
-export function balance(): { lean: number; tip: number } | null {
+// or the ceiling, in degrees; and where the back camera points (its elevation: 0 level, -90
+// straight down at the floor, 90 at the ceiling; the selfie camera's is the opposite). Null
+// without motion sensors.
+export function balance(): { lean: number; tip: number; pitch: number } | null {
   if (!gravity) return null;
   const angle = (screen.orientation?.angle ?? 0) * (Math.PI / 180);
   // Gravity in the screen's frame, whichever way the phone is turned.
@@ -96,5 +98,7 @@ export function balance(): { lean: number; tip: number } | null {
   const y = -gravity.x * Math.sin(angle) + gravity.y * Math.cos(angle);
   const lean = Math.abs((Math.atan2(x, y) * 180) / Math.PI);
   const tip = Math.abs((Math.atan2(gravity.z, Math.hypot(x, y)) * 180) / Math.PI);
-  return { lean: lean > 90 ? 180 - lean : lean, tip };
+  const size = Math.hypot(gravity.x, gravity.y, gravity.z) || 1;
+  const pitch = (Math.asin(Math.max(-1, Math.min(1, -gravity.z / size))) * 180) / Math.PI;
+  return { lean: lean > 90 ? 180 - lean : lean, tip, pitch };
 }

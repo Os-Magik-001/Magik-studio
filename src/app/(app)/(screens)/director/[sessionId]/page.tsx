@@ -9,6 +9,7 @@ import { WindowPage } from "@/components/desktop/window-page";
 import { filmBrief, filmViewer, keptByShot, sessionOr404, takesOf } from "@/lib/director/access";
 import { clipName } from "@/lib/director/plan";
 import { localPlan } from "@/lib/director/scenes";
+import { onCamera } from "@/lib/director/script-plan";
 import { deleteSession } from "@/app/actions/director";
 import { Board } from "./board";
 import { Brief } from "./brief";
@@ -33,7 +34,9 @@ export default async function FilmPage({ params }: { params: Promise<{ sessionId
   // Links that download each clip under its name for the edit.
   const links = await downloadUrls("footage", saved.map((t) => ({ path: t.path!, name: clipName(session.plan, t.shotId).replace(/\.\w+$/, "") })));
   // The plan as this person reads it; the clips keep the names given from the saved plan.
-  const plan = localPlan(session.plan, t.lang);
+  // Films saved before voice-over lines were told apart get them set aside here too.
+  const local = localPlan(session.plan, t.lang);
+  const plan = { ...local, shots: local.shots.map(onCamera) };
   const clips = plan.shots.map((shot, i) => {
     const take = kept.get(shot.id);
     return { shot, index: i, take: take ?? null, name: clipName(session.plan, shot.id, take?.path?.split(".").pop() ?? "mp4"), url: take?.path ? (links.get(take.path) ?? null) : null };
