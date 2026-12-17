@@ -4,7 +4,7 @@ import { getBrand } from "@/lib/brand-server";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { Download, ExternalLink, Trash2 } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
@@ -46,6 +46,8 @@ import { FilmItButton } from "@/components/director/film-button";
 import { PostingDate } from "./posting";
 import { parseBrandType, parseTypography, typographyFromBrand, typographyFromKit } from "@/lib/typography";
 import { friendlyError } from "@/lib/errors";
+import { DeleteButton } from "@/components/delete-button";
+import { videoAsk } from "@/lib/delete-words";
 import { getT } from "@/lib/i18n-server";
 import { l, type T } from "@/lib/i18n";
 
@@ -411,7 +413,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                   </div>
                 )}
                 {crew && shoots?.map((s) => (
-                  <div key={s.id} className="flex items-start gap-3 rounded-xl border border-line p-3 text-[13px]">
+                  <div key={s.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-line p-3 text-[13px]">
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-ink">
                         <LocalDate value={s.starts_at} preset="datetime" />
@@ -419,12 +421,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                       {s.location && <div className="text-muted">{s.location}</div>}
                       {s.needs && <div className="mt-1 whitespace-pre-wrap text-ink-2">{s.needs}</div>}
                     </div>
-                    <form action={deleteShoot}>
-                      <input type="hidden" name="shootId" value={s.id} />
-                      <button aria-label={t("Remove shoot", "Retirer le tournage")} className="text-muted hover:text-danger">
-                        <Trash2 size={14} />
-                      </button>
-                    </form>
+                    <DeleteButton action={deleteShoot} field="shootId" id={s.id} bin label={t("Remove shoot", "Retirer le tournage")} ask={t("Remove this shoot? It leaves everyone's calendar.", "Retirer ce tournage? Il disparaît du calendrier de tous.")} />
                   </div>
                 ))}
                 {crew && <ScheduleShootForm videoId={video.id} />}
@@ -432,7 +429,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
               <div className="flex flex-col gap-3">
                 <h3 className="text-[13px] font-medium text-ink-2">{t("Raw footage", "Images brutes")}</h3>
                 {footage?.map((f) => (
-                  <div key={f.id} className="flex items-center gap-2 text-[13px]">
+                  <div key={f.id} className="flex flex-wrap items-center gap-2 text-[13px]">
                     <span className="min-w-0 flex-1 truncate text-ink" title={f.file_name}>
                       {f.file_name}
                     </span>
@@ -449,12 +446,14 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                         </a>
                       )
                     )}
-                    <form action={deleteFootage}>
-                      <input type="hidden" name="footageId" value={f.id} />
-                      <button aria-label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)} className="px-1 text-muted hover:text-danger">
-                        <Trash2 size={14} />
-                      </button>
-                    </form>
+                    <DeleteButton
+                      action={deleteFootage}
+                      field="footageId"
+                      id={f.id}
+                      bin
+                      label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)}
+                      ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier? Impossible de le récupérer.")}
+                    />
                   </div>
                 ))}
                 <FootageDrop videoId={video.id} driveEmail={driveServiceEmail()} />
@@ -581,7 +580,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         </div>
 
         <div className="flex flex-col gap-6">
-          <section className="frost rounded-[22px] @min-[64rem]:sticky @min-[64rem]:top-20">
+          <section className="frost rounded-[22px]">
             <div className="border-b border-white/[0.07] px-5 py-4">
               <h2 className="text-[15px] font-semibold text-ink">{t("Details", "Détails")}</h2>
             </div>
@@ -607,10 +606,9 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           <PostingDate videoId={video.id} postAt={video.post_at} platforms={video.post_platforms ?? []} />
 
           {viewer.role === "admin" && (
-            <form action={deleteVideo} className="text-right">
-              <input type="hidden" name="videoId" value={video.id} />
-              <button className="text-xs text-muted hover:text-danger">{t("Delete this video and its files", "Supprimer cette vidéo et ses fichiers")}</button>
-            </form>
+            <div className="flex justify-end">
+              <DeleteButton action={deleteVideo} field="videoId" id={video.id} to={video.client_id ? `/clients/${video.client_id}` : "/pipeline"} label={t("Delete this video", "Supprimer cette vidéo")} ask={videoAsk(t)} />
+            </div>
           )}
         </div>
       </div>

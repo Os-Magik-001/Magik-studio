@@ -9,6 +9,7 @@ import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui
 import { LocalDate } from "@/components/local-date";
 import { deleteMotionPrompt } from "@/app/actions/prompts";
 import { AddPromptForm } from "./forms";
+import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
 import { categoryLabel } from "@/lib/design-templates";
 import { getT } from "@/lib/i18n-server";
@@ -72,10 +73,7 @@ export default async function PromptsPage() {
                     <summary className="cursor-pointer text-[13px] text-ink-2">{t("The prompt", "Le prompt")}</summary>
                     <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-surface-2 p-3 font-mono text-[12.5px] leading-relaxed text-ink-2">{p.prompt}</pre>
                   </details>
-                  <form action={deleteMotionPrompt} className="self-start">
-                    <input type="hidden" name="promptId" value={p.id} />
-                    <button className="text-xs text-muted hover:text-danger">{t("Remove", "Retirer")}</button>
-                  </form>
+                  <DeleteButton action={deleteMotionPrompt} field="promptId" id={p.id} className="self-start" label={t("Delete", "Supprimer")} ask={t("Delete this prompt? It can't be undone.", "Supprimer ce prompt? C'est définitif.")} />
                 </li>
               ))}
             </ul>

@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { LEAD_STATUS, QUESTIONS, TIER_LABEL, buildMap, earlierAnswers, optionLabel, readAnswers, type Tier } from "@/lib/lead-quiz";
 import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
+import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
 import { deleteLead } from "@/app/actions/leads";
 import { LeadFollowUp } from "../tools";
@@ -202,10 +203,7 @@ export default async function LeadPage({ params }: { params: Promise<{ leadId: s
           </Card>
 
           {viewer.role === "admin" && (
-            <form action={deleteLead} className="px-1">
-              <input type="hidden" name="leadId" value={lead.id} />
-              <button className="text-[13px] text-muted hover:text-danger">{t("Delete this lead", "Supprimer ce prospect")}</button>
-            </form>
+            <DeleteButton action={deleteLead} field="leadId" id={lead.id} to="/sales" className="self-start" label={t("Delete this lead", "Supprimer ce prospect")} ask={t("Delete this lead, its answers and its calls? It can't be undone.", "Supprimer ce prospect, ses réponses et ses appels? C'est définitif.")} />
           )}
         </div>
       </div>

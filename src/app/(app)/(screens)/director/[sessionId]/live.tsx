@@ -11,13 +11,14 @@ import { TEXT_ROOM } from "@/lib/director/judge";
 import { eyes, handsModel, readBody, readFace, readHands, readThings, thingsModel } from "@/lib/director/vision";
 import { askToSense, balance, listen, recordSound, senseNeedsTap, type Ear } from "@/lib/director/ear";
 import { SOUND, askCamera, audioSession, cameraFor, stopAll, videoFor, type Facing } from "@/lib/director/camera";
+import { TAKE_BYTES } from "@/lib/director/limits";
 import { CameraHelp } from "../camera-help";
 import { scriptMatch, spoken, wordsOf } from "@/lib/director/pro";
 import { specOf, type Focus, type Size } from "@/lib/director/grammar";
 import { seenOver } from "@/lib/director/recognize";
 import { rollFor, skillFor, told } from "@/lib/director/skills";
 import { START, follow, phraseAt, phrasesOf, type Follow } from "@/lib/director/prompter";
-import { VOICES, chooseVoice, chosenVoice, hush, type VoiceId } from "@/lib/director/voice";
+import { VOICES, chooseVoice, chosenVoice, hush, naturalVoices, unlockSound, type VoiceId } from "@/lib/director/voice";
 import type { Aspect, Shot } from "@/lib/director/types";
 import { FrameGuide, ShotChips, SizeLadder } from "../shot-ui";
 
@@ -72,6 +73,18 @@ async function lensFor(zoom: Shot["zoom"]): Promise<string | null> {
 }
 
 type Light = "good" | "warn" | "bad" | "off";
+
+// Whether the camera opens on the set checklist: always on an iPhone (its level sensors are asked
+// from the checklist's Ready), once a film elsewhere. The checklist speaks first, so the page
+// opening the camera stays quiet then: its line would be cut off a second in.
+export function setupShows(filmId: string) {
+  if (senseNeedsTap()) return true;
+  try {
+    return !sessionStorage.getItem(`magik.director.setup.${filmId}`);
+  } catch {
+    return true;
+  }
+}
 
 export function LiveCamera({
   filmId,
@@ -142,14 +155,7 @@ export function LiveCamera({
   const [wordAt, setWordAt] = useState(0);
   // Before the first take of a film: the set checklist (the lens, the phone's calls, the light).
   // On an iPhone its Ready is also the tap that asks for the phone's level, once per page.
-  const [setup, setSetup] = useState(() => {
-    if (senseNeedsTap()) return true;
-    try {
-      return !sessionStorage.getItem(`magik.director.setup.${filmId}`);
-    } catch {
-      return true;
-    }
-  });
+  const [setup, setSetup] = useState(() => setupShows(filmId));
 
   // The first time on a phone, the director's eyes (the on-device models) take a while to arrive.
   const [slowStart, setSlowStart] = useState(false);
@@ -195,6 +201,9 @@ export function LiveCamera({
     matchSince: 0,
     recorder: null as MediaRecorder | null,
     chunks: [] as Blob[],
+    // How much the take weighs so far, and whether it was stopped for being as long as one can be.
+    bytes: 0,
+    full: false,
     startedAt: 0,
     snapshot: null as { frame: string; thumb: string; face: Box | null } | null,
     auto: true,
@@ -327,12 +336,14 @@ export function LiveCamera({
   const retry = () => {
     if (stream.current) stopAll(stream.current);
     askCamera(facing);
+    unlockSound();
     setAttempt((a) => a + 1);
   };
   const switchCamera = () => {
     const next: Facing = facing === "user" ? "environment" : "user";
     if (stream.current) stopAll(stream.current);
     askCamera(next);
+    unlockSound();
     setFacing(next);
   };
 
@@ -419,6 +430,8 @@ export function LiveCamera({
     const l = live.current;
     const lines = l.shot.lines?.trim();
     if (!lines || !blob || blob.size < 2000) return null;
+    // The speech-to-text service is the natural voice's: known not to answer, the take isn't held up.
+    if (!naturalVoices()) return null;
     const lang = linesLang(lines, l.t.lang);
     const answer = await fetch(`/api/director/hear?lang=${lang}`, { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob, signal: AbortSignal.timeout(20_000) })
       .then((r) => (r.ok ? (r.json() as Promise<{ text: string }>) : null))
@@ -434,6 +447,9 @@ export function LiveCamera({
     const l = live.current;
     const el = video.current;
     if (!el || !stream.current || l.phase === "recording") return;
+    // Usually a tap: the director's voice stays free to speak after it.
+    unlockSound();
+    setProblem(null);
     l.ear?.resume();
     const crop = l.crop ?? cropFor(el.videoWidth, el.videoHeight, aspect);
     const exact = Math.abs(el.videoWidth / el.videoHeight - RATIO[aspect]) < 0.02;
@@ -466,6 +482,8 @@ export function LiveCamera({
     hush();
     l.recorder = recorder;
     l.chunks = [];
+    l.bytes = 0;
+    l.full = false;
     l.taken = [];
     l.greys = [];
     l.travel = [0, 0];
@@ -474,7 +492,16 @@ export function LiveCamera({
     setWordAt(0);
     l.startedAt = performance.now();
     l.sound = l.shot.lines ? recordSound(stream.current) : null;
-    recorder.ondataavailable = (e) => e.data.size && l.chunks.push(e.data);
+    recorder.ondataavailable = (e) => {
+      if (!e.data.size) return;
+      l.chunks.push(e.data);
+      l.bytes += e.data.size;
+      // A clip over 50 MB can't be saved: the take is cut just before (about 40 seconds).
+      if (l.bytes > TAKE_BYTES && recorder.state === "recording") {
+        l.full = true;
+        recorder.stop();
+      }
+    };
     recorder.onstop = async () => {
       stopCopy();
       l.timers.forEach(clearTimeout);
@@ -495,6 +522,7 @@ export function LiveCamera({
         if (measures.pro) measures.pro = { ...measures.pro, speech };
       }
       setStage("watching");
+      if (l.full) setProblem(l.t("Cut at the longest a take can be. Shorter takes are easier to edit.", "Coupé à la durée maximale d'une prise. Des prises plus courtes se montent mieux."));
       handlers.current.onTake(file, { measures, thumb: l.snapshot?.thumb ?? null, frame: l.snapshot?.frame ?? null, face: l.snapshot?.face ?? null });
     };
     recorder.start(250);
@@ -789,21 +817,25 @@ export function LiveCamera({
                 {sound ? <VolumeX size={15} aria-hidden /> : <Volume2 size={15} aria-hidden />} {sound ? t("Mute the director", "Couper la voix") : t("Turn the voice on", "Activer la voix")}
               </button>
               <div className="mx-2 my-1 h-px bg-white/10" />
-              {VOICES.map((v) => (
+              {!naturalVoices() && (
+                <p className="px-2.5 py-1.5 text-[12px] leading-snug text-muted">{t("The natural voices are off for now: this device's voice speaks.", "Les voix naturelles sont coupées pour l'instant : la voix de l'appareil parle.")}</p>
+              )}
+              {VOICES.filter((v) => v.id === "device" || naturalVoices()).map((v) => (
                 <button
                   key={v.id}
                   type="button"
                   onClick={() => {
+                    unlockSound();
                     chooseVoice(v.id);
                     setVoiceId(v.id);
                     setVoiceMenu(false);
                     if (!sound) onSound(true);
                     onSay(t("This is my voice on set.", "Voici ma voix sur le plateau."));
                   }}
-                  className={cx("flex h-10 w-full items-center justify-between rounded-[10px] px-2.5 text-left hover:bg-white/10", voiceId === v.id && "text-accent")}
+                  className={cx("flex h-10 w-full items-center justify-between rounded-[10px] px-2.5 text-left hover:bg-white/10", (voiceId === v.id || (v.id === "device" && !naturalVoices())) && "text-accent")}
                 >
                   {t(v)}
-                  {voiceId === v.id && <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />}
+                  {(voiceId === v.id || (v.id === "device" && !naturalVoices())) && <span className="h-2 w-2 rounded-full bg-accent" aria-hidden />}
                 </button>
               ))}
             </div>

@@ -16,6 +16,7 @@ import {
   fitRect,
   frameOf,
   geometryKey,
+  isAbout,
   loadSession,
   newFrame,
   recallGeometry,
@@ -31,6 +32,7 @@ import {
 import { TopBar } from "@/components/shell/top-bar";
 import { Dock } from "@/components/shell/dock";
 import { Spotlight, type QuickAction } from "@/components/shell/spotlight";
+import { CallBar } from "@/components/phone/call-bar";
 import { Motchi } from "@/components/motchi/motchi";
 import { useBrand } from "@/components/brand";
 import { useT } from "@/components/i18n";
@@ -373,6 +375,20 @@ export function Desktop({
     [routeTo, toDesktop],
   );
 
+  const forget = useCallback(
+    (ids: string[], to?: string) => {
+      const st = stateRef.current;
+      const front = st.wins.find((w) => w.id === st.focused);
+      dispatch({ type: "forget", ids });
+      if (!front || !isAbout(front, ids)) return;
+      if (to) return open(to);
+      const rest = st.wins.filter((w) => !isAbout(w, ids) && !w.minimized).sort((a, b) => b.z - a.z);
+      if (rest[0]) routeTo(rest[0].id, rest[0].path, "replace");
+      else toDesktop();
+    },
+    [open, routeTo, toDesktop],
+  );
+
   const minimize = useCallback(
     (id: string) => {
       const st = stateRef.current;
@@ -523,6 +539,7 @@ export function Desktop({
     open,
     focus,
     close,
+    forget,
     minimize,
     zoom,
     place,
@@ -571,6 +588,8 @@ export function Desktop({
         <TopBar current={focusedWin} />
         <Dock ref={dockEl} />
         {brand.mascot && <Motchi />}
+        {/* A call placed from the CRM goes on whatever window is open. */}
+        <CallBar />
         {spotlight && (
           <Spotlight
             apps={apps}

@@ -43,8 +43,10 @@ export async function addMotionPrompt(_: ActionResult, formData: FormData): Prom
   return done(t("Saved. The scriptwriter uses it from the next script on.", "Enregistré. Le scénariste s'en sert dès le prochain script."));
 }
 
-export async function deleteMotionPrompt(formData: FormData) {
+export async function deleteMotionPrompt(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
-  await (await agencyDb()).from("motion_prompts").delete().eq("id", text(formData, "promptId"));
-  refresh();
+  const t = await getT();
+  const { error, count } = await (await agencyDb()).from("motion_prompts").delete({ count: "exact" }).eq("id", text(formData, "promptId"));
+  if (error || !count) return fail(t("Couldn't remove this prompt. Reload the page and try again.", "Impossible de retirer ce prompt. Rechargez la page et réessayez."));
+  return done();
 }

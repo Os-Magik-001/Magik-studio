@@ -5,6 +5,7 @@ import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { downloadUrls } from "@/lib/storage";
 import { Badge, PageHeader } from "@/components/ui";
+import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
 import { filmBrief, filmViewer, keptByShot, sessionOr404, takesOf } from "@/lib/director/access";
 import { clipName } from "@/lib/director/plan";
@@ -68,10 +69,9 @@ export default async function FilmPage({ params }: { params: Promise<{ sessionId
       )}
       {kept.size > 0 && <Board plan={plan} clips={clips} done={done} />}
       {(viewer.role !== "client" || session.createdBy === viewer.id) && (
-        <form action={deleteSession} className="mt-8">
-          <input type="hidden" name="sessionId" value={session.id} />
-          <button className="text-[13px] text-muted hover:text-danger">{t("Delete this film and its clips", "Supprimer ce tournage et ses clips")}</button>
-        </form>
+        <div className="mt-8">
+          <DeleteButton action={deleteSession} field="sessionId" id={session.id} to="/director" label={t("Delete this film", "Supprimer ce tournage")} ask={t("Delete this film and its clips? Clips already in a video's footage stay there.", "Supprimer ce tournage et ses clips? Les clips déjà dans une vidéo y restent.")} />
+        </div>
       )}
     </WindowPage>
   );

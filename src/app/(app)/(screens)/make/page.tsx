@@ -8,6 +8,9 @@ import { FORMAT_LABEL } from "@/lib/workflow";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LocalDate } from "@/components/local-date";
 import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
+import { DeleteButton } from "@/components/delete-button";
+import { deleteVideo } from "@/app/actions/studio";
+import { videoAsk } from "@/lib/delete-words";
 import { WindowPage } from "@/components/desktop/window-page";
 import { madeStatus } from "./status";
 import { NewVideoForm } from "./forms";
@@ -21,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MakePage() {
   const t = await getT();
   await requireApp("make");
-  await requireRole("admin", "editor");
+  const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
   const [{ data: videos }, { data: clients }] = await Promise.all([
     supabase
@@ -58,8 +61,8 @@ export default async function MakePage() {
           ) : (
             <ul className="divide-y divide-line">
               {rows.map((v) => (
-                <li key={v.id}>
-                  <Link href={`/make/${v.id}`} className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.04]">
+                <li key={v.id} className="flex flex-wrap items-center px-3 transition-colors hover:bg-white/[0.04] has-[[role=group]]:pb-3">
+                  <Link href={`/make/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-3.5">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink">{v.title}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-muted">
@@ -69,6 +72,7 @@ export default async function MakePage() {
                     <Badge tone={v.state.tone}>{t(v.state.label)}</Badge>
                     <ChevronRight size={15} className="shrink-0 text-muted" aria-hidden />
                   </Link>
+                  {viewer.role === "admin" && <DeleteButton action={deleteVideo} field="videoId" id={v.id} bin label={t(`Delete ${v.title}`, `Supprimer ${v.title}`)} ask={videoAsk(t)} />}
                 </li>
               ))}
             </ul>

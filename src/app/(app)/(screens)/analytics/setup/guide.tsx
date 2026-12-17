@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, CircleCheck, Copy, ExternalLink } from "lucide-react";
+import { Check, CircleCheck, Copy } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button, Input, LinkButton } from "@/components/ui";
-import { useLang, useT } from "@/components/i18n";
+import { Click, Field, Hint, Open, Step } from "@/components/setup-steps";
+import { useT } from "@/components/i18n";
 import { removeKeys, saveKeys } from "@/app/actions/analytics";
 import { ConnectButton } from "../tools";
 
@@ -16,22 +17,6 @@ import { ConnectButton } from "../tools";
 type Provider = "meta" | "google";
 
 const GOOGLE_SERVICES = "analyticsdata.googleapis.com,analyticsadmin.googleapis.com,searchconsole.googleapis.com,youtube.googleapis.com,youtubeanalytics.googleapis.com,calendar-json.googleapis.com";
-
-function Open({ href, children, off }: { href: string; children: ReactNode; off?: boolean }) {
-  const t = useT();
-  if (off) {
-    return (
-      <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.05] px-3.5 text-[13px] font-medium text-muted" title={t("Paste the App ID first", "Collez d'abord l'App ID")}>
-        {children} <ExternalLink size={13} aria-hidden />
-      </span>
-    );
-  }
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.15]">
-      {children} <ExternalLink size={13} aria-hidden />
-    </a>
-  );
-}
 
 function CopyBox({ value, label }: { value: string; label: string }) {
   const t = useT();
@@ -52,33 +37,6 @@ function CopyBox({ value, label }: { value: string; label: string }) {
     </div>
   );
 }
-
-function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
-  return (
-    <li className="flex gap-4">
-      <span aria-hidden className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-[13px] font-semibold text-ink">
-        {n}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-2.5 pb-1">
-        <p className="text-[14.5px] leading-snug font-medium text-ink">{title}</p>
-        {children}
-      </div>
-    </li>
-  );
-}
-
-const Hint = ({ children }: { children: ReactNode }) => <p className="text-[13px] leading-relaxed text-muted">{children}</p>;
-// A button or a screen at Meta or Google, as it is written there. `fr`: its name when Meta or
-// Google show it in French, added in brackets for someone reading this guide in French.
-const Click = ({ children, fr }: { children: ReactNode; fr?: string }) => {
-  const lang = useLang();
-  return (
-    <span className="rounded-[6px] bg-white/[0.09] px-1.5 py-0.5 text-[12.5px] font-medium whitespace-nowrap text-ink">
-      {children}
-      {fr && lang === "fr" ? ` (${fr})` : null}
-    </span>
-  );
-};
 
 const Ask = ({ children }: { children: ReactNode }) => <span className="font-medium text-ink-2">{children}</span>;
 
@@ -119,15 +77,6 @@ function MetaHelp({ appId, shared }: { appId: string; shared?: boolean }) {
   );
 }
 
-function Field({ name, label, value, onChange, secret, placeholder }: { name: string; label: string; value?: string; onChange?: (v: string) => void; secret?: boolean; placeholder?: string }) {
-  return (
-    <label className="flex max-w-[420px] flex-col gap-1.5">
-      <span className="text-[12.5px] font-medium text-ink-2">{label}</span>
-      <Input name={name} type={secret ? "password" : "text"} autoComplete="off" spellCheck={false} placeholder={placeholder} className="font-mono text-[13px]" {...(onChange ? { value, onChange: (e) => onChange(e.target.value) } : {})} />
-    </label>
-  );
-}
-
 export function SetupGuide({ provider, scope, address, savedId, fromServer }: { provider: Provider; scope: string; address: string; savedId: string | null; fromServer: boolean }) {
   const t = useT();
   const fr = t.lang === "fr";
@@ -137,6 +86,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
   const meta = provider === "meta";
   const name = meta ? "Facebook" : "Google";
   const appId = id.replace(/\D/g, "");
+  const noId = t("Paste the App ID first", "Collez d'abord l'App ID");
   const metaLink = (path: string) => `https://developers.facebook.com/apps/${appId}/${path}`;
 
   // Already done: say so, offer to connect, to replace the keys or to remove them.
@@ -203,7 +153,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               <Click>App settings</Click> › <Click>Basic</Click> › <Click fr="Afficher">Show</Click>. {t("Meta asks for your Facebook password.", "Meta demande votre mot de passe Facebook.")}
             </Hint>
             <div>
-              <Open href={metaLink("settings/basic/")} off={appId.length < 8}>
+              <Open href={metaLink("settings/basic/")} off={appId.length < 8 && noId}>
                 {t("Open App settings", "Ouvrir App settings")}
               </Open>
             </div>
@@ -217,7 +167,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
             </Hint>
             <CopyBox value={address} label={t("The address to give Meta", "L'adresse à donner à Meta")} />
             <div>
-              <Open href={metaLink("business-login/settings/")} off={appId.length < 8}>
+              <Open href={metaLink("business-login/settings/")} off={appId.length < 8 && noId}>
                 {t("Open the login settings", "Ouvrir les réglages de connexion")}
               </Open>
             </div>
@@ -227,7 +177,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               {fr ? "Connectez-vous à Facebook avec le compte qui a créé l'app. Quelqu'un d'autre se connecte ? Ajoutez cette personne sous" : "Connect while signed in to Facebook as the person who made the app. Someone else connects? Add them under"} <Click>App roles</Click> › <Click fr="Rôles">Roles</Click> {fr ? "comme" : "as"} <Click fr="Testeur">Tester</Click>. {t("They accept Meta's invitation first.", "Elle accepte d'abord l'invitation de Meta.")}
             </Hint>
             <div>
-              <Open href={metaLink("roles/roles/")} off={appId.length < 8}>
+              <Open href={metaLink("roles/roles/")} off={appId.length < 8 && noId}>
                 {t("Open App roles", "Ouvrir App roles")}
               </Open>
             </div>

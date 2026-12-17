@@ -12,7 +12,7 @@ export type CallItem = CallTarget & { why: "overdue" | "due" | "new"; at: string
 
 // The day's calls, one after the other: open one, call, say how it went, and it leaves the
 // list; the next one is right under it.
-export function CallList({ items }: { items: CallItem[] }) {
+export function CallList({ items, inApp }: { items: CallItem[]; inApp: boolean }) {
   const t = useT();
   const [open, setOpen] = useState<string | null>(null);
   const [done, setDone] = useState<string[]>([]);
@@ -44,7 +44,7 @@ export function CallList({ items }: { items: CallItem[] }) {
             </div>
             {expanded && (
               <div className="px-3 pb-3">
-                <CallPanel target={item} onSaved={() => setDone((d) => [...d, item.id])} />
+                <CallPanel target={item} inApp={inApp} onSaved={() => setDone((d) => [...d, item.id])} />
               </div>
             )}
           </li>

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, CalendarClock, Mail, PhoneCall } from "lucide-react";
 import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
+import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
 import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
@@ -11,6 +12,7 @@ import { bookingCalendar, contactById, crmViewer, sellers } from "@/lib/crm/data
 import { scriptFacts } from "@/lib/crm/facts";
 import { fullName, outcomeName, stageName } from "@/lib/crm/types";
 import { getT } from "@/lib/i18n-server";
+import { canCall } from "@/lib/phone/line";
 import { deleteContact } from "@/app/actions/crm";
 import { CallPanel } from "../../call-panel";
 import { FollowUp, StageSelect } from "../../tools";
@@ -28,12 +30,13 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
-  const [people, { data: calls }, { data: meetings }, calendar, brand] = await Promise.all([
+  const [people, { data: calls }, { data: meetings }, calendar, brand, inApp] = await Promise.all([
     sellers(db),
     db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
     db.from("calendar_events").select("id, title, starts_at, ends_at, owner_id").eq("lead_id", contact.id).order("starts_at", { ascending: false }).limit(30),
     bookingCalendar(db, { profileId: viewer.id }),
     getBrand(),
+    canCall(viewer.agencyId),
   ]);
   const now = nowMs();
   const script = (await scriptFacts(db, [contact.id], { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now, t.lang)).get(contact.id) ?? null;
@@ -64,7 +67,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
           <Card>
             <CardHeader title={t("Call", "Appel")} description={contact.lastContactAt ? undefined : t("Not reached yet.", "Pas encore joint.")} />
             <div className="p-4">
-              <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} />
+              <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} inApp={inApp} />
             </div>
           </Card>
 
@@ -159,10 +162,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
           </Card>
 
           {viewer.role === "admin" && (
-            <form action={deleteContact} className="px-1">
-              <input type="hidden" name="leadId" value={contact.id} />
-              <button className="text-[13px] text-muted hover:text-danger">{t("Delete this contact and its calls", "Supprimer ce contact et ses appels")}</button>
-            </form>
+            <DeleteButton action={deleteContact} field="leadId" id={contact.id} to="/crm/contacts" className="self-start" label={t("Delete this contact", "Supprimer ce contact")} ask={t("Delete this contact and its calls? It can't be undone.", "Supprimer ce contact et ses appels? C'est définitif.")} />
           )}
         </div>
       </div>

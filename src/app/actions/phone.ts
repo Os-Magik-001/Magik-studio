@@ -1,0 +1,88 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getViewer } from "@/lib/auth";
+import { getBrand, requireApp } from "@/lib/brand-server";
+import { contactById, crmViewer } from "@/lib/crm/data";
+import { siteOrigin } from "@/lib/invites";
+import { done, fail, text, type ActionResult } from "@/lib/action-result";
+import { checkAccount, closeLine, isReady, openLine, ownNumbers, phoneLine, saveAccount } from "@/lib/phone/line";
+import { e164 } from "@/lib/phone/number";
+import { voiceToken } from "@/lib/phone/wire";
+import { getT } from "@/lib/i18n-server";
+
+// Calling from the CRM: a studio manager links the studio's phone line, sellers place calls.
+
+async function manager() {
+  await requireApp("crm");
+  const viewer = await getViewer();
+  return viewer.role === "admin" ? viewer : null;
+}
+
+// Step one: the account's two keys, checked with Twilio before they are kept.
+export async function savePhoneAccount(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
+  const viewer = await manager();
+  if (!viewer) return fail(t("Only a studio manager can set up the phone.", "Seul un gestionnaire du studio peut configurer le téléphone."));
+  const keys = { accountSid: text(formData, "sid").replace(/\s+/g, ""), authToken: text(formData, "token").replace(/\s+/g, "") };
+  if (!keys.accountSid || !keys.authToken) return fail(t("Paste both values first.", "Collez d'abord les deux valeurs."));
+  const account = await checkAccount(keys);
+  if ("problem" in account) return fail(t(account.problem));
+  await saveAccount(viewer.agencyId, keys, account.trial, viewer.id);
+  refresh();
+  return done();
+}
+
+// Step two: the number calls come from, and the phone that rings when people call it back.
+export async function savePhoneNumber(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const t = await getT();
+  const viewer = await manager();
+  if (!viewer) return fail(t("Only a studio manager can set up the phone.", "Seul un gestionnaire du studio peut configurer le téléphone."));
+  const line = await phoneLine(viewer.agencyId);
+  if (!line) return fail(t("Paste the account's keys first.", "Collez d'abord les clés du compte."));
+  const own = await ownNumbers(line);
+  if ("problem" in own) return fail(t(own.problem));
+  const pick = own.numbers.find((n) => n.sid === text(formData, "number"));
+  if (!pick) return fail(t("Pick a number.", "Choisissez un numéro."));
+  const typed = text(formData, "forward");
+  const forward = e164(typed);
+  if (typed && !forward) return fail(t("Check the phone number for call-backs.", "Vérifiez le numéro pour les rappels."));
+  if (forward === pick.number) return fail(t("Call-backs must ring another phone than this number.", "Les rappels doivent sonner sur un autre téléphone que ce numéro."));
+  const problem = await openLine(viewer.agencyId, line, pick, forward, await siteOrigin(), (await getBrand()).studio, viewer.id);
+  if (problem) return fail(t(problem));
+  refresh();
+  return done(t("Saved. Your team can call from the CRM.", "Enregistré. Votre équipe peut appeler depuis le CRM."));
+}
+
+export async function removePhone(): Promise<ActionResult> {
+  const t = await getT();
+  const viewer = await manager();
+  if (!viewer) return fail(t("Only a studio manager can remove the phone.", "Seul un gestionnaire du studio peut retirer le téléphone."));
+  await closeLine(viewer.agencyId, await phoneLine(viewer.agencyId));
+  refresh();
+  return done(t("The phone is removed.", "Le téléphone est retiré."));
+}
+
+// A seller presses Call. The call is written down with the contact's own number, and the
+// browser gets a pass to place it: Twilio then asks the server whom to ring (/api/phone/dial).
+export async function startCall(leadId: string): Promise<{ error: string } | { callId: string; token: string }> {
+  const { viewer, db } = await crmViewer();
+  const t = await getT();
+  const [line, contact] = await Promise.all([phoneLine(viewer.agencyId), contactById(db, leadId)]);
+  if (!contact) return { error: t("That contact can't be found.", "Ce contact est introuvable.") };
+  if (!isReady(line)) return { error: t("The studio's phone isn't set up yet.", "Le téléphone du studio n'est pas encore configuré.") };
+  const number = e164(contact.phone);
+  if (!number) return { error: t("Check this number. Outside Canada and the United States, start with + and the country code.", "Vérifiez ce numéro. Hors du Canada et des États-Unis, commencez par + et l'indicatif du pays.") };
+  if (number === line.number) return { error: t("That's the studio's own number.", "C'est le numéro du studio.") };
+  const { data, error } = await db.from("phone_calls").insert({ lead_id: contact.id, seller_id: viewer.id, number }).select("id").maybeSingle();
+  if (error || !data) return { error: t("Couldn't start the call. Try again.", "Impossible de lancer l'appel. Réessayez.") };
+  return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")) };
+}
+
+// How a call the viewer placed went, as the phone network says.
+export async function callOutcome(callId: string): Promise<{ status: string; seconds: number } | null> {
+  const { viewer, db } = await crmViewer();
+  if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
+  const { data } = await db.from("phone_calls").select("status, seconds").eq("id", callId).eq("seller_id", viewer.id).maybeSingle();
+  return data;
+}

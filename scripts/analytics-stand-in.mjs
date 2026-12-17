@@ -19,6 +19,11 @@
 //   /__log          the calls received since the last look (a batch's reads are listed under it)
 // Google Calendar (Settings > Calendar) is answered too: one calendar made by the app, and a
 // person's own events in "primary".
+// Twilio (CRM > Phone) is answered too: any AC… account with the Auth Token "0" x 32 exists, owns
+// two numbers, and keeps the keys, apps and number settings the app makes.
+//   /__twilio        what that account holds now
+//   /__trial?on=1    it is a trial account
+//   /__nonumber?on=1 it owns no number yet
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import http from "node:http";
@@ -288,6 +293,31 @@ function google(host, path, q, body, method = "GET") {
 
 // ---------------------------------------------------------------- the server
 
+// ---------------------------------------------------------------- Twilio
+
+let trial = false;
+let noNumber = false;
+const line = { keys: {}, apps: {}, numbers: { [`PN${"1".repeat(32)}`]: { phone_number: "+14385550100", voice_url: "" }, [`PN${"2".repeat(32)}`]: { phone_number: "+15145550142", voice_url: "" } } };
+const id32 = (prefix, seed) => prefix + Array.from({ length: 32 }, (_, i) => Math.floor(hash(`${seed}-${i}`) * 16).toString(16)).join("");
+// [status, body]
+function twilio(path, method, auth, body) {
+  const m = /^\/2010-04-01\/Accounts\/(AC[0-9a-f]{32})(?:\/(\w+))?(?:\/(\w+))?\.json$/i.exec(path);
+  if (!m || auth !== `Basic ${Buffer.from(`${m[1]}:${"0".repeat(32)}`).toString("base64")}`) return [401, { code: 20003, message: "Authenticate", status: 401 }];
+  const [, sid, what, one] = m;
+  if (!what) return [200, { sid, status: "active", type: trial ? "Trial" : "Full", friendly_name: "Test" }];
+  if (what === "Keys" && method === "POST") { const key = id32("SK", `k${Object.keys(line.keys).length}`); line.keys[key] = { friendly_name: body.FriendlyName }; return [201, { sid: key, friendly_name: body.FriendlyName, secret: "standin-secret" }]; }
+  if (what === "Applications" && method === "POST") {
+    if (one && !line.apps[one]) return [404, { code: 20404, message: "not found", status: 404 }];
+    const app = one ?? id32("AP", `a${Object.keys(line.apps).length}`);
+    line.apps[app] = { ...line.apps[app], ...body };
+    return [one ? 200 : 201, { sid: app, voice_url: body.VoiceUrl }];
+  }
+  if (method === "DELETE" && (what === "Keys" || what === "Applications")) { delete (what === "Keys" ? line.keys : line.apps)[one]; return [204, null]; }
+  if (what === "IncomingPhoneNumbers" && method === "POST" && line.numbers[one]) { line.numbers[one].voice_url = body.VoiceUrl; return [200, { sid: one, ...line.numbers[one] }]; }
+  if (what === "IncomingPhoneNumbers" && !one) return [200, { incoming_phone_numbers: noNumber ? [] : Object.entries(line.numbers).map(([n, v]) => ({ sid: n, ...v, capabilities: { voice: true } })) }];
+  return [404, { code: 20404, message: "not found", status: 404 }];
+}
+
 http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
@@ -301,6 +331,14 @@ http.createServer(async (req, res) => {
   if (host === "__expire") { expire = q.get("on") === "1"; return json(res, { expire }); }
   if (host === "__small") { small = q.get("on") === "1"; return json(res, { small }); }
   if (host === "__useronly") { userOnly = q.get("on") === "1"; return json(res, { userOnly }); }
+  if (host === "__trial") { trial = q.get("on") === "1"; return json(res, { trial }); }
+  if (host === "__nonumber") { noNumber = q.get("on") === "1"; return json(res, { noNumber }); }
+  if (host === "__twilio") return json(res, line);
+  if (host === "api.twilio.com") {
+    const [code, body] = twilio(path, req.method, req.headers.authorization, Object.fromEntries(new URLSearchParams(raw)));
+    if (code === 204) { res.writeHead(204); return res.end(); }
+    return json(res, body, code);
+  }
   if (host === "__calendaroff") { calendarOff = q.get("on") === "1"; return json(res, { calendarOff }); }
   if (host === "__calendar") return json(res, Object.fromEntries([...calendars].map(([id, c]) => [id, { summary: c.summary, events: [...c.events.values()] }])));
   // Access that has ended: Meta answers 190, Google refuses to refresh.

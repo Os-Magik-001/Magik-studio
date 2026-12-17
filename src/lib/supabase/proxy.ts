@@ -10,7 +10,8 @@ import { NextResponse, type NextRequest } from "next/server";
 // connect their pages; it may arrive at another studio's address, which passes it on.
 // /api/analytics/sync reads the pages' numbers, called by the app itself or by the daily timer.
 // /book/<name> is a seller's booking link: anyone with it picks a time for a call.
-const PUBLIC_PATHS = ["/manifest.webmanifest", "/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan", "/book/", "/api/connect/", "/api/analytics/sync"];
+// /api/phone/<step> is where the phone provider asks what to do with a call; it signs each one.
+const PUBLIC_PATHS = ["/manifest.webmanifest", "/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan", "/book/", "/api/connect/", "/api/analytics/sync", "/api/phone/"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

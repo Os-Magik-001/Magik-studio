@@ -15,6 +15,8 @@ import type { Role } from "@/lib/auth";
 import type { Database } from "@/lib/database.types";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
+import { sameName } from "@/lib/delete-words";
+import { removeClient, removeVideo } from "@/lib/remove";
 
 const list = (v: string) =>
   v
@@ -58,6 +60,29 @@ export async function updateClientSettings(_: ActionResult, formData: FormData):
   if (error) return fail(t("Couldn't save the client.", "Impossible d'enregistrer le client."));
   refresh();
   return done(t("Saved.", "Enregistré."));
+}
+
+// A client gone for good, with everything in their folder and their people's sign-ins. The name
+// has to be typed, like a person's email in Team.
+export async function deleteClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await requireRole("admin");
+  const t = await getT();
+  const clientId = text(formData, "clientId");
+  if (!/^[0-9a-f-]{36}$/i.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
+  const admin = await agencyDb();
+  const { data: client } = await admin.from("clients").select("id, name").eq("id", clientId).maybeSingle();
+  if (!client) return fail(t("This client is already gone. Reload the page.", "Ce client n'existe plus. Rechargez la page."));
+  if (!sameName(text(formData, "confirm"), client.name)) return fail(t("That isn't the client's name. Type it as shown.", "Ce n'est pas le nom du client. Tapez-le comme affiché."));
+  const result = await removeClient(admin, client.id);
+  if ("stuck" in result) {
+    return fail(
+      result.stuck === "person"
+        ? t("Couldn't remove their sign-in, so the client is still here. Try again.", "Impossible de retirer leur accès : le client est toujours là. Réessayez.")
+        : t("Couldn't delete the client. Try again.", "Impossible de supprimer le client. Réessayez."),
+    );
+  }
+  schedulePush(viewer.agencyId);
+  return done(undefined, { gone: result.gone.join(",") });
 }
 
 export async function setClientEditor(_: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -346,21 +371,15 @@ export async function updateVideo(_: ActionResult, formData: FormData): Promise<
   return done(t("Saved.", "Enregistré."));
 }
 
-export async function deleteVideo(formData: FormData) {
-  await requireRole("admin");
-  const videoId = text(formData, "videoId");
-  const video = await visibleVideo(videoId);
-  if (!video) return;
-  const admin = await agencyDb();
-  const [{ data: footage }, { data: versions }] = await Promise.all([
-    admin.from("footage").select("storage_path").eq("video_id", videoId),
-    admin.from("versions").select("storage_path").eq("video_id", videoId),
-  ]);
-  const uploads = (footage ?? []).flatMap((f) => (f.storage_path ? [f.storage_path] : []));
-  if (uploads.length) await admin.storage.from("footage").remove(uploads);
-  if (versions?.length) await admin.storage.from("versions").remove(versions.map((v) => v.storage_path));
-  await createClient().then((s) => s.from("videos").delete().eq("id", videoId));
-  redirect(video.internal || !video.client_id ? "/make" : `/clients/${video.client_id}`);
+export async function deleteVideo(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await requireRole("admin");
+  const t = await getT();
+  const video = await visibleVideo(text(formData, "videoId"));
+  if (!video) return fail(t("This video is already gone. Reload the page.", "Cette vidéo n'existe plus. Rechargez la page."));
+  if (!(await removeVideo(await agencyDb(), video.id))) return fail(t("Couldn't delete the video. Try again.", "Impossible de supprimer la vidéo. Réessayez."));
+  // Its shoot and its posting date leave everyone's Google Calendar.
+  schedulePush(viewer.agencyId);
+  return done();
 }
 
 export async function markDelivered(_: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -417,10 +436,11 @@ export async function scheduleShoot(_: ActionResult, formData: FormData): Promis
   return done(t("Shoot scheduled.", "Tournage planifié."));
 }
 
-export async function deleteShoot(formData: FormData) {
+export async function deleteShoot(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("admin", "editor");
-  const supabase = await createClient();
-  await supabase.from("shoots").delete().eq("id", text(formData, "shootId"));
+  const t = await getT();
+  const { error, count } = await (await createClient()).from("shoots").delete({ count: "exact" }).eq("id", text(formData, "shootId"));
+  if (error || !count) return fail(t("Couldn't remove the shoot. Reload the page and try again.", "Impossible de retirer le tournage. Rechargez la page et réessayez."));
   schedulePush(viewer.agencyId);
-  refresh();
+  return done();
 }

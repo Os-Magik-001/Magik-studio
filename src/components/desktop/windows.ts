@@ -47,6 +47,8 @@ export type Action =
   | { type: "rekey"; from: string; to: string; appId: string | null; doc: boolean }
   | { type: "desktop" }
   | { type: "close"; id: string }
+  // Something was deleted: the windows on it close, and no other leads back to it.
+  | { type: "forget"; ids: string[] }
   | { type: "minimize"; id: string }
   | { type: "minimizeAll" }
   | { type: "zoom"; id: string; zoom: Zoom }
@@ -102,6 +104,11 @@ function nextFocus(wins: Win[], except: string | null) {
   for (const w of wins) if (w.id !== except && !w.minimized && (!best || w.z > best.z)) best = w;
   return best?.id ?? null;
 }
+
+// Whether a window shows one of these things (a video, a client…): its address names it, be it
+// the thing's own page or a list narrowed to it.
+const leadsTo = (paths: string[], ids: string[]) => paths.some((p) => ids.some((id) => p.toLowerCase().includes(id.toLowerCase())));
+export const isAbout = (win: Pick<Win, "id" | "path">, ids: string[]) => leadsTo([win.id, win.path], ids);
 
 // z-orders climb with every focus; renumber them now and then so they stay small.
 function compact(state: State): State {
@@ -178,6 +185,12 @@ function step(state: State, action: Action): State {
     case "close": {
       const wins = state.wins.filter((w) => w.id !== action.id);
       return { ...state, wins, focused: state.focused === action.id ? nextFocus(wins, null) : state.focused };
+    }
+    case "forget": {
+      const wins = state.wins
+        .filter((w) => !isAbout(w, action.ids))
+        .map((w) => (leadsTo([...w.back, ...w.ahead], action.ids) ? { ...w, back: w.back.filter((p) => !leadsTo([p], action.ids)), ahead: w.ahead.filter((p) => !leadsTo([p], action.ids)) } : w));
+      return { ...state, wins, focused: wins.some((w) => w.id === state.focused) ? state.focused : nextFocus(wins, null) };
     }
     case "minimize": {
       const wins = state.wins.map((w) => (w.id === action.id ? { ...w, minimized: true } : w));

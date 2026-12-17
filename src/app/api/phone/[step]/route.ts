@@ -1,0 +1,54 @@
+import type { NextRequest } from "next/server";
+import { siteOrigin } from "@/lib/invites";
+import { isReady, phoneLine, stepUrl } from "@/lib/phone/line";
+import { endedAs, hangUp, isSigned, ring } from "@/lib/phone/wire";
+import { scopedClient } from "@/lib/supabase/agency";
+
+// Twilio asks here what to do with a call. Every request is signed with the studio's own
+// account token; anything else is turned away.
+//   dial      a seller pressed Call: whom to ring
+//   ended     that call is over: how, and how long they talked
+//   incoming  someone called the studio's number: ring the studio's phone
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const answer = (text: string) => new Response(text, { headers: { "content-type": "text/xml; charset=utf-8", "cache-control": "no-store" } });
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ step: string }> }) {
+  const { step } = await params;
+  const query = request.nextUrl.searchParams;
+  const agencyId = query.get("line") ?? "";
+  const fields = new URLSearchParams(await request.text());
+  const origin = await siteOrigin();
+  const line = UUID.test(agencyId) ? await phoneLine(agencyId) : null;
+  if (!line || !isSigned(line.authToken, request.headers.get("x-twilio-signature"), `${origin}${request.nextUrl.pathname}${request.nextUrl.search}`, fields)) return new Response(null, { status: 403 });
+  const db = scopedClient(agencyId);
+
+  if (step === "dial") {
+    const id = fields.get("call") ?? "";
+    if (!isReady(line) || !UUID.test(id)) return answer(hangUp());
+    // Only a call the app just wrote down, and only once.
+    const { data: placed } = await db
+      .from("phone_calls")
+      .update({ status: "ringing", provider_sid: fields.get("CallSid") })
+      .eq("id", id)
+      .eq("status", "starting")
+      .gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString())
+      .select("number")
+      .maybeSingle();
+    if (!placed) return answer(hangUp());
+    return answer(ring(placed.number, { from: line.number, seconds: 35, then: stepUrl(origin, agencyId, "ended", `&call=${id}`) }));
+  }
+
+  if (step === "ended") {
+    const id = query.get("call") ?? "";
+    const seconds = Math.max(0, Math.round(Number(fields.get("DialCallDuration")) || 0));
+    if (UUID.test(id)) {
+      const { error } = await db.from("phone_calls").update({ status: endedAs(fields.get("DialCallStatus")), seconds, ended_at: new Date().toISOString() }).eq("id", id).eq("status", "ringing");
+      if (error) console.error("[phone] ended", error.message);
+    }
+    return answer(hangUp());
+  }
+
+  if (step === "incoming") return answer(line.forwardTo ? ring(line.forwardTo, { seconds: 30 }) : hangUp());
+  return new Response(null, { status: 404 });
+}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { LinkButton, PageHeader, cx } from "@/components/ui";
+import { getViewer } from "@/lib/auth";
 import { l } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
 
@@ -11,12 +12,15 @@ const TABS = [
   { key: "contacts", href: "/crm/contacts", label: l("Contacts", "Contacts") },
   { key: "calls", href: "/crm/calls", label: l("Calls", "Appels") },
   { key: "booking", href: "/crm/booking", label: l("My calendar", "Mon calendrier") },
+  // The studio's phone line: the manager's.
+  { key: "phone", href: "/crm/phone", label: l("Phone", "Téléphone") },
 ] as const;
 export type CrmTab = (typeof TABS)[number]["key"];
 
 // The top of every CRM screen: its name, the way to add a contact, and the tabs.
 export async function CrmShell({ active, children }: { active: CrmTab; children: ReactNode }) {
-  const t = await getT();
+  const [t, viewer] = await Promise.all([getT(), getViewer()]);
+  const tabs = TABS.filter((tab) => tab.key !== "phone" || viewer.role === "admin");
   return (
     <>
       <PageHeader
@@ -30,7 +34,7 @@ export async function CrmShell({ active, children }: { active: CrmTab; children:
       />
       <div className="-mx-1 mb-6 overflow-x-auto px-1 pb-1">
         <nav className="inline-flex rounded-full bg-white/[0.07] p-[3px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" aria-label="CRM">
-          {TABS.map((tab) => (
+          {tabs.map((tab) => (
             <Link
               key={tab.key}
               href={tab.href}

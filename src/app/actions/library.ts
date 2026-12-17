@@ -95,13 +95,16 @@ export async function setLibraryItemActive(formData: FormData) {
   refresh();
 }
 
-export async function deleteLibraryItem(formData: FormData) {
+export async function deleteLibraryItem(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
+  const t = await getT();
+  const failed = t("Couldn't delete this video from the library. Reload the page and try again.", "Impossible de supprimer cette vidéo de la bibliothèque. Rechargez la page et réessayez.");
   const id = text(formData, "id");
-  if (!UUID.test(id)) return;
+  if (!UUID.test(id)) return fail(failed);
   const admin = await agencyDb();
   const { data } = await admin.from("reference_library").select("cover_path").eq("id", id).maybeSingle();
-  await admin.from("reference_library").delete().eq("id", id);
+  const { error, count } = await admin.from("reference_library").delete({ count: "exact" }).eq("id", id);
+  if (error || !count) return fail(failed);
   if (data?.cover_path) await admin.storage.from("references").remove([data.cover_path]);
-  refresh();
+  return done();
 }

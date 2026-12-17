@@ -8,6 +8,7 @@ import { PLATFORM_LABEL, type ReferencePlatform } from "@/lib/reference-links";
 import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui";
 import { deleteLibraryItem, setLibraryItemActive } from "@/app/actions/library";
 import { AddLibraryItemForm, EditLibraryItemForm } from "./forms";
+import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
 
@@ -68,7 +69,7 @@ export default async function LibraryPage() {
                           <EditLibraryItemForm item={item} />
                         </div>
                       </details>
-                      <div className="mt-2 flex items-center gap-1">
+                      <div className="mt-2 flex flex-wrap items-center gap-1">
                         <a href={item.url} target="_blank" rel="noreferrer" aria-label={t("Watch", "Regarder")} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
                           <ExternalLink size={15} aria-hidden />
                         </a>
@@ -79,12 +80,7 @@ export default async function LibraryPage() {
                             {item.active ? t("Hide", "Masquer") : t("Show", "Afficher")}
                           </Button>
                         </form>
-                        <form action={deleteLibraryItem} className="ml-auto">
-                          <input type="hidden" name="id" value={item.id} />
-                          <Button variant="ghost" size="sm" className="text-danger hover:text-danger">
-                            {t("Delete", "Supprimer")}
-                          </Button>
-                        </form>
+                        <DeleteButton action={deleteLibraryItem} field="id" id={item.id} bin className="ml-auto" label={t("Delete", "Supprimer")} ask={t("Delete it from the library? Clients who picked it keep it.", "Le supprimer de la bibliothèque? Les clients qui l'ont choisi le gardent.")} />
                       </div>
                     </div>
                   </li>

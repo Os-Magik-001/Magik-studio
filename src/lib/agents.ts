@@ -1,5 +1,5 @@
 import "server-only";
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { AnthropicError, APIError } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { QUESTIONS, type Answers } from "@/lib/questionnaire";
@@ -46,20 +46,29 @@ async function ask<T extends z.ZodType>({
   const brand = await getBrand().catch(() => MAGIK);
   system = brandText(system, brand);
   const client = new Anthropic();
-  const response = await client.beta.messages.parse({
-    model: MODEL,
-    max_tokens: 20000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: agent ? system + (await skillsBlock(agent)) : system,
-    output_config: { effort, format: betaZodOutputFormat(schema) },
-    messages: [
-      {
-        role: "user",
-        content: context ? [{ type: "text", text: context, cache_control: { type: "ephemeral" } }, { type: "text", text: prompt }] : prompt,
-      },
-    ],
-  });
+  // Streamed, so the answer has room: the agent's thinking counts toward max_tokens, and at
+  // 20,000 a long French script was cut off mid-sentence (Dec 12). A cut-off answer can't be
+  // read, and the SDK says so in its own words: it is told here as an incomplete answer.
+  const response = await client.beta.messages
+    .stream({
+      model: MODEL,
+      max_tokens: 64000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: agent ? system + (await skillsBlock(agent)) : system,
+      output_config: { effort, format: betaZodOutputFormat(schema) },
+      messages: [
+        {
+          role: "user",
+          content: context ? [{ type: "text", text: context, cache_control: { type: "ephemeral" } }, { type: "text", text: prompt }] : prompt,
+        },
+      ],
+    })
+    .finalMessage()
+    .catch((e: unknown) => {
+      if (e instanceof AnthropicError && !(e instanceof APIError)) throw new Error("The agent's answer came back incomplete. Try again.");
+      throw e;
+    });
   await recordTokens(agent ?? kind, response.model, response.usage);
   if (response.stop_reason === "refusal") throw new Error("The agent declined this request.");
   if (response.stop_reason === "max_tokens" || !response.parsed_output) throw new Error("The agent's answer came back incomplete. Try again.");

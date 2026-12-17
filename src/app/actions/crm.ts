@@ -85,7 +85,7 @@ export async function setFollowUp(leadId: string, when: string | null): Promise<
   return done();
 }
 
-export type CallReport = { leadId: string; outcome: string; seconds: number; notes: string; followUpAt: string | null; meeting: { startsAt: string; minutes: number } | null };
+export type CallReport = { leadId: string; outcome: string; seconds: number; notes: string; followUpAt: string | null; meeting: { startsAt: string; minutes: number } | null; phoneCallId?: string | null };
 
 // A call is written down. It moves the contact along (a first call makes it "contacted", a
 // meeting "booked", a no "lost"), sets when to call again, and puts a booked meeting in the
@@ -102,8 +102,12 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
   if (outcome.id === "booked" && !meetingStart) return fail(t("Pick the day and time of the meeting.", "Choisissez le jour et l'heure du rendez-vous."));
   const notes = String(report.notes ?? "").trim().slice(0, 4000) || null;
   const now = new Date().toISOString();
+  // Placed from the app: how long they talked is what the phone network says.
+  const { data: placed } = report.phoneCallId && UUID.test(report.phoneCallId) ? await db.from("phone_calls").select("id, status, seconds, created_at").eq("id", report.phoneCallId).eq("lead_id", contact.id).eq("seller_id", viewer.id).maybeSingle() : { data: null };
+  const seconds = placed?.status === "completed" ? placed.seconds : Math.max(0, Math.min(86_400, Math.round(Number(report.seconds) || 0)));
 
-  const { error } = await db.from("lead_calls").insert({ lead_id: contact.id, seller_id: viewer.id, outcome: outcome.id, seconds: Math.max(0, Math.min(86_400, Math.round(Number(report.seconds) || 0))), notes, called_at: now });
+  const { error } = await db.from("lead_calls").insert({ lead_id: contact.id, seller_id: viewer.id, outcome: outcome.id, seconds, notes, called_at: placed?.created_at ?? now, phone_call_id: placed?.id ?? null });
+  if (error?.code === "23505") return fail(t("This call is already saved.", "Cet appel est déjà enregistré."));
   if (error) return fail(t("Couldn't save the call.", "Impossible d'enregistrer l'appel."));
 
   // A deal already won or lost keeps its place, except that a meeting or a clear no says more.
@@ -130,12 +134,13 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
 }
 
 // A contact removed for good, with its calls. The studio manager's.
-export async function deleteContact(formData: FormData) {
+export async function deleteContact(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
+  const t = await getT();
   const id = text(formData, "leadId");
-  if (!UUID.test(id)) return;
-  await (await agencyDb()).from("leads").delete().eq("id", id);
-  redirect("/crm/contacts");
+  const { error, count } = UUID.test(id) ? await (await agencyDb()).from("leads").delete({ count: "exact" }).eq("id", id) : { error: null, count: 0 };
+  if (error || !count) return fail(t("Couldn't delete this contact. Reload the page and try again.", "Impossible de supprimer ce contact. Rechargez la page et réessayez."));
+  return done();
 }
 
 // A seller's own booking calendar: its link, the length of a call, and the hours they take

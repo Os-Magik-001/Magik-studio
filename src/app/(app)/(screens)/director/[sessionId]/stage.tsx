@@ -10,14 +10,15 @@ import { judge, takeWords, TEXT_ROOM } from "@/lib/director/judge";
 import { specOf } from "@/lib/director/grammar";
 import { betterShot } from "@/lib/director/recognize";
 import { beforeOf, skillFor } from "@/lib/director/skills";
-import { hush, speak, warm } from "@/lib/director/voice";
+import { checkVoice, hush, speak, unlockSound, warm } from "@/lib/director/voice";
 import { askCamera } from "@/lib/director/camera";
+import { MAX_CLIP_BYTES } from "@/lib/director/limits";
 import { spoken, type Score } from "@/lib/director/pro";
 import type { Plan, Shot, Take, Verdict } from "@/lib/director/types";
 import { confirmClip, finishSession, recordTake, retryClip, swapSessionShot } from "@/app/actions/director";
 import { Orb, Trays, beatOf } from "../parts";
 import { ShotChips, ShotSketch } from "../shot-ui";
-import { LiveCamera, canFilmLive } from "./live";
+import { LiveCamera, canFilmLive, setupShows } from "./live";
 
 const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 const COUNT_FR = ["", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"];
@@ -97,13 +98,27 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   const more = (n: number) => (n === 0 ? t("That was the last one.", "C'était le dernier.") : t(`${COUNT[n] ?? n} more.`, n === 1 ? "Plus qu'un." : `Plus que ${COUNT_FR[n] ?? n}.`));
 
   useEffect(() => () => hush(), []);
+  // Whether the natural voice answers, known before anyone taps Start.
+  useEffect(() => void checkVoice(lang), [lang]);
 
-  // Sends a kept take's clip to storage, then tells the server it has arrived.
+  // Sends a kept take's clip to storage, then tells the server it has arrived. A set often has a
+  // weak signal: a send that fails is tried twice more, with a new pass, before the take shows
+  // "Save it again" (the clip may also have arrived even though the answer was lost).
   const upload = async (takeId: string, file: File, pass: { path: string; token: string }) => {
     setSaving((s) => ({ ...s, [takeId]: "saving" }));
-    const { error } = await createClient().storage.from("footage").uploadToSignedUrl(pass.path, pass.token, file, { contentType: file.type || "video/mp4" });
-    const arrived = error ? { error: error.message } : await confirmClip(takeId);
-    const ok = !arrived.error;
+    let ok = false;
+    let next: { path: string; token: string } | undefined = pass;
+    for (let attempt = 0; attempt < 3 && next && !ok; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 3000 * attempt));
+      try {
+        await createClient().storage.from("footage").uploadToSignedUrl(next.path, next.token, file, { contentType: file.type || "video/mp4" });
+        ok = !(await confirmClip(takeId)).error;
+        if (!ok && attempt < 2) next = (await retryClip(takeId)).upload;
+      } catch {
+        // Offline for a moment: the next try asks for a new pass.
+        next = attempt < 2 ? await retryClip(takeId).then((r) => r.upload, () => next) : undefined;
+      }
+    }
     setSaving((s) => ({ ...s, [takeId]: ok ? "saved" : "failed" }));
     if (ok) {
       files.current.delete(takeId);
@@ -150,6 +165,13 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     setProblem(null);
     setChecked(null);
     if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm)$/i.test(file.name)) return void setProblem(t("That isn't a video. Film the shot, then choose the clip.", "Ce n'est pas une vidéo. Filmez le plan, puis choisissez le clip."));
+    // Over 50 MB the storage refuses it: said now, before the take is judged and can't be kept.
+    if (file.size > MAX_CLIP_BYTES) {
+      const tooBig = t("This clip is over 50 MB, too big to keep. Film it again shorter, or set the camera to 1080p (Settings, Camera, Record Video).", "Ce clip dépasse 50 Mo, trop lourd pour être gardé. Refaites-le plus court, ou réglez l'appareil photo en 1080p (Réglages, Appareil photo, Vidéo).");
+      say(t("That clip is too long to keep. Film it again, shorter.", "Ce clip est trop long pour être gardé. Refaites-le, plus court."));
+      if (input.current) input.current.value = "";
+      return void setProblem(tooBig);
+    }
     setChecking(true);
     hush();
     try {
@@ -202,6 +224,7 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
   // The live camera, asked for first thing in the tap that opens it: Safari only asks from a tap.
   const openCamera = () => {
     askCamera(shot.camera === "front" ? "user" : "environment");
+    unlockSound();
     setCamera(true);
   };
 
@@ -209,6 +232,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     // The camera first; the phone's level sensors ask later, from the set checklist's Ready.
     const live = canFilmLive();
     if (live) askCamera(shot.camera === "front" ? "user" : "environment");
+    // The voice too, from this tap: on an iPhone nothing the director says later would be heard.
+    unlockSound();
     warm(
       lang === "fr"
         ? ["Parfait. On tourne. Regardez l'objectif.", "Parfait. On tourne.", "Bien. Restez comme ça.", "C'est la bonne."]
@@ -218,7 +243,8 @@ export function Stage({ sessionId, plan, takes: initial, done }: { sessionId: st
     setStarted(true);
     // The live camera when this device has one the browser can use; the camera app otherwise.
     if (live) setCamera(true);
-    say(lineFor(shot, index));
+    // The set checklist speaks first and gives the shot after its Ready: nothing to say over it.
+    if (!live || !setupShows(sessionId)) say(lineFor(shot, index));
   };
   const filmingLive = camera && started && !(allKept && !picked && !checked);
   // When the camera comes up, the stage scrolls into view: the brief above can wait.

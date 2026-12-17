@@ -561,20 +561,23 @@ export async function addDriveFootage(_: ActionResult, formData: FormData): Prom
   return done(fresh.length === 1 ? t(`Added ${fresh[0].name}.`, `${fresh[0].name} ajouté.`) : t(`Added ${fresh.length} files.`, `${fresh.length} fichiers ajoutés.`));
 }
 
-export async function deleteFootage(formData: FormData) {
+export async function deleteFootage(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin", "editor");
+  const t = await getT();
+  const failed = t("Couldn't remove this file. Reload the page and try again.", "Impossible de retirer ce fichier. Rechargez la page et réessayez.");
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("footage")
-    .select("id, storage_path")
-    .eq("id", text(formData, "footageId"))
-    .maybeSingle();
-  if (!data) return;
+  const { data } = await supabase.from("footage").select("id, storage_path").eq("id", text(formData, "footageId")).maybeSingle();
+  if (!data) return fail(failed);
   const admin = await agencyDb();
-  // Drive footage stays in Drive; only the link is removed.
-  if (data.storage_path) await admin.storage.from("footage").remove([data.storage_path]);
-  await admin.from("footage").delete().eq("id", data.id);
-  refresh();
+  const { error } = await admin.from("footage").delete().eq("id", data.id);
+  if (error) return fail(failed);
+  // Drive footage stays in Drive; only the link is removed. A clip filmed with the Director stays
+  // with its film.
+  if (data.storage_path) {
+    const { count } = await admin.from("film_takes").select("id", { count: "exact", head: true }).eq("storage_path", data.storage_path);
+    if (!count) await admin.storage.from("footage").remove([data.storage_path]);
+  }
+  return done();
 }
 
 // ---------------------------------------------------------------- Claude edit jobs

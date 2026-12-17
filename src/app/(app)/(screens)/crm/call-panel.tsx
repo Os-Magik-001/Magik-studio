@@ -9,6 +9,9 @@ import { callScript, type ScriptFacts, type Tongue } from "@/lib/crm/script";
 import { LENGTHS, OUTCOMES, dialable, type Outcome } from "@/lib/crm/types";
 import { l, type L } from "@/lib/i18n";
 import { logCall } from "@/app/actions/crm";
+import { e164 } from "@/lib/phone/number";
+import { CallControls, CallState, clock } from "@/components/phone/controls";
+import { clearCall, dial, onTheLine, usePhoneCall } from "@/components/phone/store";
 
 // `script`: what is known about the contact, and the language they speak; the panel writes the
 // script from it.
@@ -28,7 +31,9 @@ function atNine(days: number) {
 }
 // The value a date-and-time field takes, in the person's own time.
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
+// Saving folds the panel to one line: the page may be scrolled past it.
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
 
 // What to say, in a few lines written for this contact. It can be folded away, and read in
 // English or in French.
@@ -80,15 +85,25 @@ function ScriptCard({ facts, first, voicemail }: { facts: ScriptFacts; first: To
   );
 }
 
-// One call, from start to finish: tap the number (the phone or the computer dials it), the
-// timer runs, then say how it went, when to call again, and what was said. Saving writes the
-// call down and moves the contact along.
-export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: () => void }) {
+const ROUND = "inline-flex h-12 items-center gap-2.5 rounded-full bg-success px-4 text-[15px] font-semibold whitespace-nowrap text-success-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] hover:brightness-110 active:scale-[0.98] disabled:opacity-40 sm:px-6 sm:text-[15.5px]";
+const QUIET = "inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 text-[13px] font-medium text-ink-2 hover:bg-white/[0.12]";
+
+// One call, from start to finish: press Call, talk, then say how it went, when to call again,
+// and what was said. Saving writes the call down and moves the contact along. `inApp`: the
+// studio has its phone line, so the call is placed right here; without it (or with "Use my
+// phone") the phone or the computer dials the number, and the timer runs from the tap.
+export function CallPanel({ target, inApp, onSaved }: { target: CallTarget; inApp: boolean; onSaved?: () => void }) {
   const t = useT();
   const number = dialable(target.phone);
+  const here = inApp && !!e164(target.phone);
+  // This contact's call from the app, going on or just over; or someone else's.
+  const call = usePhoneCall();
+  const mine = call?.leadId === target.id ? call : null;
+  const talking = onTheLine(mine);
+  const taken = !mine && onTheLine(call);
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [picked, setPicked] = useState<Outcome | null>(null);
   const [later, setLater] = useState<number | null>(1);
   const [meeting, setMeeting] = useState(() => local(atNine(1)));
   const [minutes, setMinutes] = useState(30);
@@ -106,10 +121,12 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
     return () => clearInterval(id);
   }, [startedAt]);
 
+  // Nobody picked up: already ticked, unless they say otherwise.
+  const outcome = picked ?? (mine?.result === "no_answer" || mine?.result === "busy" ? "no_answer" : null);
   const choice = OUTCOMES.find((o) => o.id === outcome) ?? null;
   const pick = (id: Outcome) => {
     stopped.current = true;
-    setOutcome(id);
+    setPicked(id);
     setError(null);
   };
   const save = () =>
@@ -118,19 +135,21 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
       const answer = await logCall({
         leadId: target.id,
         outcome,
-        seconds,
+        seconds: mine ? mine.seconds : seconds,
+        phoneCallId: mine?.callId ?? null,
         notes,
         followUpAt: choice?.again && later !== null ? LATER[later].at().toISOString() : null,
         meeting: outcome === "booked" ? { startsAt: new Date(meeting).toISOString(), minutes } : null,
       });
       if (answer.error) return setError(answer.error);
       setSaved(true);
+      if (mine) clearCall();
       onSaved?.();
     });
 
   if (saved) {
     return (
-      <p role="status" className="flex items-center gap-2 rounded-[14px] bg-success-soft px-4 py-3 text-[13.5px] font-medium text-success">
+      <p ref={intoView} role="status" className="flex items-center gap-2 rounded-[14px] bg-success-soft px-4 py-3 text-[13.5px] font-medium text-success">
         <Check size={15} aria-hidden /> {choice?.again && later !== null ? t(`Call saved. Next call: ${LATER[later].label.en.toLowerCase()}.`, `Appel enregistré. Prochain appel : ${LATER[later].label.fr.toLowerCase()}.`) : t("Call saved.", "Appel enregistré.")}
       </p>
     );
@@ -139,38 +158,60 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
   return (
     <div className="flex flex-col gap-4 rounded-[18px] bg-white/[0.045] p-4">
       <div className="flex flex-wrap items-center gap-3">
-        {number ? (
-          <a
-            href={`tel:${number}`}
-            onClick={() => {
-              stopped.current = false;
-              setStartedAt(Date.now());
-            }}
-            className="inline-flex h-12 items-center gap-2.5 rounded-full bg-success px-6 text-[15.5px] font-semibold text-success-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] hover:brightness-110 active:scale-[0.98]"
-          >
-            <Phone size={18} aria-hidden /> {t("Call", "Appeler le")} {target.phone}
-          </a>
-        ) : (
-          <p className="text-[13.5px] text-warning">{t("No phone number yet. Add one to call.", "Aucun numéro pour l'instant. Ajoutez-en un pour appeler.")}</p>
-        )}
-        {number && (
+        {!number && <p className="text-[13.5px] text-warning">{t("No phone number yet. Add one to call.", "Aucun numéro pour l'instant. Ajoutez-en un pour appeler.")}</p>}
+        {number && here && !talking && (
           <button
             type="button"
-            onClick={async () => {
-              await navigator.clipboard.writeText(number).catch(() => {});
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1800);
+            disabled={taken}
+            onClick={() => {
+              setStartedAt(null);
+              setSeconds(0);
+              setPicked(null);
+              void dial(target);
             }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07] px-3.5 text-[13px] font-medium text-ink-2 hover:bg-white/[0.12]"
+            className={ROUND}
           >
-            {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? t("Copied", "Copié") : t("Copy number", "Copier le numéro")}
+            <Phone size={18} aria-hidden /> {mine ? t("Call again", "Rappeler") : `${t("Call", "Appeler le")} ${target.phone}`}
           </button>
         )}
-        {startedAt !== null && (
+        {mine && (
+          <span role="status" className={cx("text-[15px] tabular-nums", mine.problem ? "text-danger" : "text-ink")}>
+            <CallState call={mine} />
+          </span>
+        )}
+        {mine && talking && <CallControls call={mine} />}
+        {number && !talking && (
+          <>
+            <a
+              href={`tel:${number}`}
+              onClick={() => {
+                stopped.current = false;
+                setStartedAt(Date.now());
+              }}
+              className={here ? QUIET : ROUND}
+            >
+              <Phone size={here ? 14 : 18} aria-hidden /> {here ? t("Use my phone", "Avec mon téléphone") : `${t("Call", "Appeler le")} ${target.phone}`}
+            </a>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(number).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
+              className={QUIET}
+            >
+              {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? t("Copied", "Copié") : t("Copy number", "Copier le numéro")}
+            </button>
+          </>
+        )}
+        {startedAt !== null && !mine && (
           <span className="font-mono text-[15px] text-ink tabular-nums" aria-label={t("Call time", "Durée de l'appel")}>
             {clock(seconds)}
           </span>
         )}
+        {taken && <p className="basis-full text-[12.5px] text-muted">{t(`You're on a call with ${call!.name}.`, `Vous êtes en ligne avec ${call!.name}.`)}</p>}
+        {inApp && number && !here && <p className="basis-full text-[12.5px] text-muted">{t("To call from the app, check this number. Outside Canada and the United States, it starts with + and the country code.", "Pour appeler depuis l'app, vérifiez ce numéro. Hors du Canada et des États-Unis, il commence par + et l'indicatif du pays.")}</p>}
       </div>
 
       {target.script && <ScriptCard facts={target.script.facts} first={target.script.tongue} voicemail={outcome === "voicemail" || outcome === "no_answer" || outcome === null} />}
@@ -230,7 +271,7 @@ export function CallPanel({ target, onSaved }: { target: CallTarget; onSaved?: (
         </p>
       )}
       <div>
-        <Button variant="primary" disabled={pending || !outcome} onClick={save}>
+        <Button variant="primary" disabled={pending || !outcome || talking} onClick={save}>
           {pending ? t("Saving…", "Enregistrement…") : t("Save the call", "Enregistrer l'appel")}
         </Button>
       </div>

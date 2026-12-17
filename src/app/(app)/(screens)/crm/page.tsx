@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarClock } from "lucide-react";
+import { ArrowRight, CalendarClock, Phone } from "lucide-react";
 import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { siteOrigin } from "@/lib/invites";
+import { canCall } from "@/lib/phone/line";
 import { scriptFacts } from "@/lib/crm/facts";
 import { EmptyState } from "@/components/ui";
 import { StatTile } from "@/components/analytics/figures";
@@ -28,13 +29,14 @@ export default async function CrmToday() {
   const t = await getT();
   const now = nowMs();
   const dayAgo = new Date(now - 24 * 3_600_000).toISOString();
-  const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand] = await Promise.all([
+  const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand, inApp] = await Promise.all([
     listContacts(db),
     db.from("lead_calls").select("lead_id, outcome, called_at").eq("seller_id", viewer.id).gte("called_at", new Date(now - 7 * 86_400_000).toISOString()).order("called_at", { ascending: false }).limit(1000),
     db.from("calendar_events").select("id, title, starts_at, lead_id").eq("owner_id", viewer.id).not("lead_id", "is", null).gte("ends_at", new Date(now).toISOString()).order("starts_at").limit(8),
     bookingCalendar(db, { profileId: viewer.id }),
     siteOrigin(),
     getBrand(),
+    canCall(viewer.agencyId),
   ]);
 
   // Mine, and the ones nobody has taken yet.
@@ -60,6 +62,13 @@ export default async function CrmToday() {
   return (
     <WindowPage>
       <CrmShell active="today">
+        {!inApp && viewer.role === "admin" && (
+          <Link href="/crm/phone" className="frost mb-5 flex items-center gap-3 rounded-[18px] px-5 py-3.5 text-[14px]">
+            <Phone size={17} className="shrink-0 text-accent" aria-hidden />
+            <span className="min-w-0 flex-1 font-medium text-ink">{t("Call from the app: link a phone number", "Appelez depuis l'app : liez un numéro")}</span>
+            <ArrowRight size={15} className="shrink-0 text-accent" aria-hidden />
+          </Link>
+        )}
         <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
           <StatTile label={t("To call now", "À appeler maintenant")} value={String(items.length)} hint={later ? t(`${later} more later`, `Encore ${later} plus tard`) : undefined} />
           <StatTile label={t("Calls in 24 hours", "Appels en 24 heures")} value={String(today.length)} hint={t(`${(calls ?? []).length} this week`, `${(calls ?? []).length} cette semaine`)} />
@@ -71,7 +80,7 @@ export default async function CrmToday() {
           <section>
             <h2 className="mb-3 text-[17px] font-semibold text-ink">{t("Call list", "Liste d'appels")}</h2>
             {items.length ? (
-              <CallList items={items} />
+              <CallList items={items} inApp={inApp} />
             ) : (
               <EmptyState title={t("Nobody to call right now", "Personne à appeler pour l'instant")}>
                 {contacts.length ? t("Call-backs and new contacts show up here when due.", "Les rappels et les nouveaux contacts s'affichent ici au bon moment.") : t("Add your first contact, or share your booking link.", "Ajoutez votre premier contact, ou partagez votre lien de réservation.")}

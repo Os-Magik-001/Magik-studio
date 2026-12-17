@@ -1370,3 +1370,19 @@ html[data-look="glass"] .prod-sub {
 @media (prefers-reduced-motion: reduce) {
   .dictation-mic.is-on { animation: none; }
 }
+
+/* The call in progress (src/components/phone/call-bar.tsx): over every window, under the menu
+   bar, like a call on a Mac. On a phone it spans the screen. */
+.call-bar {
+  position: fixed;
+  z-index: 8980;
+  top: 56px;
+  right: 12px;
+  width: min(340px, calc(100vw - 24px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 12px 12px 18px;
+  border-radius: 24px;
+}

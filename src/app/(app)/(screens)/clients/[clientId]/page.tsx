@@ -21,6 +21,11 @@ import { ResetPasswordButton } from "@/components/password-tools";
 import { ProductionPanel } from "@/components/production/panel";
 import { InspirationBoard } from "@/components/inspiration/board";
 import { loadInspiration } from "@/lib/inspiration/data";
+import { DeleteButton } from "@/components/delete-button";
+import { deleteClient, deleteVideo } from "@/app/actions/studio";
+import { clientAsk, videoAsk } from "@/lib/delete-words";
+import { clientHolds } from "@/lib/remove";
+import { agencyDb } from "@/lib/supabase/agency";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AccessActions, WebsiteForm } from "./access-forms";
 import { getBrand } from "@/lib/brand-server";
@@ -46,7 +51,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
     .maybeSingle();
   if (!client) notFound();
 
-  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration] = await Promise.all([
+  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration, holds] = await Promise.all([
     supabase
       .from("videos")
       .select("id, title, status, format, due_on, editor:profiles!videos_editor_id_fkey(full_name, email)")
@@ -65,6 +70,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
       .order("created_at", { ascending: false }),
     supabase.from("onboardings").select("completed_at").eq("client_id", clientId).maybeSingle(),
     loadInspiration(clientId),
+    viewer.role === "admin" ? agencyDb().then((db) => clientHolds(db, clientId)) : null,
   ]);
 
   const editors = (people ?? []).filter((p) => p.role === "editor");
@@ -112,16 +118,14 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
             ) : (
               <ul className="divide-y divide-line">
                 {videos.map((v) => (
-                  <li key={v.id}>
-                    <Link
-                      href={`/videos/${v.id}`}
-                      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-surface-2"
-                    >
+                  <li key={v.id} className="flex flex-wrap items-center px-3 hover:bg-surface-2 has-[[role=group]]:pb-3">
+                    <Link href={`/videos/${v.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-2 py-3">
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{v.title}</span>
                       <span className="text-[13px] text-muted">{t(FORMAT_LABEL[v.format])}</span>
                       {v.editor && <Avatar name={displayName(v.editor)} size={22} />}
                       <VideoStatusBadge status={v.status} />
                     </Link>
+                    {viewer.role === "admin" && <DeleteButton action={deleteVideo} field="videoId" id={v.id} bin label={t(`Delete ${v.title}`, `Supprimer ${v.title}`)} ask={videoAsk(t)} />}
                   </li>
                 ))}
               </ul>
@@ -286,6 +290,12 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                 <WebsiteForm clientId={client.id} status={client.site_status} url={client.site_url ?? ""} adminUrl={client.site_admin_url ?? ""} />
               </div>
             </Card>
+          )}
+
+          {viewer.role === "admin" && (
+            <div className="flex justify-end">
+              <DeleteButton action={deleteClient} field="clientId" id={client.id} to="/clients" typed={client.name} label={t("Delete this client", "Supprimer ce client")} ask={clientAsk(t, holds?.get(client.id))} />
+            </div>
           )}
         </div>
       </div>

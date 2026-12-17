@@ -1,0 +1,53 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// What goes over the wire with the phone provider (Twilio): the pass that lets a browser place
+// a call, the proof that a request really comes from Twilio, and the instructions it is
+// answered with. Plain functions, checked against Twilio's own library (wire.test.ts).
+
+const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+// A seller's pass to place calls through the studio's line, for four hours: longer than any
+// call, since a call that drops and comes back shows it again. On its own it dials nothing: the
+// server picks the number (the "dial" step).
+export function voiceToken(line: { accountSid: string; keySid: string; keySecret: string; appSid: string }, identity: string, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  const head = b64({ cty: "twilio-fpa;v=1", typ: "JWT", alg: "HS256" });
+  const body = b64({
+    jti: `${line.keySid}-${iat}`,
+    grants: { identity, voice: { outgoing: { application_sid: line.appSid } } },
+    iat,
+    exp: iat + 4 * 3600,
+    iss: line.keySid,
+    sub: line.accountSid,
+  });
+  return `${head}.${body}.${createHmac("sha256", line.keySecret).update(`${head}.${body}`).digest("base64url")}`;
+}
+
+// Twilio signs each request with the account's token: the exact address it calls, then every
+// field in alphabetical order, name and value.
+export function signatureOf(authToken: string, url: string, fields: URLSearchParams) {
+  const names = [...new Set(fields.keys())].sort();
+  const data = names.reduce((text, name) => text + [...new Set(fields.getAll(name))].sort().map((value) => name + value).join(""), url);
+  return createHmac("sha1", authToken).update(data).digest("base64");
+}
+
+export function isSigned(authToken: string, signature: string | null, url: string, fields: URLSearchParams) {
+  const expected = Buffer.from(signatureOf(authToken, url, fields));
+  const given = Buffer.from(signature ?? "");
+  return expected.length === given.length && timingSafeEqual(expected, given);
+}
+
+const xml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const response = (inside: string) => `<?xml version="1.0" encoding="UTF-8"?><Response>${inside}</Response>`;
+
+// Ring a number and join the two. answerOnBridge: the browser keeps ringing until the person
+// really answers, so the time counted is the time talked.
+export const ring = (to: string, options: { from?: string; seconds: number; then?: string }) =>
+  response(
+    `<Dial answerOnBridge="true" timeout="${options.seconds}" timeLimit="7200"${options.from ? ` callerId="${xml(options.from)}"` : ""}${options.then ? ` action="${xml(options.then)}" method="POST"` : ""}><Number>${xml(to)}</Number></Dial>`,
+  );
+export const hangUp = () => response("<Hangup/>");
+
+// How Twilio says a call ended, in the app's words.
+export const endedAs = (status: string | null) =>
+  status === "completed" || status === "answered" ? "completed" : status === "busy" ? "busy" : status === "no-answer" || status === "canceled" ? "no_answer" : "failed";

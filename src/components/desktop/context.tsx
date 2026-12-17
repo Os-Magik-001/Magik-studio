@@ -28,6 +28,9 @@ export type DesktopApi = {
   open: (href: string, options?: OpenOptions) => void;
   focus: (id: string) => void;
   close: (id: string | string[]) => void;
+  // Something was deleted for good (ids): every window on it closes. If the one in front was on
+  // it, `to` opens in its place, else the next window comes forward.
+  forget: (ids: string[], to?: string) => void;
   minimize: (id: string) => void;
   zoom: (id: string, zoom: Zoom) => void;
   place: (id: string, rect: Rect) => void;

@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -103,10 +102,11 @@ export async function updateLead(_: ActionResult, formData: FormData): Promise<A
   return done(t("Saved.", "Enregistré."));
 }
 
-export async function deleteLead(formData: FormData) {
+export async function deleteLead(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
+  const t = await getT();
   const id = text(formData, "leadId");
-  if (!UUID.test(id)) return;
-  await (await agencyDb()).from("leads").delete().eq("id", id);
-  redirect("/sales");
+  const { error, count } = UUID.test(id) ? await (await agencyDb()).from("leads").delete({ count: "exact" }).eq("id", id) : { error: null, count: 0 };
+  if (error || !count) return fail(t("Couldn't delete this lead. Reload the page and try again.", "Impossible de supprimer ce prospect. Rechargez la page et réessayez."));
+  return done();
 }

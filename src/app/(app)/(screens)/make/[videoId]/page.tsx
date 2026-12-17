@@ -2,7 +2,7 @@ import { requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Download, ExternalLink, Trash2 } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +17,8 @@ import { videoTitle } from "@/lib/titles";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LocalDate } from "@/components/local-date";
 import { Badge, Card, CardHeader, EmptyState, PageHeader, buttonClass, cx } from "@/components/ui";
+import { DeleteButton } from "@/components/delete-button";
+import { videoAsk } from "@/lib/delete-words";
 import { WindowPage } from "@/components/desktop/window-page";
 import { deleteVideo } from "@/app/actions/studio";
 import { cancelEditJob, deleteFootage, retryEditJob } from "@/app/actions/workflow";
@@ -103,12 +105,7 @@ export default async function MadeVideoPage({ params, searchParams }: { params: 
           <>
             <Badge tone={state.tone}>{t(state.label)}</Badge>
             {viewer.role === "admin" && (
-              <form action={deleteVideo}>
-                <input type="hidden" name="videoId" value={video.id} />
-                <button className={cx(buttonClass("ghost", "sm"), "hover:text-danger")}>
-                  <Trash2 size={14} aria-hidden /> {t("Delete", "Supprimer")}
-                </button>
-              </form>
+              <DeleteButton action={deleteVideo} field="videoId" id={video.id} to="/make" label={t("Delete", "Supprimer")} ask={videoAsk(t)} />
             )}
           </>
         }
@@ -239,12 +236,14 @@ export default async function MadeVideoPage({ params, searchParams }: { params: 
                           </a>
                         )
                       )}
-                      <form action={deleteFootage}>
-                        <input type="hidden" name="footageId" value={f.id} />
-                        <button aria-label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)} className="px-1 text-muted hover:text-danger">
-                          <Trash2 size={14} />
-                        </button>
-                      </form>
+                      <DeleteButton
+                        action={deleteFootage}
+                        field="footageId"
+                        id={f.id}
+                        bin
+                        label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)}
+                        ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier? Impossible de le récupérer.")}
+                      />
                     </li>
                   ))}
                 </ul>

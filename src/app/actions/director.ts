@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
-import { fail, text, type ActionResult } from "@/lib/action-result";
+import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import type { Json } from "@/lib/database.types";
 import { requireRole } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
@@ -201,16 +201,19 @@ export async function finishSession(sessionId: string): Promise<ActionResult> {
 }
 
 // A film removed, with its takes and their clips. The team's, or the person who started it.
-export async function deleteSession(formData: FormData) {
+export async function deleteSession(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await filmViewer();
+  const t = await getT();
+  const failed = t("Couldn't delete this film. Reload the page and try again.", "Impossible de supprimer ce tournage. Rechargez la page et réessayez.");
   const db = await agencyDb();
   const session = await findSession(viewer, text(formData, "sessionId"), db);
-  if (!session || (viewer.role === "client" && session.createdBy !== viewer.id)) return;
+  if (!session || (viewer.role === "client" && session.createdBy !== viewer.id)) return fail(failed);
   const paths = (await takesOf(session.id, db)).map((t) => t.path).filter((p): p is string => !!p);
   // Clips that joined a video's footage stay with that video.
   const { data: used } = paths.length ? await db.from("footage").select("storage_path").in("storage_path", paths) : { data: [] };
   const free = paths.filter((p) => !(used ?? []).some((u) => u.storage_path === p));
+  const { error } = await db.from("film_sessions").delete().eq("id", session.id);
+  if (error) return fail(failed);
   if (free.length) await db.storage.from("footage").remove(free);
-  await db.from("film_sessions").delete().eq("id", session.id);
-  redirect("/director");
+  return done();
 }

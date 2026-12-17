@@ -1785,6 +1785,7 @@ export type Database = {
           lead_id: string
           notes: string | null
           outcome: string
+          phone_call_id: string | null
           seconds: number
           seller_id: string | null
         }
@@ -1795,6 +1796,7 @@ export type Database = {
           lead_id: string
           notes?: string | null
           outcome: string
+          phone_call_id?: string | null
           seconds?: number
           seller_id?: string | null
         }
@@ -1805,6 +1807,7 @@ export type Database = {
           lead_id?: string
           notes?: string | null
           outcome?: string
+          phone_call_id?: string | null
           seconds?: number
           seller_id?: string | null
         }
@@ -1821,6 +1824,13 @@ export type Database = {
             columns: ["lead_id"]
             isOneToOne: false
             referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_calls_phone_call_id_fkey"
+            columns: ["phone_call_id"]
+            isOneToOne: false
+            referencedRelation: "phone_calls"
             referencedColumns: ["id"]
           },
           {
@@ -2150,6 +2160,127 @@ export type Database = {
           videos_per_month?: number | null
         }
         Relationships: []
+      }
+      phone_calls: {
+        Row: {
+          agency_id: string
+          created_at: string
+          ended_at: string | null
+          id: string
+          lead_id: string
+          number: string
+          provider_sid: string | null
+          seconds: number
+          seller_id: string | null
+          status: string
+        }
+        Insert: {
+          agency_id?: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          lead_id: string
+          number: string
+          provider_sid?: string | null
+          seconds?: number
+          seller_id?: string | null
+          status?: string
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          ended_at?: string | null
+          id?: string
+          lead_id?: string
+          number?: string
+          provider_sid?: string | null
+          seconds?: number
+          seller_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_calls_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_calls_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_calls_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      phone_lines: {
+        Row: {
+          account_sid: string
+          agency_id: string
+          app_sid: string | null
+          auth_token: string
+          forward_to: string | null
+          key_secret: string | null
+          key_sid: string | null
+          number: string | null
+          number_sid: string | null
+          trial: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          account_sid: string
+          agency_id?: string
+          app_sid?: string | null
+          auth_token: string
+          forward_to?: string | null
+          key_secret?: string | null
+          key_sid?: string | null
+          number?: string | null
+          number_sid?: string | null
+          trial?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          account_sid?: string
+          agency_id?: string
+          app_sid?: string | null
+          auth_token?: string
+          forward_to?: string | null
+          key_secret?: string | null
+          key_sid?: string | null
+          number?: string | null
+          number_sid?: string | null
+          trial?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "phone_lines_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_lines_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {
