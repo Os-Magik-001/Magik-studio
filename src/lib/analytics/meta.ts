@@ -17,7 +17,13 @@ const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 // pages_read_user_content: a Page's posts, and Meta asks for it with instagram_basic.
 // instagram_basic and instagram_manage_insights: the Instagram account and its numbers.
 // business_management: Pages and accounts that belong to a business portfolio.
+// Also listed for people in the set-up guide (analytics/setup/guide.tsx): keep the two the same.
 const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"];
+// The CRM's own sign-in, for the leads of the studio's lead ads (src/lib/crm/meta-leads.ts): the
+// permissions of Meta's "Capture & manage ad leads with Marketing API" use case. leads_retrieval
+// and pages_manage_ads: the forms and their leads. ads_read and ads_management: which ad brought
+// a lead, and what the ads cost (Meta's guide asks for ads_management for a lead's ad fields).
+export const LEAD_SCOPES = ["leads_retrieval", "pages_manage_ads", "pages_show_list", "pages_read_engagement", "ads_read", "ads_management", "business_management"];
 const PACIFIC = "America/Los_Angeles";
 const DAY_S = 86_400;
 
@@ -26,11 +32,12 @@ export type MetaKeys = { user: string; pages: Record<string, string> };
 
 type Account = { external_id: string; timezone: string; details: unknown; followers: number | null };
 
-export function metaAuthorizeUrl(app: MetaApp, redirectUri: string, state: string) {
+// `scopes`: what to ask for, the Analytics app's by default.
+export function metaAuthorizeUrl(app: MetaApp, redirectUri: string, state: string, scopes: string[] = SCOPES) {
   const query = new URLSearchParams({ client_id: app.id, redirect_uri: redirectUri, state, response_type: "code" });
   // An app set up with "Facebook Login for Business" can name its permissions in a configuration.
   if (app.config) query.set("config_id", app.config);
-  else query.set("scope", SCOPES.join(","));
+  else query.set("scope", scopes.join(","));
   return providerUrl("www.facebook.com", `/${VERSION}/dialog/oauth?${query}`);
 }
 
@@ -62,7 +69,7 @@ const passing = (e: Refused | undefined, status: number) => e?.code === 1 || e?.
 // Posts from before the account became a professional one never have numbers.
 const BEFORE_PROFESSIONAL = 2108006;
 
-const NO_ACCESS = "Meta didn't give access to this. Connect again, accept every permission, and use an account that manages the page.";
+export const NO_ACCESS = "Meta didn't give access to this. Connect again, accept every permission, and use an account that manages the page.";
 
 function refusal(error: Refused | undefined, where: string, status = 0): ProviderError {
   console.error("[analytics] meta", where, error?.code ?? status, error?.error_subcode ?? "", words(error?.message));
@@ -73,7 +80,7 @@ function refusal(error: Refused | undefined, where: string, status = 0): Provide
   return new ProviderError("Meta couldn't give these numbers.", { status: 400 });
 }
 
-async function graph<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
+export async function graph<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
   const res = await call<(T & MetaError) | null>(providerUrl("graph.facebook.com", `/${VERSION}/${path}?${new URLSearchParams({ ...params, access_token: token })}`));
   if (res.ok && res.body && !res.body.error) return res.body;
   throw refusal(res.body?.error, path.replace(/\d{6,}/g, "{id}"), res.status);
@@ -82,7 +89,7 @@ async function graph<T>(token: string, path: string, params: Record<string, stri
 // Asks in turn until Meta answers: the full request first, then leaner ones, starting at `from`.
 // A field or a size Meta refuses costs that field, not the page. An ended sign-in or a rate
 // limit stops at once. Returns the answer and which request got it.
-async function ladder<A, T>(rungs: A[], ask: (rung: A) => Promise<T>, from = 0): Promise<[T, number]> {
+export async function ladder<A, T>(rungs: A[], ask: (rung: A) => Promise<T>, from = 0): Promise<[T, number]> {
   let last: unknown = new ProviderError("Meta couldn't give these numbers.", { status: 400 });
   for (let at = Math.min(from, rungs.length - 1); at < rungs.length; at++) {
     try {
@@ -159,8 +166,8 @@ const query = (path: string, params: Record<string, string>) => `${path}?${new U
 
 // Where the next part of a list starts: Meta gives a cursor, or, for lists it cuts by date, a
 // date and a token inside the address of the next part. Null: that was the last part.
-type Paging = { cursors?: { after?: string }; next?: string };
-function nextPart(paging: Paging | undefined): Record<string, string> | null {
+export type Paging = { cursors?: { after?: string }; next?: string };
+export function nextPart(paging: Paging | undefined): Record<string, string> | null {
   if (!paging?.next) return null;
   if (paging.cursors?.after) return { after: paging.cursors.after };
   try {

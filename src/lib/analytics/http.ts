@@ -29,6 +29,8 @@ const FRENCH: Record<string, string> = {
   "Meta didn't accept the sign-in. Try connecting again.": "Meta n'a pas accepté la connexion. Réessayez de vous connecter.",
   "Meta didn't give lasting access. Try connecting again.": "Meta n'a pas donné d'accès durable. Réessayez de vous connecter.",
   "Meta didn't say which account signed in. Try connecting again.": "Meta n'a pas dit quel compte s'est connecté. Réessayez de vous connecter.",
+  "Meta didn't give access to this Page's leads. Connect again for leads, accept every permission, and use an account that manages the Page and can advertise on it.": "Meta n'a pas donné accès aux leads de cette Page. Reconnectez-vous pour les leads, acceptez toutes les autorisations, et utilisez un compte qui gère la Page et peut y faire de la publicité.",
+  "Couldn't read this Page's leads. It will be tried again.": "Impossible de lire les leads de cette Page. Un nouvel essai suivra.",
   "This Page's access is missing. Connect Instagram and Facebook again, and tick this Page.": "L'accès à cette Page manque. Connectez Instagram et Facebook à nouveau, et cochez cette Page.",
 };
 

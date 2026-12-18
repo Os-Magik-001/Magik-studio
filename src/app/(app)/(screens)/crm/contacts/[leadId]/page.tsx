@@ -11,6 +11,7 @@ import { getBrand } from "@/lib/brand-server";
 import { bookingCalendar, contactById, crmViewer, sellers } from "@/lib/crm/data";
 import { scriptFacts } from "@/lib/crm/facts";
 import { fullName, outcomeName, stageName } from "@/lib/crm/types";
+import { STANDARD, type Answer } from "@/lib/crm/meta-parse";
 import { getT } from "@/lib/i18n-server";
 import { canCall } from "@/lib/phone/line";
 import { deleteContact } from "@/app/actions/crm";
@@ -30,15 +31,19 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
-  const [people, { data: calls }, { data: meetings }, calendar, brand, inApp] = await Promise.all([
+  const [people, { data: calls }, { data: meetings }, calendar, brand, inApp, { data: forms }] = await Promise.all([
     sellers(db),
     db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
     db.from("calendar_events").select("id, title, starts_at, ends_at, owner_id").eq("lead_id", contact.id).order("starts_at", { ascending: false }).limit(30),
     bookingCalendar(db, { profileId: viewer.id }),
     getBrand(),
     canCall(viewer.agencyId),
+    db.from("meta_leads").select("id, form_name, ad_name, campaign_name, platform, organic, answers, created_at").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(5),
   ]);
   const now = nowMs();
+  // The Meta forms they sent: every answer but the ones already in their details.
+  const SHOWN = new Set(["full_name", "first_name", "last_name", "email", "phone_number"]);
+  const sentForms = (forms ?? []).map((f) => ({ ...f, answers: (Array.isArray(f.answers) ? (f.answers as Answer[]) : []).filter((a) => !SHOWN.has(a.key)) }));
   const script = (await scriptFacts(db, [contact.id], { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now, t.lang)).get(contact.id) ?? null;
   const name = fullName({ first_name: contact.firstName, last_name: contact.lastName });
   const who = (id: string | null) => people.find((p) => p.id === id)?.name ?? t("Someone", "Quelqu'un");
@@ -58,7 +63,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
       <PageHeader
         eyebrow={<Link href="/crm/contacts">CRM · Contacts</Link>}
         title={name}
-        description={[contact.business !== name ? contact.business : null, contact.fromQuiz ? t("From the quiz", "Venu du quiz") : contact.source === "booking" ? t("Booked on a link", "Réservé par lien") : null].filter(Boolean).join(" · ") || undefined}
+        description={[contact.business !== name ? contact.business : null, contact.fromQuiz ? t("From the quiz", "Venu du quiz") : contact.source === "booking" ? t("Booked on a link", "Réservé par lien") : sentForms.length ? t("From a Meta ad", "Venu d'une pub Meta") : null].filter(Boolean).join(" · ") || undefined}
         actions={<Badge tone={contact.status === "won" ? "success" : contact.status === "new" ? "accent" : "neutral"}>{t(stageName(contact.status))}</Badge>}
       />
 
@@ -128,6 +133,34 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
               </div>
             </div>
           </Card>
+
+          {sentForms.length > 0 && (
+            <Card>
+              <CardHeader title={sentForms.length > 1 ? t(`Their Meta forms (${sentForms.length})`, `Ses formulaires Meta (${sentForms.length})`) : t("Their Meta form", "Son formulaire Meta")} />
+              <div className="flex flex-col divide-y divide-white/[0.06]">
+                {sentForms.map((f) => (
+                  <div key={f.id} className="px-5 py-3.5">
+                    <p className="text-[13.5px] font-medium text-ink">{f.form_name ?? t("Lead form", "Formulaire de lead")}</p>
+                    <p className="mt-0.5 text-[12.5px] text-muted">
+                      {[f.platform === "instagram" ? "Instagram" : f.platform === "facebook" ? "Facebook" : null, f.organic ? t("from the Page, no ad", "depuis la Page, sans pub") : [f.ad_name, f.campaign_name].filter(Boolean).join(" · ") || null].filter(Boolean).join(" · ")}
+                      {" · "}
+                      <LocalDate value={f.created_at} preset="short" />
+                    </p>
+                    {f.answers.length > 0 && (
+                      <dl className="mt-2.5 flex flex-col gap-1.5 text-[13px]">
+                        {f.answers.map((a, i) => (
+                          <div key={`${a.key}${i}`}>
+                            <dt className="text-muted">{a.label || (STANDARD[a.key] ? t(STANDARD[a.key]) : a.key)}</dt>
+                            <dd className="whitespace-pre-line text-ink">{a.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           <Card>
             <CardHeader title={t("Reach them", "Joindre")} />

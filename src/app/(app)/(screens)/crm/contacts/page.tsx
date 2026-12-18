@@ -24,7 +24,7 @@ export default async function ContactsPage() {
     mine: !c.ownerId || c.ownerId === viewer.id,
     followUpAt: c.followUpAt,
     lastContactAt: c.lastContactAt,
-    source: c.fromQuiz ? t("Quiz", "Quiz") : c.source === "booking" ? t("Booking link", "Lien de réservation") : c.source === "manual" ? t("Added by hand", "Ajouté à la main") : (c.source ?? ""),
+    source: c.fromQuiz ? t("Quiz", "Quiz") : c.source === "booking" ? t("Booking link", "Lien de réservation") : c.source === "meta_ads" ? t("Meta ad", "Pub Meta") : c.source === "manual" ? t("Added by hand", "Ajouté à la main") : (c.source ?? ""),
     createdAt: c.createdAt,
   }));
   return (

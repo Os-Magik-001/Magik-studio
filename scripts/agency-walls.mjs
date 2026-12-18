@@ -16,7 +16,7 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("
 const TABLES = [
   "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
   "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
-  "lead_call_comments", "lead_calls", "leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
+  "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
@@ -138,6 +138,16 @@ check(((await asSecond.from("analytics_apps").select("agency_id")).data ?? []).l
 check(((await asSecond.from("phone_lines").select("agency_id")).data ?? []).length === 0, "a signed-in manager reads the studio's phone keys");
 check(((await asSecond.from("phone_lines").update({ forward_to: "+15145550100" }).eq("agency_id", second).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes the studio's phone line directly");
 check(((await asSecond.from("phone_calls").select("id")).data ?? []).length === 0, "a signed-in person reads the calls directly");
+// The leads of Meta's lead ads (CRM > Meta ads): read and written by the server only.
+for (const table of ["meta_leads", "lead_sources", "lead_ads"]) check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
+check(((await asSecond.from("lead_ads").insert({ ad_id: "planted", agency_id: second }).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes lead_ads directly");
+{
+  // A form's answers can't be tied to another agency's contact.
+  const { data: theirs } = await service.from("leads").insert({ agency_id: first, first_name: "Walls", business: "Walls", email: "walls-lead@exemple.ca" }).select("id").single();
+  const planted = await service.from("meta_leads").insert({ agency_id: second, lead_id: theirs.id, external_id: "999000111", page_id: "1", created_at: new Date().toISOString() }).select("id");
+  check(!!planted.error, "a Meta lead of one agency is tied to another agency's contact", planted.error ? "" : "the row was written");
+  await service.from("leads").delete().eq("id", theirs.id);
+}
 check(((await asSecond.from("analytics_apps").upsert({ agency_id: second, meta_app_id: "planted" }).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes the studio's keys directly");
 check(((await asSecond.from("analytics_accounts").select("id")).data ?? []).some((a) => a.id === bPages.account), "second agency's admin sees their own page");
 check(((await asSecondClient.from("analytics_accounts").select("id")).data ?? []).length === 0, "a client reads the studio's own pages");

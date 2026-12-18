@@ -17,6 +17,10 @@
 //   /__calendaroff?on=1  the Google Calendar API is turned off in the studio's Google project
 //   /__calendar     what the Google calendars hold now (the studio's copy, the person's own)
 //   /__log          the calls received since the last look (a batch's reads are listed under it)
+// Lead ads (CRM > Meta ads) too: Patricia Beauté's forms hold a dozen leads of the last weeks, from
+// three ads whose costs the ad account gives. Permissions follow what the sign-in asked for.
+//   /__lead          a new lead arrives now on the first form (?email=... to send a known person)
+//   /__noleads?on=1  the sign-in is not given the lead permissions
 // Google Calendar (Settings > Calendar) is answered too: one calendar made by the app, and a
 // person's own events in "primary".
 // Twilio (CRM > Phone) is answered too: any AC… account with the Auth Token "0" x 32 exists, owns
@@ -35,6 +39,9 @@ let expire = false;
 let small = false;
 let userOnly = false;
 let calendarOff = false;
+let noLeads = false;
+// What the last Meta sign-in asked for: the permissions it is given.
+let metaScope = "";
 // What the last sign-in asked for: Google gives back what was granted.
 let lastScope = "";
 
@@ -57,6 +64,39 @@ const PAGES = [
 ];
 const igOf = (id) => PAGES.map((p) => p.ig).find((g) => g?.id === id);
 
+// Lead ads: two forms on the first Page (one never used), three ads.
+const FORMS = [
+  { id: "7001", page: "2001", name: "Scan corporel gratuit", status: "ACTIVE", locale: "fr_CA", questions: [{ key: "full_name", label: "Nom complet" }, { key: "email", label: "Courriel" }, { key: "phone_number", label: "Téléphone" }, { key: "quel_est_votre_objectif?", label: "Quel est votre objectif ?" }] },
+  { id: "7002", page: "2001", name: "Ancien formulaire", status: "ARCHIVED", locale: "fr_CA", questions: [] },
+];
+const ADS = [
+  { id: "6001", name: "Avant / après", adset: "Femmes 30-55", campaign: "Leads décembre", campaignId: "5101" },
+  { id: "6002", name: "Témoignage Julie", adset: "Femmes 30-55", campaign: "Leads décembre", campaignId: "5101" },
+  { id: "6003", name: "Promo hiver", adset: "Large", campaign: "Promo hiver", campaignId: "5102" },
+];
+const NAMES = ["Camille Tremblay", "Julie Gagnon", "Marc Roy", "Sophie Côté", "Luc Bouchard", "Nadia Morin", "Éric Lavoie", "Chloé Fortin", "Simon Gauthier", "Isabelle Pelletier", "Karine Bélanger", "Hugo Lévesque"];
+const GOALS = ["perdre_du_poids", "prendre_du_muscle", "suivre_mes_progrès"];
+const leadsStore = NAMES.map((name, i) => ({
+  id: String(900000000000 + i),
+  form: "7001",
+  created: Date.now() - (i * 1.6 + 0.2) * DAY,
+  name,
+  email: i === 9 ? null : `${name.split(" ")[0].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}@exemple.ca`,
+  phone: i === 9 ? null : `+1514555${String(1000 + i).slice(-4)}`,
+  ad: ADS[i % 3],
+  platform: i % 2 ? "ig" : "fb",
+}));
+// The same person sends the form twice.
+leadsStore.push({ id: "900000000100", form: "7001", created: Date.now() - 0.1 * DAY, name: "Camille Tremblay", email: "camille@exemple.ca", phone: "+15145551000", ad: ADS[1], platform: "ig" });
+const leadBody = (l) => ({
+  id: l.id,
+  created_time: stamp(l.created),
+  field_data: [{ name: "full_name", values: [l.name] }, ...(l.email ? [{ name: "email", values: [l.email] }] : []), ...(l.phone ? [{ name: "phone_number", values: [l.phone] }] : []), { name: "quel_est_votre_objectif?", values: [GOALS[Number(l.id.slice(-1)) % 3]] }],
+  ad_id: l.ad.id, ad_name: l.ad.name, adset_name: l.ad.adset, campaign_id: l.ad.campaignId, campaign_name: l.ad.campaign, form_id: l.form, platform: l.platform, is_organic: false,
+});
+const LEAD_PERMS = ["leads_retrieval", "pages_manage_ads", "ads_read", "ads_management", "pages_show_list", "pages_read_engagement", "business_management"];
+const leadsAllowed = () => !noLeads && metaScope.includes("leads_retrieval");
+
 function media(igId) {
   const out = [];
   const now = Date.now();
@@ -78,7 +118,22 @@ function meta(path, q, token = "") {
   if (a === "oauth" && b === "access_token" && q.get("grant_type") === "client_credentials") return q.get("client_secret") === "0".repeat(32) ? metaError("Error validating client secret.", 1) : { access_token: `${q.get("client_id")}|app-token`, token_type: "bearer" };
   if (a === "oauth" && b === "access_token") return q.get("grant_type") === "fb_exchange_token" ? { access_token: "meta-long", token_type: "bearer", expires_in: 5183944 } : q.get("code") ? { access_token: "meta-short", token_type: "bearer", expires_in: 3600 } : metaError("bad code");
   if (a === "me" && !b) return { id: "1001", name: "Patricia Tremblay" };
-  if (a === "me" && b === "permissions") return { data: ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"].map((permission) => ({ permission, status: "granted" })) };
+  if (a === "me" && b === "permissions") return { data: [...new Set(["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management", ...(leadsAllowed() ? LEAD_PERMS : [])])].map((permission) => ({ permission, status: "granted" })) };
+  // Lead ads.
+  if (a === "me" && b === "adaccounts") return leadsAllowed() ? { data: [{ id: "act_5001", account_status: 1 }, { id: "act_5999", account_status: 1 }] } : metaError("(#200) Requires ads_read permission", 200);
+  if (a === "act_5001" && b === "insights") {
+    if (q.get("level") !== "ad") return metaError("(#100) level must be ad");
+    const week = q.get("date_preset") === "last_7d";
+    const rows = [
+      { ad: ADS[0], spend: week ? 42.5 : 160, leads: week ? 3 : 8 },
+      { ad: ADS[1], spend: week ? 35 : 120, leads: week ? 2 : 5 },
+      { ad: ADS[2], spend: week ? 95 : 380, leads: week ? 0 : 4 },
+    ];
+    return { data: rows.map((r) => ({ ad_id: r.ad.id, ...(week ? {} : { ad_name: r.ad.name, adset_name: r.ad.adset, campaign_id: r.ad.campaignId, campaign_name: r.ad.campaign, impressions: String(Math.round(r.spend * 90)), clicks: String(Math.round(r.spend * 1.4)), account_currency: "CAD" }), spend: String(r.spend), actions: [{ action_type: "link_click", value: "50" }, { action_type: "onsite_conversion.lead_grouped", value: String(r.leads) }] })) };
+  }
+  // Another client's account: nothing to do with these forms.
+  if (a === "act_5999" && b === "insights") return { data: [{ ad_id: "6999", ad_name: "Autre client", spend: "999", actions: [] }] };
+  if (!a && q.get("ids")) return Object.fromEntries(q.get("ids").split(",").map((id) => [id, { id, effective_status: id === "6003" ? "ACTIVE" : id === "6002" ? "PAUSED" : "ACTIVE" }]));
   if (a === "me" && b === "accounts") return { data: PAGES.map((p) => ({ id: p.id, name: p.name, access_token: `page-token-${p.id}`, link: `https://www.facebook.com/${p.id}`, followers_count: p.followers, fan_count: p.followers, picture: { data: { url: "https://example.invalid/p.jpg" } }, ...(p.ig ? { instagram_business_account: { ...p.ig, profile_picture_url: "https://example.invalid/ig.jpg" } } : {}) })), paging: { cursors: { before: "a", after: "b" } } };
 
   const ig = igOf(a);
@@ -143,6 +198,25 @@ function meta(path, q, token = "") {
     const arrived = starts.filter((s) => now - s >= 2 * DAY);
     if (!arrived.length) return { data: [] };
     return { data: names.map((name) => ({ name, period: "day", title: name, total_value: { value: arrived.reduce((sum, s) => sum + Math.round(viewsOn(s) * SHARE[name]), 0) }, id: `${ig.id}/insights/${name}/day` })) };
+  }
+  if (page && b === "leadgen_forms") {
+    if (!leadsAllowed()) return metaError("(#200) Requires pages_manage_ads permission to manage the object", 200);
+    const forms = FORMS.filter((f) => f.page === page.id);
+    const fields = q.get("fields") ?? "";
+    return { data: forms.map((f) => ({ id: f.id, name: f.name, status: f.status, leads_count: leadsStore.filter((l) => l.form === f.id).length, locale: f.locale, ...(fields.includes("questions") ? { questions: f.questions } : {}) })), paging: { cursors: { before: "a", after: "b" } } };
+  }
+  const form = FORMS.find((f) => f.id === a);
+  if (form && b === "leads") {
+    if (!leadsAllowed()) return metaError("(#200) Requires leads_retrieval permission", 200);
+    // Like some forms: the time filter is refused, the app filters itself.
+    if (form.id === "7002" && q.get("filtering")) return metaError("(#100) Filtering field time_created is not supported");
+    let all = leadsStore.filter((l) => l.form === form.id).sort((x, y) => y.created - x.created);
+    const filter = q.get("filtering") ? JSON.parse(q.get("filtering")) : [];
+    for (const f of filter) if (f.field === "time_created" && f.operator === "GREATER_THAN") all = all.filter((l) => l.created / 1000 > Number(f.value));
+    const after = Number(q.get("after") || 0);
+    const limit = Number(q.get("limit") || 25);
+    const slice = all.slice(after, after + limit);
+    return { data: slice.map(leadBody), paging: { cursors: { before: String(after), after: String(after + limit) }, ...(after + limit < all.length ? { next: "https://graph.facebook.com/next" } : {}) } };
   }
   if (page && !b) return { id: page.id, name: page.name, link: `https://www.facebook.com/${page.id}`, followers_count: page.followers, fan_count: page.followers, picture: { data: { url: "https://example.invalid/p.jpg" } } };
   if (page && b === "insights") {
@@ -328,6 +402,14 @@ http.createServer(async (req, res) => {
   log.push(`${req.method} ${host}${path.replace(/\d{5,}/g, "#")}${q.get("metric") ? ` metric=${q.get("metric").slice(0, 40)}` : ""}`);
   if (host === "__log") return json(res, log.splice(0));
   if (host === "__deny") { deny = q.get("on") === "1"; return json(res, { deny }); }
+  if (host === "__noleads") { noLeads = q.get("on") === "1"; return json(res, { noLeads }); }
+  if (host === "__lead") {
+    const n = leadsStore.length;
+    const email = q.get("email") || `nouveau${n}@exemple.ca`;
+    const l = { id: String(900000001000 + n), form: "7001", created: Date.now(), name: q.get("name") || `Nouveau Lead${n}`, email, phone: q.get("phone") || `+1438555${String(2000 + n).slice(-4)}`, ad: ADS[n % 3], platform: "ig" };
+    leadsStore.push(l);
+    return json(res, leadBody(l));
+  }
   if (host === "__expire") { expire = q.get("on") === "1"; return json(res, { expire }); }
   if (host === "__small") { small = q.get("on") === "1"; return json(res, { small }); }
   if (host === "__useronly") { userOnly = q.get("on") === "1"; return json(res, { userOnly }); }
@@ -349,6 +431,7 @@ http.createServer(async (req, res) => {
   if ((host === "www.facebook.com" && path.endsWith("/dialog/oauth")) || (host === "accounts.google.com" && path.endsWith("/auth"))) {
     const back = new URL(q.get("redirect_uri"));
     if (host === "accounts.google.com") lastScope = q.get("scope") ?? "";
+    else if (q.get("scope")) metaScope = metaScope.includes("leads_retrieval") ? metaScope : (q.get("scope") ?? "");
     back.searchParams.set("state", q.get("state"));
     if (deny) back.searchParams.set("error", "access_denied");
     else back.searchParams.set("code", host.includes("facebook") ? "meta-code" : "g-code");

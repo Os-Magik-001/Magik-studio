@@ -27,9 +27,12 @@ export type ScriptFacts = {
   studio: string;
   firstName: string;
   business: string | null;
-  source: "quiz" | "booking" | "manual";
+  source: "quiz" | "booking" | "manual" | "meta";
   stage: string;
   quiz: QuizFacts | null;
+  // They sent one of the studio's Meta lead forms: which, where, how long ago, and one answer of
+  // their own worth bringing up.
+  meta?: { form: string | null; platform: "facebook" | "instagram" | null; minutesAgo: number; answer: { label: string; value: string } | null } | null;
   // The last call made to them: how it went, how many days ago, what was noted.
   last: { outcome: string; daysAgo: number; notes: string | null } | null;
   // A meeting ahead, as an instant.
@@ -73,6 +76,16 @@ const ASK: Record<QuizFacts["brake"] | "none", L> = {
   none: { en: "How do new clients find you today? What would you like more of in the next three months?", fr: "Comment les nouveaux clients vous trouvent-ils aujourd'hui ? Que voulez-vous de plus d'ici trois mois ?" },
 };
 
+// How long ago a form was sent, in a sentence.
+const sentAgo = (minutes: number, t: Tongue) =>
+  t === "fr"
+    ? minutes < 15 ? "il y a quelques minutes" : minutes < 180 ? "tout à l'heure" : minutes < 1440 ? "aujourd'hui" : minutes < 2880 ? "hier" : `il y a ${Math.floor(minutes / 1440)} jours`
+    : minutes < 15 ? "a few minutes ago" : minutes < 180 ? "earlier today" : minutes < 1440 ? "today" : minutes < 2880 ? "yesterday" : `${Math.floor(minutes / 1440)} days ago`;
+const WHERE: Record<"facebook" | "instagram", string> = { facebook: "Facebook", instagram: "Instagram" };
+
+// Someone who sent a lead form: what made them do it.
+const ASK_META: L = { en: "What made you fill in the form? What would you like to change first?", fr: "Qu'est-ce qui vous a donné envie de remplir le formulaire ? Que voulez-vous changer en premier ?" };
+
 const ago = (days: number, t: Tongue) =>
   t === "fr" ? (days <= 0 ? "plus tôt aujourd'hui" : days === 1 ? "hier" : `il y a ${days} jours`) : days <= 0 ? "earlier today" : days === 1 ? "yesterday" : `${days} days ago`;
 const TIME: Record<string, L> = { morning: { en: "in the morning", fr: "le matin" }, afternoon: { en: "in the afternoon", fr: "l'après-midi" }, evening: { en: "in the evening", fr: "le soir" } };
@@ -114,6 +127,12 @@ export function callScript(f: ScriptFacts, t: Tongue, when: (iso: string, t: Ton
           ? `${q.wantsCall ? `Vous avez demandé qu'on vous appelle${q.callTime ? ` ${TIME[q.callTime].fr}` : ""} après notre questionnaire.` : `Vous avez rempli notre questionnaire sur ${them}.`} Il vous place au niveau ${q.level}, ${q.levelName.fr}. Ce qui vous freine le plus, c'est ${BRAKE[q.brake].fr} : ${after(q.brakeLine.fr)}.`
           : `${q.wantsCall ? `You asked for a call${q.callTime ? ` ${TIME[q.callTime].en}` : ""} after our quiz.` : `You took our quiz about ${them}.`} It puts you at level ${q.level}, ${q.levelName.en}. What holds you back most is ${BRAKE[q.brake].en}: ${after(q.brakeLine.en)}.`,
       );
+    } else if (f.source === "meta" && f.meta) {
+      const m = f.meta;
+      const where = m.platform ? WHERE[m.platform] : fr ? "Facebook ou Instagram" : "Facebook or Instagram";
+      const form = m.form ? (fr ? ` (« ${m.form} »)` : ` (“${m.form}”)`) : "";
+      const answer = m.answer ? (fr ? ` Vous avez répondu « ${m.answer.value} » à « ${m.answer.label} ».` : ` You answered “${m.answer.value}” to “${m.answer.label}”.`) : "";
+      why.push(fr ? `Vous avez rempli notre formulaire sur ${where} ${sentAgo(m.minutesAgo, t)}${form}.${answer}` : `You filled in our form on ${where} ${sentAgo(m.minutesAgo, t)}${form}.${answer}`);
     } else if (f.source === "booking") {
       why.push(fr ? "Vous avez réservé un appel avec moi : je voulais me présenter avant." : "You booked a call with me: I wanted to say hello before it.");
     } else {
@@ -122,7 +141,7 @@ export function callScript(f: ScriptFacts, t: Tongue, when: (iso: string, t: Ton
   }
   add("why", why.join(" "));
 
-  add("ask", ASK[f.quiz?.brake ?? "none"][t]);
+  add("ask", f.source === "meta" && f.meta && !f.quiz ? ASK_META[t] : ASK[f.quiz?.brake ?? "none"][t]);
 
   // The ask: one clear next step, with two times to choose from.
   let next: string;
@@ -145,6 +164,10 @@ export function callScript(f: ScriptFacts, t: Tongue, when: (iso: string, t: Ton
       ? fr
         ? "je vous appelle au sujet de votre questionnaire"
         : "I'm calling about your quiz"
+      : f.source === "meta" && f.meta
+        ? fr
+          ? `je vous appelle au sujet de votre demande sur ${f.meta.platform ? WHERE[f.meta.platform] : "Facebook"}`
+          : `I'm calling about your request on ${f.meta.platform ? WHERE[f.meta.platform] : "Facebook"}`
       : fr
         ? `je vous appelle au sujet de ${them}`
         : `I'm calling about ${them}`;

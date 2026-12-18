@@ -67,3 +67,13 @@ test("a contact with no business name is not called by their own name twice", ()
   assert.match(text(base({ business: "Camille" })).steps[1].say, /we help businesses like yours get more clients/);
   assert.match(text(base({ business: null }), "fr").steps[1].say, /des entreprises comme la vôtre/);
 });
+
+test("someone who sent a Meta lead form hears where and when, and their own answer", () => {
+  const meta = { form: "Scan corporel gratuit", platform: "instagram" as const, minutesAgo: 6, answer: { label: "Quel est votre budget ?", value: "moins de 5000$" } };
+  const fr = text(base({ source: "meta", meta }), "fr");
+  assert.equal(fr.steps[1].say, "Vous avez rempli notre formulaire sur Instagram il y a quelques minutes (« Scan corporel gratuit »). Vous avez répondu « moins de 5000$ » à « Quel est votre budget ? ».");
+  assert.match(fr.steps[2].say, /^Qu'est-ce qui vous a donné envie de remplir le formulaire/);
+  assert.match(fr.voicemail, /je vous appelle au sujet de votre demande sur Instagram\./);
+  const en = text(base({ source: "meta", meta: { ...meta, platform: null, minutesAgo: 3000, answer: null } }));
+  assert.equal(en.steps[1].say, "You filled in our form on Facebook or Instagram 2 days ago (“Scan corporel gratuit”).");
+});

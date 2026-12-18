@@ -1728,6 +1728,71 @@ export type Database = {
           },
         ]
       }
+      lead_ads: {
+        Row: {
+          account_id: string | null
+          ad_id: string
+          adset_name: string | null
+          agency_id: string
+          campaign_id: string | null
+          campaign_name: string | null
+          clicks_30: number
+          currency: string | null
+          impressions_30: number
+          leads_30: number
+          leads_7: number
+          name: string | null
+          spend_30: number
+          spend_7: number
+          status: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id?: string | null
+          ad_id: string
+          adset_name?: string | null
+          agency_id?: string
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks_30?: number
+          currency?: string | null
+          impressions_30?: number
+          leads_30?: number
+          leads_7?: number
+          name?: string | null
+          spend_30?: number
+          spend_7?: number
+          status?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          ad_id?: string
+          adset_name?: string | null
+          agency_id?: string
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks_30?: number
+          currency?: string | null
+          impressions_30?: number
+          leads_30?: number
+          leads_7?: number
+          name?: string | null
+          spend_30?: number
+          spend_7?: number
+          status?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_ads_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_call_comments: {
         Row: {
           agency_id: string
@@ -1838,6 +1903,66 @@ export type Database = {
             columns: ["seller_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_sources: {
+        Row: {
+          active: boolean
+          agency_id: string
+          connection_id: string
+          created_at: string
+          id: string
+          last_lead_at: string | null
+          name: string
+          page_id: string
+          picture_url: string | null
+          sync_error: string | null
+          sync_started_at: string | null
+          synced_at: string | null
+        }
+        Insert: {
+          active?: boolean
+          agency_id?: string
+          connection_id: string
+          created_at?: string
+          id?: string
+          last_lead_at?: string | null
+          name: string
+          page_id: string
+          picture_url?: string | null
+          sync_error?: string | null
+          sync_started_at?: string | null
+          synced_at?: string | null
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          connection_id?: string
+          created_at?: string
+          id?: string
+          last_lead_at?: string | null
+          name?: string
+          page_id?: string
+          picture_url?: string | null
+          sync_error?: string | null
+          sync_started_at?: string | null
+          synced_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_sources_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_sources_connection_id_fkey"
+            columns: ["connection_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_connections"
             referencedColumns: ["id"]
           },
         ]
@@ -1954,6 +2079,81 @@ export type Database = {
             columns: ["pack_id"]
             isOneToOne: false
             referencedRelation: "packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meta_leads: {
+        Row: {
+          ad_id: string | null
+          ad_name: string | null
+          adset_name: string | null
+          agency_id: string
+          answers: Json
+          campaign_id: string | null
+          campaign_name: string | null
+          created_at: string
+          external_id: string
+          form_id: string | null
+          form_name: string | null
+          id: string
+          lead_id: string
+          organic: boolean
+          page_id: string
+          platform: string | null
+          read_at: string
+        }
+        Insert: {
+          ad_id?: string | null
+          ad_name?: string | null
+          adset_name?: string | null
+          agency_id?: string
+          answers?: Json
+          campaign_id?: string | null
+          campaign_name?: string | null
+          created_at: string
+          external_id: string
+          form_id?: string | null
+          form_name?: string | null
+          id?: string
+          lead_id: string
+          organic?: boolean
+          page_id: string
+          platform?: string | null
+          read_at?: string
+        }
+        Update: {
+          ad_id?: string | null
+          ad_name?: string | null
+          adset_name?: string | null
+          agency_id?: string
+          answers?: Json
+          campaign_id?: string | null
+          campaign_name?: string | null
+          created_at?: string
+          external_id?: string
+          form_id?: string | null
+          form_name?: string | null
+          id?: string
+          lead_id?: string
+          organic?: boolean
+          page_id?: string
+          platform?: string | null
+          read_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meta_leads_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meta_leads_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
             referencedColumns: ["id"]
           },
         ]

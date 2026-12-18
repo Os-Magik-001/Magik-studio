@@ -44,7 +44,10 @@ export default async function CrmToday() {
   // Due within the next 12 hours counts as today's.
   const due = mine.filter((c) => c.followUpAt && Date.parse(c.followUpAt) <= now + 12 * 3_600_000).sort((a, b) => a.followUpAt!.localeCompare(b.followUpAt!));
   const fresh = mine.filter((c) => c.status === "new" && !c.followUpAt && !c.lastContactAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const queue = [...due, ...fresh].slice(0, 60);
+  // A lead that came in during the last day goes first, newest first: the sooner it is called,
+  // the likelier they answer.
+  const hot = fresh.filter((c) => now - Date.parse(c.createdAt) <= 24 * 3_600_000).reverse();
+  const queue = [...hot, ...due, ...fresh.filter((c) => !hot.includes(c))].slice(0, 60);
   // What to say to each of them, from what is known about them.
   const scripts = await scriptFacts(db, queue.map((c) => c.id), { seller: displayName(viewer).split(/\s+/)[0], studio: brand.studio, hasLink: !!calendar?.active }, now, t.lang);
   const items: CallItem[] = queue.map((c) => ({

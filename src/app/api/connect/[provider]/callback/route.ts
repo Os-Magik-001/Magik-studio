@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { getViewer } from "@/lib/auth";
 import { siteOrigin } from "@/lib/invites";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -10,7 +10,39 @@ import { ProviderError } from "@/lib/analytics/http";
 import { readState } from "@/lib/analytics/secrets";
 import { getBrand } from "@/lib/brand-server";
 import { CalendarProblem, connectCalendar, schedulePush } from "@/lib/google-calendar";
+import { COSTS_NEED, canReadLeads, saveLeadSignIn, syncLeads } from "@/lib/crm/meta-leads";
 import type { Viewer } from "@/lib/auth";
+
+// The studio's manager connecting Meta for the leads of its lead ads (CRM > Meta ads). The
+// outcome is told there (?connect=...).
+async function leadsAnswer(state: ConnectState, viewer: Viewer, here: string, query: URLSearchParams) {
+  const back = (result: string, more = "") => NextResponse.redirect(`${here}/crm/ads?connect=${result}${more}`);
+  if (viewer.id !== state.u || viewer.agencyId !== state.a || viewer.role !== "admin") return back("failed");
+  const code = query.get("code");
+  const error = query.get("error") ?? query.get("error_code");
+  if (error && error !== "access_denied") {
+    console.error("[crm] meta leads connect", error.slice(0, 80), (query.get("error_description") ?? query.get("error_message") ?? "").slice(0, 300));
+    return back("failed");
+  }
+  if (error || !code) return back("cancelled");
+  try {
+    const app = (await appKeys(viewer.agencyId)).meta;
+    if (!app) return back("not-ready");
+    const signed = await metaExchange(app, code, answerUrl(here, "meta", app.own));
+    const { pages, toPick } = await saveLeadSignIn(await agencyDb(), signed, viewer.id);
+    // What Meta held back: the leads themselves, or only what the ads cost.
+    const missed = [...(canReadLeads(signed.scopes) ? [] : ["leads"]), ...(signed.scopes.includes(COSTS_NEED) ? [] : ["costs"])];
+    const more = missed.length ? `&missed=${missed.join(",")}` : "";
+    if (!pages) return back("empty", more);
+    // The first leads are read now.
+    const agency = viewer.agencyId;
+    after(() => syncLeads(agency, { costs: true }).catch((e) => console.error("[crm] meta leads first reading", e)));
+    return back(toPick ? "pick" : "done", more);
+  } catch (e) {
+    if (!(e instanceof ProviderError)) console.error("[crm] meta leads connect", e);
+    return back(e instanceof ProviderError && e.status === 403 ? "refused" : "failed");
+  }
+}
 
 // A person connecting their own Google Calendar (Settings > Calendar, or the Calendar app). The
 // outcome is told where they came from (?google=...).
@@ -55,6 +87,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const viewer = await getViewer();
   if (state.k === "calendar") return calendarAnswer(state, viewer, here, query);
+  if (state.k === "leads") return leadsAnswer(state, viewer, here, query);
   const back = (result: string, more = "") => NextResponse.redirect(`${here}/analytics/pages?for=${state.c ?? "studio"}&connect=${result}${more}`);
   // The answer must come back to the person who asked, signed in at the same studio.
   if (viewer.id !== state.u || viewer.agencyId !== state.a) return back("failed");

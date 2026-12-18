@@ -2,10 +2,11 @@ import { after } from "next/server";
 import { validWorkerToken } from "@/lib/production";
 import { callSync } from "@/lib/analytics/connect";
 import { syncDue, syncScope } from "@/lib/analytics/sync";
+import { syncAllLeads } from "@/lib/crm/meta-leads";
 
 // Reads the pages' numbers in the background (@/lib/analytics/sync). The app calls it for one
 // client's pages (POST, with its own signed token); Vercel calls it once a day for everyone
-// (GET, with CRON_SECRET). Each call answers at once and works afterwards; the daily round hands
+// (GET, with CRON_SECRET), which also reads the new leads of the CRM's Meta lead ads. Each call answers at once and works afterwards; the daily round hands
 // over to a fresh call while pages are left, so it never runs into a function's time limit.
 export const maxDuration = 300;
 
@@ -35,5 +36,7 @@ export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return new Response("Forbidden", { status: 403 });
   after(round(new URL(request.url).origin));
+  // The leads of the studios' Meta lead ads, and what the ads cost.
+  after(() => syncAllLeads().catch((e) => console.error("[crm] meta leads round", e)));
   return new Response(null, { status: 202 });
 }

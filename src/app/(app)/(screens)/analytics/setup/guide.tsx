@@ -38,6 +38,10 @@ function CopyBox({ value, label }: { value: string; label: string }) {
   );
 }
 
+// What the Statistics sign-in asks Meta for (SCOPES in src/lib/analytics/meta.ts): each one must be
+// on one of the app's use cases, or Meta refuses the whole sign-in with "Invalid Scopes".
+const META_PERMISSIONS = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"];
+
 const Ask = ({ children }: { children: ReactNode }) => <span className="font-medium text-ink-2">{children}</span>;
 
 // What stops a sign-in at Meta, and what to do about it: one line each. Meta only lets people
@@ -172,7 +176,29 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               </Open>
             </div>
           </Step>
-          <Step n={5} title={t("Use the same Facebook account", "Utilisez le même compte Facebook")}>
+          <Step n={5} title={t("Allow the permissions", "Autorisez les permissions")}>
+            <Hint>
+              {fr ? "Dans l'app :" : "In the app:"} <Click fr="Cas d'utilisation">Use cases</Click> › <Click fr="Personnaliser">Customize</Click>.{" "}
+              {fr ? "Chacune de ces permissions doit dire « Prête pour le test » ; appuyez sur « + Ajouter » pour celles qui ne le disent pas. Sinon Facebook affiche « Invalid Scopes »." : "Each of these must say “Ready for testing”; press “+ Add” on any that doesn't. Otherwise Facebook shows “Invalid Scopes”."}
+            </Hint>
+            <p className="flex flex-wrap gap-1.5">
+              {META_PERMISSIONS.map((p) => (
+                <span key={p} className="rounded-[8px] bg-white/[0.07] px-2 py-0.5 font-mono text-[12px] text-ink">
+                  {p}
+                </span>
+              ))}
+            </p>
+            <Hint>
+              {fr ? "Pour Instagram :" : "For Instagram:"} <Click fr="Ajouter un cas d'utilisation">Add use case</Click> › <Click fr="Gérer la messagerie et le contenu sur Instagram">Manage messaging & content on Instagram</Click> › <Click fr="Personnaliser">Customize</Click> ›{" "}
+              <Click fr="Configuration de l'API avec Facebook Login">API setup with Facebook login</Click> › <Click fr="Ajouter toutes les autorisations requises">Add all required permissions</Click>. {fr ? "Puis « Ajouter » sur" : "Then “Add” on"} <span className="font-mono text-[12px] text-ink">instagram_manage_insights</span>.
+            </Hint>
+            <div>
+              <Open href={metaLink("")} off={appId.length < 8 && noId}>
+                {t("Open your app", "Ouvrir votre app")}
+              </Open>
+            </div>
+          </Step>
+          <Step n={6} title={t("Use the same Facebook account", "Utilisez le même compte Facebook")}>
             <Hint>
               {fr ? "Connectez-vous à Facebook avec le compte qui a créé l'app. Quelqu'un d'autre se connecte ? Ajoutez cette personne sous" : "Connect while signed in to Facebook as the person who made the app. Someone else connects? Add them under"} <Click>App roles</Click> › <Click fr="Rôles">Roles</Click> {fr ? "comme" : "as"} <Click fr="Testeur">Tester</Click>. {t("They accept Meta's invitation first.", "Elle accepte d'abord l'invitation de Meta.")}
             </Hint>
@@ -182,7 +208,7 @@ export function SetupGuide({ provider, scope, address, savedId, fromServer }: { 
               </Open>
             </div>
           </Step>
-          <Step n={6} title={t("Check and save", "Vérifiez et enregistrez")}>
+          <Step n={7} title={t("Check and save", "Vérifiez et enregistrez")}>
             <div>
               <SubmitButton pendingText={t("Checking with Meta…", "Vérification avec Meta…")}>{t("Check and save", "Vérifier et enregistrer")}</SubmitButton>
             </div>
