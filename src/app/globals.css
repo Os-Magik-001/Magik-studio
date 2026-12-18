@@ -311,6 +311,108 @@ input::-webkit-calendar-picker-indicator {
     backdrop-filter: blur(60px) saturate(180%);
     background-color: rgba(26, 26, 29, 0.8);
   }
+
+  /* Liquid glass, for the dashboards (Analytics, CRM): a pane of glass with light on its rim and,
+     with --tint set, a glow of its own colour in the corner. Drawn with gradients only, so it
+     looks the same in Safari, where a window in motion can't blur what is behind it. */
+  .lg {
+    position: relative;
+    isolation: isolate;
+    background-color: rgba(255, 255, 255, 0.04);
+    background-image:
+      radial-gradient(130% 90% at 0% 0%, color-mix(in srgb, var(--tint, transparent) 17%, transparent), transparent 62%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.012) 42%, rgba(255, 255, 255, 0.025));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.11),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+      0 1px 1px rgba(0, 0, 0, 0.22),
+      0 22px 44px -26px rgba(0, 0, 0, 0.75);
+  }
+  .lg::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(140deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.06) 28%, rgba(255, 255, 255, 0.015) 56%, rgba(255, 255, 255, 0.13));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  /* The same glass, lighter, for a row inside a pane. */
+  .lg-row {
+    background-color: rgba(255, 255, 255, 0.03);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  /* A coloured glass bead holding an icon: --tint is its colour. */
+  .lg-chip {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    background-color: var(--tint, var(--accent));
+    background-image:
+      radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 62%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.22));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      inset 0 -1px 1px rgba(0, 0, 0, 0.25),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+      0 6px 16px -6px color-mix(in srgb, var(--tint, var(--accent)) 70%, transparent);
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  }
+  .lg-chip > svg {
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25));
+  }
+
+  /* A floating label over a chart. */
+  .lg-pop {
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    background-color: rgba(30, 30, 34, 0.9);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.01));
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16),
+      0 16px 36px -10px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Soft colour behind a dashboard, for its glass to catch. */
+  .lg-aurora {
+    position: absolute;
+    inset: -12px 0 auto 0;
+    height: 460px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(38% 55% at 8% 22%, rgb(var(--accent-rgb) / 0.2), transparent 72%),
+      radial-gradient(34% 50% at 50% 4%, rgba(226, 77, 139, 0.15), transparent 72%),
+      radial-gradient(38% 58% at 94% 26%, rgba(51, 140, 237, 0.16), transparent 72%);
+    /* Faded on every side: no edge shows. */
+    -webkit-mask-image: linear-gradient(180deg, transparent, #000 16%, #000 38%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(180deg, transparent, #000 16%, #000 38%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    mask-composite: intersect;
+  }
+
+  /* A good or bad move, as a small pill. */
+  .lg-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 22px;
+    padding: 0 8px 0 6px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 /* No backdrop blur, or the person asked for less transparency: go solid. */

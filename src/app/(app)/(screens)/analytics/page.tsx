@@ -72,6 +72,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   return (
     <WindowPage>
+      <div className="relative isolate">
+      {/* Soft colour for the glass panes to catch. */}
+      <div aria-hidden className="lg-aurora" />
       <PageHeader
         title={t("Analytics", "Statistiques")}
         description={board.active.length ? undefined : t("Your numbers, what to do next, and a posting plan.", "Vos chiffres, quoi faire ensuite et un plan de publication.")}
@@ -124,7 +127,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           )}
         </div>
       ) : board.active.length === 0 ? (
-        <section className="frost rounded-[24px] p-8 text-center">
+        <section className="lg rounded-[24px] p-8 text-center">
           <h2 className="text-[18px] font-semibold text-ink">{t("Choose your pages", "Choisissez vos pages")}</h2>
           <p className="mx-auto mt-2 max-w-md text-[13.5px] text-muted">{t(`${board.accounts.length} found. Tick the ones to follow.`, `${board.accounts.length} ${board.accounts.length <= 1 ? "trouvée" : "trouvées"}. Cochez celles à suivre.`)}</p>
           <div className="mt-5">
@@ -138,12 +141,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
             {staff && scopes && <ScopePicker current={at} clients={scopes.clients} tab={tab} days={days} />}
             {/* On a phone the tabs are wider than the window: they scroll sideways. */}
-            <div className="max-w-full overflow-x-auto rounded-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="max-w-full overflow-x-auto rounded-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_a]:whitespace-nowrap">
               <SegmentedNav active={tab} items={tabs.map((x) => ({ key: x.key, label: t(x.label), href: link({ tab: x.key }) }))} />
             </div>
-            <nav aria-label={t("Period", "Période")} className="inline-flex rounded-full bg-white/[0.07] p-[3px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
+            <nav aria-label={t("Period", "Période")} className="lg-row inline-flex rounded-full p-[3px]">
               {PERIODS.map((n) => (
-                <Link key={n} href={link({ days: String(n) })} aria-current={n === days ? "page" : undefined} className={cx("flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-medium transition-colors", n === days ? "bg-white/[0.16] text-ink shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)]" : "text-muted hover:text-ink")}>
+                <Link key={n} href={link({ days: String(n) })} aria-current={n === days ? "page" : undefined} className={cx("flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-medium transition-colors", n === days ? "bg-white/[0.17] text-ink shadow-[0_2px_8px_-2px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "text-muted hover:text-ink")}>
                   {t(`${n} days`, `${n} jours`)}
                 </Link>
               ))}
@@ -160,6 +163,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           {tab === "plan" && <Plan ctx={ctx} />}
         </>
       )}
+      </div>
     </WindowPage>
   );
 }

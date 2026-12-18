@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { cx } from "@/components/ui";
 import { ChartCard, Columns, HeatGrid, PostsTable, type PostLine } from "@/components/analytics/charts";
-import { BarList, Panel, StatTile } from "@/components/analytics/figures";
+import { CalendarDays, Clock, Eye, Flame, LayoutGrid, MessageCircleHeart, PlayCircle, Shapes, Trophy, Wifi } from "lucide-react";
+import { BarList, PageGlyph, Panel, StatTile } from "@/components/analytics/figures";
 import { DAYPARTS, engagement, formats, median, perWeek, periods, score, timing, within } from "@/lib/analytics/compute";
 import { excerpt, numbers } from "@/lib/analytics/format";
 import { clock, daysEnding, shortDay, weekdayName, weekdayShort, zoneName } from "@/lib/analytics/time";
-import { KIND, POST_KIND, type OnlineRow } from "@/lib/analytics/types";
+import { KIND, POST_KIND, type Kind, type OnlineRow } from "@/lib/analytics/types";
 import { l, plural } from "@/lib/i18n";
 import { seriesName, versus, type Ctx } from "./view";
 
@@ -75,14 +76,14 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
     <div className="flex flex-col gap-5">
       {social.length > 1 && (
         <nav aria-label={t("Page", "Page")} className="flex flex-wrap gap-2">
-          {[{ id: undefined as string | undefined, label: t("All pages", "Toutes les pages"), color: null as string | null }, ...social.map((a) => ({ id: a.id as string | undefined, label: seriesName(a, social, t), color: KIND[a.kind].color as string | null }))].map((c) => (
+          {[{ id: undefined as string | undefined, label: t("All pages", "Toutes les pages"), kind: null as Kind | null }, ...social.map((a) => ({ id: a.id as string | undefined, label: seriesName(a, social, t), kind: a.kind as Kind | null }))].map((c) => (
             <Link
               key={c.id ?? "all"}
               href={ctx.link({ p: c.id })}
               aria-current={(chosen?.id ?? undefined) === c.id ? "page" : undefined}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium", (chosen?.id ?? undefined) === c.id ? "bg-white/[0.16] text-ink" : "bg-white/[0.06] text-ink-2 hover:bg-white/[0.11]")}
+              className={cx("inline-flex h-9 items-center gap-2 rounded-full text-[13px] font-medium transition-colors", c.kind ? "pr-4 pl-1.5" : "px-4", (chosen?.id ?? undefined) === c.id ? "bg-white/[0.17] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "lg-row text-ink-2 hover:bg-white/[0.09]")}
             >
-              {c.color && <span aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: c.color }} />}
+              {c.kind && <PageGlyph kind={c.kind} size={24} />}
               {c.label}
             </Link>
           ))}
@@ -90,23 +91,25 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
       )}
 
       <div className="grid grid-cols-2 gap-3 @min-[60rem]:grid-cols-4">
-        <StatTile label={t("Posts published", "Publications")} value={full(now.length)} change={before.length ? (now.length - before.length) / before.length : null} versus={versus(days, t)} />
-        <StatTile label={t("Typical views per post", "Vues habituelles par publication")} value={now.length ? compact(median(now.map(score))) : "·"} change={before.length && now.length ? (median(now.map(score)) - median(before.map(score))) / Math.max(1, median(before.map(score))) : null} versus={versus(days, t)} />
-        <StatTile label={t("Reactions per 100 views", "Réactions pour 100 vues")} value={rates.length ? pct(median(rates), 1) : "·"} hint={t("Likes, comments, shares, saves", "J'aime, commentaires, partages, enregistrements")} />
-        {watched.length ? <StatTile label={t("Watched on average", "Visionnage moyen")} value={duration(median(watched))} hint={t("Short videos", "Vidéos courtes")} /> : <StatTile label={t("Best format", "Meilleur format")} value={byFormat[0] ? t(POST_KIND[byFormat[0].kind].many) : "·"} hint={byFormat[0] ? t(`${compact(byFormat[0].views)} views each`, `${compact(byFormat[0].views)} vues par publication`) : undefined} />}
+        <StatTile icon={<LayoutGrid />} tone="orange" label={t("Posts published", "Publications")} value={full(now.length)} change={before.length ? (now.length - before.length) / before.length : null} versus={versus(days, t)} />
+        <StatTile icon={<Eye />} tone="blue" label={t("Typical views per post", "Vues habituelles par publication")} value={now.length ? compact(median(now.map(score))) : "·"} change={before.length && now.length ? (median(now.map(score)) - median(before.map(score))) / Math.max(1, median(before.map(score))) : null} versus={versus(days, t)} />
+        <StatTile icon={<MessageCircleHeart />} tone="pink" label={t("Reactions per 100 views", "Réactions pour 100 vues")} value={rates.length ? pct(median(rates), 1) : "·"} hint={t("Likes, comments, shares, saves", "J'aime, commentaires, partages, enregistrements")} />
+        {watched.length ? <StatTile icon={<PlayCircle />} tone="violet" label={t("Watched on average", "Visionnage moyen")} value={duration(median(watched))} hint={t("Short videos", "Vidéos courtes")} /> : <StatTile icon={<Trophy />} tone="yellow" label={t("Best format", "Meilleur format")} value={byFormat[0] ? t(POST_KIND[byFormat[0].kind].many) : "·"} hint={byFormat[0] ? t(`${compact(byFormat[0].views)} views each`, `${compact(byFormat[0].views)} vues par publication`) : undefined} />}
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <Panel title={t("What each format brings", "Ce que rapporte chaque format")} note={t("Typical views per post.", "Vues habituelles par publication.")}>
+        <Panel icon={<Shapes />} tone="aqua" title={t("What each format brings", "Ce que rapporte chaque format")} note={t("Typical views per post.", "Vues habituelles par publication.")}>
           <BarList rows={byFormat.map((f) => ({ label: t(POST_KIND[f.kind].many), value: f.views, note: posts(f.count) }))} empty={t("No post in this period.", "Aucune publication sur cette période.")} />
         </Panel>
-        <ChartCard title={t("Posts per week", "Publications par semaine")} note={t("Last 12 weeks.", "12 dernières semaines.")} table={{ head: [t("Week of", "Semaine du"), t("Posts", "Publications"), t("Views", "Vues")], rows: weeks.map((w) => [shortDay(w.from, lang), w.count, w.views]) }}>
+        <ChartCard icon={<CalendarDays />} tone="orange" title={t("Posts per week", "Publications par semaine")} note={t("Last 12 weeks.", "12 dernières semaines.")} table={{ head: [t("Week of", "Semaine du"), t("Posts", "Publications"), t("Views", "Vues")], rows: weeks.map((w) => [shortDay(w.from, lang), w.count, w.views]) }}>
           <Columns labels={weeks.map((w) => shortDay(w.from, lang))} values={weeks.map((w) => w.count)} notes={weeks.map((w) => t(`${compact(w.views)} views on these posts`, `${compact(w.views)} vues sur ces publications`))} height={200} describe={t("Posts published each week over the last 12 weeks.", "Publications par semaine sur les 12 dernières semaines.")} />
         </ChartCard>
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
         <ChartCard
+          icon={<Flame />}
+          tone="red"
           title={t("Your best days", "Vos meilleurs jours")}
           note={t("Typical views, last 90 days. Faint: only one post.", "Vues habituelles, 90 derniers jours. Pâle : une seule publication.")}
           table={{ head: [t("Day", "Jour"), t("Typical views", "Vues habituelles"), t("Posts", "Publications")], rows: WEEK.map((w, i) => [weekdayName(w, lang), Math.round(best[i].lift * tm.usual), best[i].count]) }}
@@ -118,6 +121,8 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
           )}
         </ChartCard>
         <ChartCard
+          icon={<Clock />}
+          tone="violet"
           title={t("Your best times", "Vos meilleures heures")}
           note={t(`Brighter is better. ${zone}.`, `Plus clair, c'est mieux. ${zone}.`)}
           table={{ head: [t("Day", "Jour"), ...DAYPARTS.map((d) => t(d.label))], rows: WEEK.map((w) => [weekdayName(w, lang), ...tm.grid[w].map((c) => (c.count ? `${compact(Math.round(c.lift * tm.usual))} (${c.count})` : "·"))]) }}
@@ -145,6 +150,8 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
 
       {online.length === 7 && (
         <ChartCard
+          icon={<Wifi />}
+          tone="pink"
           title={t("When your followers are online", "Quand vos abonnés sont en ligne")}
           note={`Instagram. ${zone}.`}
           table={{ head: [t("Hour", "Heure"), ...WEEK.map((w) => weekdayShort(w, lang))], rows: Array.from({ length: 24 }, (_, h) => [clock(h, 0, lang), ...WEEK.map((w) => online.find((r) => r.weekday === w)?.hours[h] ?? 0)]) }}
@@ -162,7 +169,7 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
         </ChartCard>
       )}
 
-      <Panel title={t("Every post", "Toutes les publications")}>
+      <Panel icon={<LayoutGrid />} tone="blue" title={t("Every post", "Toutes les publications")}>
         {lines.length ? <PostsTable posts={lines} showPage={shown.length > 1} /> : <p className="py-8 text-center text-[13px] text-muted">{t("No post in this period.", "Aucune publication sur cette période.")}</p>}
       </Panel>
     </div>

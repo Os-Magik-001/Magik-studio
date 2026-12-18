@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BarChart3, CalendarCheck, Phone, PhoneIncoming, Timer } from "lucide-react";
 import { EmptyState, cx } from "@/components/ui";
 import { Columns } from "@/components/analytics/charts";
 import { Panel, StatTile } from "@/components/analytics/figures";
@@ -167,14 +168,14 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         )}
 
         <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
-          <StatTile label={t("Calls", "Appels")} value={String(total.calls)} hint={who || !manager ? name(who ?? viewer.id) : t("The whole team", "Toute l'équipe")} />
-          <StatTile label={t("Reached", "Joints")} value={pct(total.reached, total.calls)} hint={t(`${total.reached} picked up`, `${total.reached} ${total.reached <= 1 ? "a répondu" : "ont répondu"}`)} />
-          <StatTile label={t("Meetings booked", "Rendez-vous fixés")} value={String(total.booked)} hint={total.calls ? t(`${pct(total.booked, total.calls)} of calls`, `${pct(total.booked, total.calls)} des appels`) : undefined} />
-          <StatTile label={t("Talk time", "Temps parlé")} value={time(total.seconds)} hint={total.calls ? t(`${time(Math.round(total.seconds / total.calls))} a call`, `${time(Math.round(total.seconds / total.calls))} par appel`) : undefined} />
+          <StatTile icon={<Phone />} tone="blue" label={t("Calls", "Appels")} value={String(total.calls)} hint={who || !manager ? name(who ?? viewer.id) : t("The whole team", "Toute l'équipe")} />
+          <StatTile icon={<PhoneIncoming />} tone="aqua" label={t("Reached", "Joints")} value={pct(total.reached, total.calls)} hint={t(`${total.reached} picked up`, `${total.reached} ${total.reached <= 1 ? "a répondu" : "ont répondu"}`)} />
+          <StatTile icon={<CalendarCheck />} tone="violet" label={t("Meetings booked", "Rendez-vous fixés")} value={String(total.booked)} hint={total.calls ? t(`${pct(total.booked, total.calls)} of calls`, `${pct(total.booked, total.calls)} des appels`) : undefined} />
+          <StatTile icon={<Timer />} tone="orange" label={t("Talk time", "Temps parlé")} value={time(total.seconds)} hint={total.calls ? t(`${time(Math.round(total.seconds / total.calls))} a call`, `${time(Math.round(total.seconds / total.calls))} par appel`) : undefined} />
         </div>
 
         {total.calls > 0 && (
-          <Panel title={period.days === 1 ? t("Calls by hour", "Appels par heure") : t("Calls by day", "Appels par jour")} className="mt-5">
+          <Panel icon={<BarChart3 />} tone="blue" title={period.days === 1 ? t("Calls by hour", "Appels par heure") : t("Calls by day", "Appels par jour")} className="mt-5">
             <Columns labels={labels} values={values} height={170} describe={period.days === 1 ? t("Calls by hour today", "Appels par heure aujourd'hui") : t(`Calls by day over ${period.days} days`, `Appels par jour sur ${period.days} jours`)} />
           </Panel>
         )}

@@ -1,17 +1,15 @@
-import { Badge } from "@/components/ui";
-import { PageName, Panel } from "@/components/analytics/figures";
+import type { ReactNode } from "react";
+import { CalendarDays } from "lucide-react";
+import { IconChip, PageName, Panel } from "@/components/analytics/figures";
+import { TONE } from "@/lib/analytics/tones";
 import type { Tip, TipGroup } from "@/lib/analytics/advice";
 import { clock, weekdayName, zoneName } from "@/lib/analytics/time";
 import { KIND, POST_KIND } from "@/lib/analytics/types";
-import { l, type L, type T } from "@/lib/i18n";
+import type { T } from "@/lib/i18n";
 import { PlanToCalendar } from "./tools";
-import type { Ctx } from "./view";
+import { TIP_STYLE, type Ctx } from "./view";
 
-const GROUPS: { key: TipGroup; title: L; tone: "danger" | "accent" | "success" }[] = [
-  { key: "fix", title: l("Fix first", "À corriger"), tone: "danger" },
-  { key: "try", title: l("Try next", "À essayer"), tone: "accent" },
-  { key: "keep", title: l("Keep doing", "À garder"), tone: "success" },
-];
+const GROUPS: TipGroup[] = ["fix", "try", "keep"];
 
 // The week of posts and every tip, each with the figure behind it.
 export function Plan({ ctx }: { ctx: Ctx }) {
@@ -21,12 +19,12 @@ export function Plan({ ctx }: { ctx: Ctx }) {
   const { plan, tips } = advice;
   return (
     <div className="flex flex-col gap-5">
-      <Panel title={t("This week's posts", "Les publications de la semaine")} note={plan.slots.length ? `${plan.basis}${zoneName(zone, lang)}.` : undefined}>
+      <Panel icon={<CalendarDays />} tone="accent" title={t("This week's posts", "Les publications de la semaine")} note={plan.slots.length ? `${plan.basis}${zoneName(zone, lang)}.` : undefined}>
         {plan.slots.length ? (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-2">
               {plan.perWeek.map((w) => (
-                <span key={w.page} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/[0.07] px-3 text-[12.5px] text-ink-2">
+                <span key={w.page} className="lg-row inline-flex h-8 items-center gap-1.5 rounded-full pr-3.5 pl-1.5 text-[12.5px] text-ink-2">
                   <PageName kind={w.page} />
                   <span className="font-semibold text-ink tabular-nums">{w.count}</span> {t("a week", "par semaine")}
                 </span>
@@ -35,7 +33,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
             {/* In a narrow window (a phone), one card per post; in a wide one, a table. */}
             <ul className="flex flex-col gap-2.5 @min-[50rem]:hidden">
               {plan.slots.map((s) => (
-                <li key={`${s.accountId}-${s.weekday}-${s.hour}-${s.format}`} className="rounded-[16px] bg-white/[0.045] p-4">
+                <li key={`${s.accountId}-${s.weekday}-${s.hour}-${s.format}`} className="lg-row rounded-[18px] p-4">
                   <p className="text-[14px] font-semibold text-ink">
                     {weekdayName(s.weekday, lang)} <span className="font-normal text-muted">· {clock(s.hour, s.minute, lang)}</span>
                   </p>
@@ -100,17 +98,18 @@ export function Plan({ ctx }: { ctx: Ctx }) {
 
       <div className="grid gap-5 @min-[72rem]:grid-cols-3">
         {GROUPS.map((g) => {
-          const mine = tips.filter((tip) => tip.group === g.key);
+          const look = TIP_STYLE[g];
+          const mine = tips.filter((tip) => tip.group === g);
           return (
-            <Panel key={g.key} title={t(g.title)}>
+            <Panel key={g} icon={<look.icon />} tone={look.tone} title={t(look.label)}>
               {mine.length ? (
-                <ul className="flex flex-col gap-3">
+                <ul className="flex flex-col gap-2.5">
                   {mine.map((tip) => (
-                    <TipCard key={tip.id} tip={tip} tone={g.tone} t={t} />
+                    <TipCard key={tip.id} tip={tip} tone={TONE[look.tone]} icon={<look.icon />} t={t} />
                   ))}
                 </ul>
               ) : (
-                <p className="py-4 text-[13px] text-muted">{g.key === "fix" ? t("Nothing to fix.", "Rien à corriger.") : t("Nothing yet.", "Rien pour l'instant.")}</p>
+                <p className="py-4 text-[13px] text-muted">{g === "fix" ? t("Nothing to fix.", "Rien à corriger.") : t("Nothing yet.", "Rien pour l'instant.")}</p>
               )}
             </Panel>
           );
@@ -120,22 +119,20 @@ export function Plan({ ctx }: { ctx: Ctx }) {
   );
 }
 
-function TipCard({ tip, tone, t }: { tip: Tip; tone: "danger" | "accent" | "success"; t: T }) {
+function TipCard({ tip, tone, icon, t }: { tip: Tip; tone: string; icon: ReactNode; t: T }) {
   return (
-    <li className="rounded-[16px] bg-white/[0.045] p-4">
+    <li className="lg-row rounded-[18px] p-4">
       {tip.page && (
-        <p className="mb-1.5 text-[12px] text-muted">
+        <p className="mb-2 text-[12px] text-muted">
           <PageName kind={tip.page} />
         </p>
       )}
       <p className="text-[14px] leading-snug font-semibold text-ink">{tip.title}</p>
-      <p className="mt-2 flex items-start gap-2 text-[13px] leading-relaxed text-ink">
-        <span className="mt-px shrink-0">
-          <Badge tone={tone}>{t("Do", "À faire")}</Badge>
-        </span>
+      <p className="mt-2.5 flex items-start gap-2.5 text-[13px] leading-relaxed text-ink-2">
+        <IconChip icon={icon} tone={tone} size={22} />
         <span>{tip.action}</span>
       </p>
-      <details className="mt-2 text-[12.5px] text-muted">
+      <details className="mt-2.5 text-[12.5px] text-muted">
         <summary className="cursor-pointer select-none hover:text-ink-2">{t("Why", "Pourquoi")}</summary>
         <p className="mt-1.5 leading-relaxed">{tip.proof}</p>
       </details>

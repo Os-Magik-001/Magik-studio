@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarCheck, CircleCheck, CircleDollarSign, Hourglass, Inbox, LayoutGrid, LifeBuoy, Lightbulb, Megaphone, Sparkles, Timer, TriangleAlert, UserPlus } from "lucide-react";
 import { Badge, LinkButton, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
-import { NumberTable, Panel, StatTile } from "@/components/analytics/figures";
+import { IconChip, NumberTable, Panel, StatTile } from "@/components/analytics/figures";
 import { WindowPage } from "@/components/desktop/window-page";
 import { appKeys } from "@/lib/analytics/apps";
 import { readingNote } from "@/lib/analytics/http";
@@ -38,7 +38,11 @@ const OUTCOME: Record<string, { tone: "good" | "warn"; text: L }> = {
 // Every permission of the lead ads use case the CRM asks for.
 const PERMISSIONS = ["leads_retrieval", "pages_manage_ads", "ads_read", "ads_management", "pages_show_list", "pages_read_engagement", "business_management"];
 
-const GROUP = { fix: { label: l("Do now", "À faire"), tone: "danger" }, try: { label: l("Try", "À essayer"), tone: "accent" }, keep: { label: l("Keep doing", "À garder"), tone: "success" } } as const;
+const GROUP = {
+  fix: { label: l("Do now", "À faire"), tone: "red", icon: <TriangleAlert /> },
+  try: { label: l("Try", "À essayer"), tone: "accent", icon: <Lightbulb /> },
+  keep: { label: l("Keep doing", "À garder"), tone: "green", icon: <CircleCheck /> },
+} as const;
 const PLATFORM = { facebook: "Facebook", instagram: "Instagram" } as const;
 
 export default async function MetaAdsPage({ searchParams }: { searchParams: Promise<{ connect?: string; missed?: string }> }) {
@@ -88,7 +92,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
 
         {!pages.length || lacksLeads ? (
           <div className="grid gap-5 @min-[62rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-            <Panel title={t("Bring your Meta ad leads into the CRM", "Faites entrer les leads de vos pubs Meta dans le CRM")}>
+            <Panel icon={<Megaphone />} tone="blue" title={t("Bring your Meta ad leads into the CRM", "Faites entrer les leads de vos pubs Meta dans le CRM")}>
               <p className="mb-4 text-[13.5px] text-ink-2">
                 {t("Each person who fills in one of your Facebook or Instagram lead forms becomes a contact here, at the top of the call list, and everyone is told.", "Chaque personne qui remplit un de vos formulaires Facebook ou Instagram devient un contact ici, en haut de la liste d'appels, et l'équipe est avertie.")}
               </p>
@@ -155,7 +159,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
               )}
             </Panel>
             {admin && (
-              <Panel title={t("If no lead comes in", "Si aucun lead n'arrive")}>
+              <Panel icon={<LifeBuoy />} tone="orange" title={t("If no lead comes in", "Si aucun lead n'arrive")}>
                 <ul className="flex list-disc flex-col gap-2 pl-4 text-[13px] leading-relaxed text-ink-2">
                   <li>{t("In Meta Business Suite › Settings › Leads access: if it is limited, give access to the person who connects.", "Dans Meta Business Suite › Paramètres › Accès aux prospects : s'il est limité, donnez l'accès à la personne qui se connecte.")}</li>
                   <li>{t("The person who connects needs a role on the Meta app (App roles) while it is in development.", "La personne qui se connecte doit avoir un rôle dans l'app Meta (Rôles de l'app) tant qu'elle est en développement.")}</li>
@@ -194,27 +198,28 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
             {board && (
               <>
                 <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
-                  <StatTile label={t("Leads in 7 days", "Leads en 7 jours")} value={String(board.stats.week)} hint={t(`${board.stats.month} in 30 days`, `${board.stats.month} en 30 jours`)} />
-                  <StatTile label={t("Waiting for a call", "En attente d'appel")} value={String(board.stats.waiting)} hint={board.stats.oldestWait !== null ? t(`oldest: ${wait(board.stats.oldestWait)}`, `le plus ancien : ${wait(board.stats.oldestWait)}`) : undefined} />
-                  <StatTile label={t("Time to first call", "Délai du premier appel")} value={wait(board.stats.firstCall)} hint={board.stats.within5 !== null ? t(`${pct(board.stats.within5)} within 5 min`, `${pct(board.stats.within5)} en moins de 5 min`) : t("after a few calls", "après quelques appels")} />
+                  <StatTile icon={<Inbox />} tone="blue" label={t("Leads in 7 days", "Leads en 7 jours")} value={String(board.stats.week)} hint={t(`${board.stats.month} in 30 days`, `${board.stats.month} en 30 jours`)} />
+                  <StatTile icon={<Hourglass />} tone="orange" label={t("Waiting for a call", "En attente d'appel")} value={String(board.stats.waiting)} hint={board.stats.oldestWait !== null ? t(`oldest: ${wait(board.stats.oldestWait)}`, `le plus ancien : ${wait(board.stats.oldestWait)}`) : undefined} />
+                  <StatTile icon={<Timer />} tone="violet" label={t("Time to first call", "Délai du premier appel")} value={wait(board.stats.firstCall)} hint={board.stats.within5 !== null ? t(`${pct(board.stats.within5)} within 5 min`, `${pct(board.stats.within5)} en moins de 5 min`) : t("after a few calls", "après quelques appels")} />
                   {board.stats.perLead !== null ? (
-                    <StatTile label={t("Cost per lead", "Coût par lead")} value={money(board.stats.perLead, board.stats.currency)} hint={board.stats.perMeeting !== null ? t(`${money(board.stats.perMeeting, board.stats.currency)} per meeting`, `${money(board.stats.perMeeting, board.stats.currency)} par rendez-vous`) : t(`${money(board.stats.spend, board.stats.currency)} in 30 days`, `${money(board.stats.spend, board.stats.currency)} en 30 jours`)} />
+                    <StatTile icon={<CircleDollarSign />} tone="yellow" label={t("Cost per lead", "Coût par lead")} value={money(board.stats.perLead, board.stats.currency)} hint={board.stats.perMeeting !== null ? t(`${money(board.stats.perMeeting, board.stats.currency)} per meeting`, `${money(board.stats.perMeeting, board.stats.currency)} par rendez-vous`) : t(`${money(board.stats.spend, board.stats.currency)} in 30 days`, `${money(board.stats.spend, board.stats.currency)} en 30 jours`)} />
                   ) : (
-                    <StatTile label={t("Meetings booked", "Rendez-vous fixés")} value={pct(board.stats.booked)} hint={board.stats.reached !== null ? t(`${pct(board.stats.reached)} reached`, `${pct(board.stats.reached)} joints`) : undefined} />
+                    <StatTile icon={<CalendarCheck />} tone="aqua" label={t("Meetings booked", "Rendez-vous fixés")} value={pct(board.stats.booked)} hint={board.stats.reached !== null ? t(`${pct(board.stats.reached)} reached`, `${pct(board.stats.reached)} joints`) : undefined} />
                   )}
                 </div>
 
                 <div className="grid gap-5 @min-[64rem]:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-                  <Panel title={t("What to do", "Quoi faire")}>
+                  <Panel icon={<Sparkles />} tone="accent" title={t("What to do", "Quoi faire")}>
                     {board.tips.length ? (
-                      <ol className="flex flex-col gap-4">
+                      <ol className="flex flex-col gap-2.5">
                         {board.tips.slice(0, 6).map((tip) => (
-                          <li key={tip.id} className="flex flex-col gap-1.5">
-                            <span>
-                              <Badge tone={GROUP[tip.group].tone}>{t(GROUP[tip.group].label)}</Badge>
-                            </span>
-                            <p className="text-[14px] leading-snug font-semibold text-ink">{tip.title}</p>
-                            <p className="text-[13px] leading-relaxed text-ink-2">{tip.action}</p>
+                          <li key={tip.id} className="lg-row flex gap-3 rounded-[18px] p-3.5">
+                            <IconChip icon={GROUP[tip.group].icon} tone={GROUP[tip.group].tone} size={30} />
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-2 uppercase">{t(GROUP[tip.group].label)}</span>
+                              <p className="text-[14px] leading-snug font-semibold text-ink">{tip.title}</p>
+                              <p className="text-[13px] leading-relaxed text-ink-2">{tip.action}</p>
+                            </div>
                           </li>
                         ))}
                       </ol>
@@ -223,7 +228,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                     )}
                   </Panel>
 
-                  <Panel title={t("Newest leads", "Derniers leads")}>
+                  <Panel icon={<UserPlus />} tone="aqua" title={t("Newest leads", "Derniers leads")}>
                     {board.recent.length ? (
                       <ul className="flex flex-col divide-y divide-white/[0.06]">
                         {board.recent.slice(0, 12).map((r) => (
@@ -262,7 +267,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                 </div>
 
                 {board.ads.length > 0 && (
-                  <Panel title={t("Your ads, last 30 days", "Vos pubs, 30 derniers jours")} note={t("Leads and meetings come from the CRM; what an ad spent comes from Meta.", "Les leads et rendez-vous viennent du CRM ; ce qu'une pub a dépensé vient de Meta.")}>
+                  <Panel icon={<Megaphone />} tone="pink" title={t("Your ads, last 30 days", "Vos pubs, 30 derniers jours")} note={t("Leads and meetings come from the CRM; what an ad spent comes from Meta.", "Les leads et rendez-vous viennent du CRM ; ce qu'une pub a dépensé vient de Meta.")}>
                     <NumberTable
                       head={[{ label: t("Ad", "Pub") }, { label: t("Leads", "Leads") }, { label: t("Reached", "Joints") }, { label: t("Meetings", "Rendez-vous") }, { label: t("Won", "Gagnés") }, { label: t("Spent", "Dépensé") }, { label: t("Per lead", "Par lead") }, { label: t("Per meeting", "Par rendez-vous") }]}
                       rows={board.ads.slice(0, 30).map((a) => ({
@@ -277,7 +282,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
             )}
 
             {admin && (
-              <Panel title={t("Pages that feed the CRM", "Pages qui alimentent le CRM")} note={t("Their lead forms' new leads come in here.", "Les nouveaux leads de leurs formulaires arrivent ici.")}>
+              <Panel icon={<LayoutGrid />} tone="violet" title={t("Pages that feed the CRM", "Pages qui alimentent le CRM")} note={t("Their lead forms' new leads come in here.", "Les nouveaux leads de leurs formulaires arrivent ici.")}>
                 <LeadPagesForm pages={pages.map((p) => ({ id: p.id, name: p.name, picture: p.picture_url, active: p.active, error: readingNote(p.sync_error, t.lang) }))} />
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-4">
                   <LeadsConnectButton variant="secondary">{t("Connect again", "Reconnecter")}</LeadsConnectButton>

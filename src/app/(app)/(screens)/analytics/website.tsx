@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui";
 import { ChartCard, LineChart } from "@/components/analytics/charts";
+import { Clock, FileText, Flag, Globe, Hourglass, MousePointerClick, Navigation, Search as SearchIcon, Smartphone, Target, Trophy, Users, Eye } from "lucide-react";
 import { BarList, NumberTable, PageName, Panel, SplitBar, StatTile } from "@/components/analytics/figures";
 import { change, periods, series, total } from "@/lib/analytics/compute";
 import { numbers } from "@/lib/analytics/format";
@@ -33,7 +34,7 @@ export function Website({ ctx }: { ctx: Ctx }) {
   const searches = ctx.board.active.filter((a) => a.kind === "search");
   if (!sites.length && !searches.length) {
     return (
-      <Panel title={t("Website", "Site web")}>
+      <Panel icon={<Globe />} tone="aqua" title={t("Website", "Site web")}>
         <p className="py-8 text-center text-[13px] text-muted">{t("Connect Google to see this.", "Connectez Google pour voir ceci.")}</p>
       </Panel>
     );
@@ -93,30 +94,30 @@ function Site({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
     <section className="flex flex-col gap-5">
       <Heading a={a} name={t(KIND[a.kind].name)} />
       <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-3 @min-[76rem]:grid-cols-5">
-        <StatTile label={t("Visits", "Visites")} value={compact(now.sessions)} change={was ? change(now.sessions, was.sessions) : visits.change} versus={vs} spark={visits.series} />
-        <StatTile label={t("Visitors", "Visiteurs")} value={compact(now.users)} change={was ? change(now.users, was.users) : null} versus={vs} />
-        <StatTile label={t("Visits that stayed", "Visites engagées")} value={now.sessions ? pct(rate(now), 0) : "·"} change={was ? change(rate(now), rate(was)) : null} versus={vs} />
-        <StatTile label={t("Key actions", "Actions clés")} value={full(now.conversions)} change={was ? change(now.conversions, was.conversions) : null} versus={vs} hint={t("Bookings, forms", "Réservations, formulaires")} />
-        <StatTile label={t("Time per visit", "Temps par visite")} value={now.sessions && now.seconds ? duration(now.seconds / now.sessions) : "·"} change={was && was.seconds && now.seconds ? change(now.seconds / now.sessions, was.seconds / was.sessions) : null} versus={vs} />
+        <StatTile icon={<Globe />} tone="aqua" label={t("Visits", "Visites")} value={compact(now.sessions)} change={was ? change(now.sessions, was.sessions) : visits.change} versus={vs} spark={visits.series} />
+        <StatTile icon={<Users />} tone="violet" label={t("Visitors", "Visiteurs")} value={compact(now.users)} change={was ? change(now.users, was.users) : null} versus={vs} />
+        <StatTile icon={<Hourglass />} tone="blue" label={t("Visits that stayed", "Visites engagées")} value={now.sessions ? pct(rate(now), 0) : "·"} change={was ? change(rate(now), rate(was)) : null} versus={vs} />
+        <StatTile icon={<Target />} tone="pink" label={t("Key actions", "Actions clés")} value={full(now.conversions)} change={was ? change(now.conversions, was.conversions) : null} versus={vs} hint={t("Bookings, forms", "Réservations, formulaires")} />
+        <StatTile icon={<Clock />} tone="orange" label={t("Time per visit", "Temps par visite")} value={now.sessions && now.seconds ? duration(now.seconds / now.sessions) : "·"} change={was && was.seconds && now.seconds ? change(now.seconds / now.sessions, was.seconds / was.sessions) : null} versus={vs} />
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <ChartCard title={t("Visits per day", "Visites par jour")} table={{ head: [t("Day", "Jour"), t("Visits", "Visites")], rows: labels.map((day, i) => [day, visits.series[i] ?? "·"]) }}>
+        <ChartCard icon={<Globe />} tone="aqua" title={t("Visits per day", "Visites par jour")} table={{ head: [t("Day", "Jour"), t("Visits", "Visites")], rows: labels.map((day, i) => [day, visits.series[i] ?? "·"]) }}>
           <LineChart labels={labels} series={[{ name: t("Visits", "Visites"), color: KIND.website.color, values: series(index, [a.id], "sessions", p.now) }]} describe={t(`Website visits per day over the last ${days} days.`, `Visites du site par jour sur les ${days} derniers jours.`)} />
         </ChartCard>
-        <Panel title={t("Where visits come from", "D'où viennent les visites")}>
+        <Panel icon={<Navigation />} tone="blue" title={t("Where visits come from", "D'où viennent les visites")}>
           <SplitBar parts={[...named.map(([label, value]) => ({ label, value, color: CHANNEL[label] })), ...(rest > 0 ? [{ label: t("Other", "Autre"), value: rest, color: GREY }] : [])]} />
         </Panel>
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <Panel title={t("Top sources", "Sources principales")}>
+        <Panel icon={<MousePointerClick />} tone="violet" title={t("Top sources", "Sources principales")}>
           <NumberTable
             head={[{ label: t("Source", "Source") }, { label: t("Visits", "Visites") }, { label: t("Visitors", "Visiteurs") }, { label: t("Key actions", "Actions clés") }, { label: t("Rate", "Taux"), title: t("Key actions per 100 visits", "Actions clés pour 100 visites") }]}
             rows={sources.slice(0, 10).map((s) => ({ key: s.label, cells: [s.label, full(s.sessions), full(s.users), full(s.conversions), s.sessions ? pct(s.conversions / s.sessions, 1) : "·"] }))}
           />
         </Panel>
-        <Panel title={t("Most viewed pages", "Pages les plus vues")}>
+        <Panel icon={<FileText />} tone="orange" title={t("Most viewed pages", "Pages les plus vues")}>
           <NumberTable
             head={[{ label: t("Page", "Page") }, { label: t("Views", "Vues") }, { label: t("Visitors", "Visiteurs") }, { label: t("Time", "Temps"), title: t("Time on the page per visitor", "Temps sur la page par visiteur") }]}
             rows={pages.slice(0, 10).map((r) => ({ key: r.label, cells: [r.label, full(r.views), full(r.users), r.users ? duration(r.seconds / r.users) : "·"] }))}
@@ -125,10 +126,10 @@ function Site({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
       </div>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <Panel title={t("Phone or computer", "Téléphone ou ordinateur")}>
+        <Panel icon={<Smartphone />} tone="pink" title={t("Phone or computer", "Téléphone ou ordinateur")}>
           <SplitBar parts={devices.map((d) => ({ label: deviceName(d.label), value: d.value, color: DEVICE[d.label.toLowerCase()] ?? GREY }))} />
         </Panel>
-        <Panel title={t("Countries", "Pays")}>
+        <Panel icon={<Flag />} tone="aqua" title={t("Countries", "Pays")}>
           <BarList rows={countries.slice(0, 6).map((c) => ({ label: c.label, value: c.value }))} color={KIND.website.color} />
         </Panel>
       </div>
@@ -186,23 +187,23 @@ function Search({ ctx, a }: { ctx: Ctx; a: AccountRow }) {
       <Heading a={a} name={t(KIND[a.kind].name)} note={t("Google's numbers arrive 2 to 3 days late.", "Les chiffres de Google arrivent avec 2 à 3 jours de retard.")} />
       <div className="grid grid-cols-2 gap-3 @min-[60rem]:grid-cols-4">
         <StatTile kind="search" label={t("Clicks from Google", "Clics depuis Google")} value={compact(clicks.now)} change={clicks.change} versus={vs} spark={clicks.series} />
-        <StatTile label={shownLabel} value={compact(shown.now)} change={shown.change} versus={vs} spark={shown.series} />
-        <StatTile label={t("Click rate", "Taux de clics")} value={shown.now ? pct(clicks.now / shown.now, 1) : "·"} change={shown.before && clicks.before !== null ? change(clicks.now / Math.max(1, shown.now), clicks.before / shown.before) : null} versus={vs} />
-        <StatTile label={t("Average position", "Position moyenne")} value={place ? decimal(place) : "·"} change={place && placeBefore ? change(place, placeBefore) : null} lowerIsBetter versus={vs} hint={t("1 is the top", "1 est en haut")} />
+        <StatTile icon={<Eye />} tone="blue" label={shownLabel} value={compact(shown.now)} change={shown.change} versus={vs} spark={shown.series} />
+        <StatTile icon={<MousePointerClick />} tone="pink" label={t("Click rate", "Taux de clics")} value={shown.now ? pct(clicks.now / shown.now, 1) : "·"} change={shown.before && clicks.before !== null ? change(clicks.now / Math.max(1, shown.now), clicks.before / shown.before) : null} versus={vs} />
+        <StatTile icon={<Trophy />} tone="violet" label={t("Average position", "Position moyenne")} value={place ? decimal(place) : "·"} change={place && placeBefore ? change(place, placeBefore) : null} lowerIsBetter versus={vs} hint={t("1 is the top", "1 est en haut")} />
       </div>
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
-        <ChartCard title={t("Clicks per day", "Clics par jour")} table={{ head: [t("Day", "Jour"), t("Clicks", "Clics")], rows: labels.map((day, i) => [day, series(index, [a.id], "clicks", p.now)[i] ?? "·"]) }}>
+        <ChartCard icon={<MousePointerClick />} tone="yellow" title={t("Clicks per day", "Clics par jour")} table={{ head: [t("Day", "Jour"), t("Clicks", "Clics")], rows: labels.map((day, i) => [day, series(index, [a.id], "clicks", p.now)[i] ?? "·"]) }}>
           <LineChart labels={labels} series={[{ name: t("Clicks", "Clics"), color: KIND.search.color, values: series(index, [a.id], "clicks", p.now) }]} height={200} describe={t(`Clicks from Google per day over the last ${days} days.`, `Clics depuis Google par jour sur les ${days} derniers jours.`)} />
         </ChartCard>
-        <ChartCard title={t("Times shown per day", "Impressions par jour")} table={{ head: [t("Day", "Jour"), shownLabel], rows: labels.map((day, i) => [day, series(index, [a.id], "impressions", p.now)[i] ?? "·"]) }}>
+        <ChartCard icon={<Eye />} tone="yellow" title={t("Times shown per day", "Impressions par jour")} table={{ head: [t("Day", "Jour"), shownLabel], rows: labels.map((day, i) => [day, series(index, [a.id], "impressions", p.now)[i] ?? "·"]) }}>
           <LineChart labels={labels} series={[{ name: shownLabel, color: KIND.search.color, values: series(index, [a.id], "impressions", p.now) }]} height={200} describe={t(`Times your site was shown in Google per day over the last ${days} days.`, `Impressions de votre site dans Google par jour sur les ${days} derniers jours.`)} />
         </ChartCard>
       </div>
       <div className="grid gap-5 @min-[64rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <Panel title={t("What people search", "Ce que les gens cherchent")} note={t("Marked: searched a lot, and you sit too low. Answer it with a video and a page.", "Marqué : très cherché, et vous êtes trop bas. Répondez-y avec une vidéo et une page.")}>
+        <Panel icon={<SearchIcon />} tone="yellow" title={t("What people search", "Ce que les gens cherchent")} note={t("Marked: searched a lot, and you sit too low. Answer it with a video and a page.", "Marqué : très cherché, et vous êtes trop bas. Répondez-y avec une vidéo et une page.")}>
           <NumberTable head={head(t("Search", "Recherche"))} rows={queries.slice(0, 15).map((q) => row(q, q.label, open(q)))} />
         </Panel>
-        <Panel title={t("Pages found on Google", "Pages trouvées sur Google")}>
+        <Panel icon={<FileText />} tone="yellow" title={t("Pages found on Google", "Pages trouvées sur Google")}>
           <NumberTable head={head(t("Page", "Page"))} rows={pages.slice(0, 10).map((q) => row(q, path(q.label)))} />
         </Panel>
       </div>

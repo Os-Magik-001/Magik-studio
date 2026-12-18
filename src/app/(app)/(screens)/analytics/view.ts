@@ -1,4 +1,6 @@
+import { CircleCheck, Lightbulb, TriangleAlert } from "lucide-react";
 import type { Role } from "@/lib/auth";
+import type { TipGroup } from "@/lib/analytics/advice";
 import type { Board } from "@/lib/analytics/board";
 import { KIND, type AccountRow, type Period } from "@/lib/analytics/types";
 import { l, type T } from "@/lib/i18n";
@@ -32,3 +34,10 @@ export const TABS = [
   { key: "plan", label: l("Plan", "Plan") },
 ] as const;
 export type Tab = (typeof TABS)[number]["key"];
+
+// How each kind of tip looks: a coloured bead with its icon, and its name beside it.
+export const TIP_STYLE: Record<TipGroup, { label: ReturnType<typeof l>; icon: typeof TriangleAlert; tone: "red" | "accent" | "green" }> = {
+  fix: { label: l("Fix first", "À corriger"), icon: TriangleAlert, tone: "red" },
+  try: { label: l("Try next", "À essayer"), icon: Lightbulb, tone: "accent" },
+  keep: { label: l("Keep doing", "À garder"), icon: CircleCheck, tone: "green" },
+};

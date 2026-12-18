@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarClock, Phone } from "lucide-react";
+import { ArrowRight, CalendarClock, Phone, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
@@ -73,10 +73,10 @@ export default async function CrmToday() {
           </Link>
         )}
         <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
-          <StatTile label={t("To call now", "À appeler maintenant")} value={String(items.length)} hint={later ? t(`${later} more later`, `Encore ${later} plus tard`) : undefined} />
-          <StatTile label={t("Calls in 24 hours", "Appels en 24 heures")} value={String(today.length)} hint={t(`${(calls ?? []).length} this week`, `${(calls ?? []).length} cette semaine`)} />
-          <StatTile label={t("Reached in 24 hours", "Joints en 24 heures")} value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
-          <StatTile label={t("Meetings ahead", "Rendez-vous à venir")} value={String((meetings ?? []).length)} />
+          <StatTile icon={<Phone />} tone="orange" label={t("To call now", "À appeler maintenant")} value={String(items.length)} hint={later ? t(`${later} more later`, `Encore ${later} plus tard`) : undefined} />
+          <StatTile icon={<PhoneOutgoing />} tone="blue" label={t("Calls in 24 hours", "Appels en 24 heures")} value={String(today.length)} hint={t(`${(calls ?? []).length} this week`, `${(calls ?? []).length} cette semaine`)} />
+          <StatTile icon={<PhoneIncoming />} tone="aqua" label={t("Reached in 24 hours", "Joints en 24 heures")} value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
+          <StatTile icon={<CalendarClock />} tone="violet" label={t("Meetings ahead", "Rendez-vous à venir")} value={String((meetings ?? []).length)} />
         </div>
 
         <div className="mt-6 grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
