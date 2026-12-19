@@ -51,7 +51,7 @@ export async function savePhoneNumber(_: ActionResult, formData: FormData): Prom
   const problem = await openLine(viewer.agencyId, line, pick, forward, await siteOrigin(), (await getBrand()).studio, viewer.id);
   if (problem) return fail(t(problem));
   refresh();
-  return done(t("Saved. Your team can call from the CRM.", "Enregistré. Votre équipe peut appeler depuis le CRM."));
+  return done(t("Saved. Your team can call and text from the CRM.", "Enregistré. Votre équipe peut appeler et texter depuis le CRM."));
 }
 
 export async function removePhone(): Promise<ActionResult> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, Phone } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, MessageSquareText, Phone } from "lucide-react";
 import { Button, Input, Select, Textarea, cx } from "@/components/ui";
 import { useHydrated } from "@/components/local-date";
 import { useT } from "@/components/i18n";
@@ -92,7 +92,9 @@ const QUIET = "inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.07]
 // and what was said. Saving writes the call down and moves the contact along. `inApp`: the
 // studio has its phone line, so the call is placed right here; without it (or with "Use my
 // phone") the phone or the computer dials the number, and the timer runs from the tap.
-export function CallPanel({ target, inApp, onSaved }: { target: CallTarget; inApp: boolean; onSaved?: () => void }) {
+// `texts`: the contact's texts are on the same page (#textos): after a call nobody took, the panel
+// offers to write them.
+export function CallPanel({ target, inApp, onSaved, texts = false }: { target: CallTarget; inApp: boolean; onSaved?: () => void; texts?: boolean }) {
   const t = useT();
   const number = dialable(target.phone);
   const here = inApp && !!e164(target.phone);
@@ -148,10 +150,26 @@ export function CallPanel({ target, inApp, onSaved }: { target: CallTarget; inAp
     });
 
   if (saved) {
+    const missed = outcome === "no_answer" || outcome === "voicemail";
     return (
-      <p ref={intoView} role="status" className="flex items-center gap-2 rounded-[14px] bg-success-soft px-4 py-3 text-[13.5px] font-medium text-success">
-        <Check size={15} aria-hidden /> {choice?.again && later !== null ? t(`Call saved. Next call: ${LATER[later].label.en.toLowerCase()}.`, `Appel enregistré. Prochain appel : ${LATER[later].label.fr.toLowerCase()}.`) : t("Call saved.", "Appel enregistré.")}
-      </p>
+      <div ref={intoView} className="flex flex-wrap items-center gap-3">
+        <p role="status" className="flex items-center gap-2 rounded-[14px] bg-success-soft px-4 py-3 text-[13.5px] font-medium text-success">
+          <Check size={15} aria-hidden /> {choice?.again && later !== null ? t(`Call saved. Next call: ${LATER[later].label.en.toLowerCase()}.`, `Appel enregistré. Prochain appel : ${LATER[later].label.fr.toLowerCase()}.`) : t("Call saved.", "Appel enregistré.")}
+        </p>
+        {texts && missed && (
+          <button
+            type="button"
+            onClick={() => {
+              const card = document.getElementById("textos");
+              card?.scrollIntoView({ behavior: "smooth", block: "start" });
+              card?.querySelector("textarea")?.focus({ preventScroll: true });
+            }}
+            className={QUIET}
+          >
+            <MessageSquareText size={14} aria-hidden /> {t("Send them a text", "Lui envoyer un texto")}
+          </button>
+        )}
+      </div>
     );
   }
 

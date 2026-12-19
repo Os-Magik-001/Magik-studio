@@ -1907,6 +1907,76 @@ export type Database = {
           },
         ]
       }
+      lead_messages: {
+        Row: {
+          agency_id: string
+          body: string
+          created_at: string
+          direction: string
+          error: string | null
+          id: string
+          lead_id: string
+          media: number
+          number: string
+          provider_sid: string | null
+          read_at: string | null
+          seller_id: string | null
+          status: string
+        }
+        Insert: {
+          agency_id?: string
+          body: string
+          created_at?: string
+          direction: string
+          error?: string | null
+          id?: string
+          lead_id: string
+          media?: number
+          number: string
+          provider_sid?: string | null
+          read_at?: string | null
+          seller_id?: string | null
+          status?: string
+        }
+        Update: {
+          agency_id?: string
+          body?: string
+          created_at?: string
+          direction?: string
+          error?: string | null
+          id?: string
+          lead_id?: string
+          media?: number
+          number?: string
+          provider_sid?: string | null
+          read_at?: string | null
+          seller_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_messages_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_messages_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_messages_seller_id_fkey"
+            columns: ["seller_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_sources: {
         Row: {
           active: boolean
@@ -1992,6 +2062,7 @@ export type Database = {
           source: string | null
           status: string
           tier: string
+          texts_stopped_at: string | null
           updated_at: string
           value_cents: number | null
           wants_call: boolean
@@ -2020,6 +2091,7 @@ export type Database = {
           source?: string | null
           status?: string
           tier?: string
+          texts_stopped_at?: string | null
           updated_at?: string
           value_cents?: number | null
           wants_call?: boolean
@@ -2048,6 +2120,7 @@ export type Database = {
           source?: string | null
           status?: string
           tier?: string
+          texts_stopped_at?: string | null
           updated_at?: string
           value_cents?: number | null
           wants_call?: boolean
@@ -2434,6 +2507,7 @@ export type Database = {
           number: string | null
           number_sid: string | null
           trial: boolean
+          texts_ready: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -2448,6 +2522,7 @@ export type Database = {
           number?: string | null
           number_sid?: string | null
           trial?: boolean
+          texts_ready?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -2462,6 +2537,7 @@ export type Database = {
           number?: string | null
           number_sid?: string | null
           trial?: boolean
+          texts_ready?: boolean
           updated_at?: string
           updated_by?: string | null
         }

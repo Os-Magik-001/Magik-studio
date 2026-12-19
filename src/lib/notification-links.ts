@@ -8,6 +8,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (n.kind === "crm_comment") return role === "admin" || role === "seller" ? "/crm/calls" : null;
   // Facebook's access for the lead ads ended: where a manager connects again.
   if (n.kind === "crm_meta_ended") return role === "admin" ? "/crm/ads" : null;
+  // A contact texted the studio's number.
+  if (n.kind === "crm_text") return role === "admin" || role === "seller" ? "/crm/messages?show=unread" : null;
   if (n.kind.startsWith("crm")) return role === "admin" || role === "seller" ? "/crm" : null;
   if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   // A connection to Instagram, Facebook or Google ended: where it is connected again.

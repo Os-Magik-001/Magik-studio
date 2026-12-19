@@ -13,6 +13,8 @@ const TABS = [
   { key: "pipeline", href: "/crm/pipeline", label: l("Pipeline", "Pipeline") },
   { key: "contacts", href: "/crm/contacts", label: l("Contacts", "Contacts") },
   { key: "calls", href: "/crm/calls", label: l("Calls", "Appels") },
+  // Texts with contacts, through the studio's number.
+  { key: "texts", href: "/crm/messages", label: l("Texts", "Textos") },
   { key: "booking", href: "/crm/booking", label: l("My calendar", "Mon calendrier") },
   // The leads of the studio's Meta lead ads, and what to do about them.
   { key: "ads", href: "/crm/ads", label: l("Meta ads", "Pubs Meta") },
@@ -26,7 +28,11 @@ export async function CrmShell({ active, children }: { active: CrmTab; children:
   const [t, viewer, db] = await Promise.all([getT(), getViewer(), agencyDb()]);
   const tabs = TABS.filter((tab) => tab.key !== "phone" || viewer.role === "admin");
   // Pages feed the CRM: their new leads are read while a CRM screen is open.
-  const { count: feeding } = await db.from("lead_sources").select("id", { count: "exact", head: true }).eq("active", true);
+  const [{ count: feeding }, { count: unread }] = await Promise.all([
+    db.from("lead_sources").select("id", { count: "exact", head: true }).eq("active", true),
+    // Replies by text nobody has read yet.
+    db.from("lead_messages").select("id", { count: "exact", head: true }).eq("direction", "in").is("read_at", null),
+  ]);
   return (
     <>
       {!!feeding && <LeadsPulse />}
@@ -49,6 +55,11 @@ export async function CrmShell({ active, children }: { active: CrmTab; children:
               className={cx("flex h-[30px] items-center rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-colors", tab.key === active ? "bg-white/[0.16] text-ink shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)]" : "text-muted hover:text-ink")}
             >
               {t(tab.label)}
+              {tab.key === "texts" && !!unread && (
+                <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[11px] leading-[17px] font-semibold text-accent-ink tabular-nums" aria-label={t(`${unread} unread`, `${unread} non lu${unread > 1 ? "s" : ""}`)}>
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
             </Link>
           ))}
         </nav>

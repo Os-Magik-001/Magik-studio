@@ -28,8 +28,14 @@
 //   /__twilio        what that account holds now
 //   /__trial?on=1    it is a trial account
 //   /__nonumber?on=1 it owns no number yet
+// Texts too: what the app sends is kept; +15145550000 is a landline (21614) and a number ending in
+// 9999 answered STOP (21610). The stand-in plays the phone company back to the app, signed:
+//   /__texts                          what the app sent
+//   /__reply?from=+1...&body=...      someone texts the number (to the number's SmsUrl)
+//   /__went?sid=SM...&status=...      how a sent text went (to its StatusCallback); &code=30006
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
+import { createHmac } from "node:crypto";
 import http from "node:http";
 
 const PORT = Number(process.argv[2] || 3210);
@@ -370,6 +376,13 @@ function google(host, path, q, body, method = "GET") {
 // ---------------------------------------------------------------- Twilio
 
 let trial = false;
+const texts = [];
+// Twilio's signature: the address, then every field by name, signed with the Auth Token.
+const signed = (url, fields) => createHmac("sha1", "0".repeat(32)).update(Object.keys(fields).sort().reduce((t, k) => t + k + fields[k], url)).digest("base64");
+async function playBack(url, fields) {
+  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-twilio-signature": signed(url, fields) }, body: new URLSearchParams(fields) });
+  return { status: res.status, body: (await res.text()).slice(0, 300) };
+}
 let noNumber = false;
 const line = { keys: {}, apps: {}, numbers: { [`PN${"1".repeat(32)}`]: { phone_number: "+14385550100", voice_url: "" }, [`PN${"2".repeat(32)}`]: { phone_number: "+15145550142", voice_url: "" } } };
 const id32 = (prefix, seed) => prefix + Array.from({ length: 32 }, (_, i) => Math.floor(hash(`${seed}-${i}`) * 16).toString(16)).join("");
@@ -387,7 +400,20 @@ function twilio(path, method, auth, body) {
     return [one ? 200 : 201, { sid: app, voice_url: body.VoiceUrl }];
   }
   if (method === "DELETE" && (what === "Keys" || what === "Applications")) { delete (what === "Keys" ? line.keys : line.apps)[one]; return [204, null]; }
-  if (what === "IncomingPhoneNumbers" && method === "POST" && line.numbers[one]) { line.numbers[one].voice_url = body.VoiceUrl; return [200, { sid: one, ...line.numbers[one] }]; }
+  if (what === "IncomingPhoneNumbers" && method === "POST" && line.numbers[one]) {
+    if ("VoiceUrl" in body) line.numbers[one].voice_url = body.VoiceUrl;
+    if ("SmsUrl" in body) line.numbers[one].sms_url = body.SmsUrl;
+    return [200, { sid: one, ...line.numbers[one] }];
+  }
+  if (what === "Messages" && method === "POST") {
+    if (!Object.values(line.numbers).some((n) => n.phone_number === body.From)) return [400, { code: 21606, message: "The From phone number is not a valid, SMS-capable inbound phone number", status: 400 }];
+    if (trial) return [400, { code: 21608, message: "The number is unverified", status: 400 }];
+    if (body.To === "+15145550000") return [400, { code: 21614, message: "'To' number is not a valid mobile number", status: 400 }];
+    if (/9999$/.test(body.To ?? "")) return [400, { code: 21610, message: "Attempt to send to unsubscribed recipient", status: 400 }];
+    const msg = { sid: id32("SM", `m${texts.length}-${Date.now()}`), to: body.To, from: body.From, body: body.Body, status: "queued", callback: body.StatusCallback };
+    texts.push(msg);
+    return [201, { sid: msg.sid, status: "queued", to: msg.to, from: msg.from, body: msg.body }];
+  }
   if (what === "IncomingPhoneNumbers" && !one) return [200, { incoming_phone_numbers: noNumber ? [] : Object.entries(line.numbers).map(([n, v]) => ({ sid: n, ...v, capabilities: { voice: true } })) }];
   return [404, { code: 20404, message: "not found", status: 404 }];
 }
@@ -416,6 +442,20 @@ http.createServer(async (req, res) => {
   if (host === "__trial") { trial = q.get("on") === "1"; return json(res, { trial }); }
   if (host === "__nonumber") { noNumber = q.get("on") === "1"; return json(res, { noNumber }); }
   if (host === "__twilio") return json(res, line);
+  if (host === "__texts") return json(res, texts);
+  if (host === "__reply") {
+    const number = Object.values(line.numbers).find((n) => n.sms_url);
+    if (!number) return json(res, { error: "no number sends its texts to the app yet" }, 409);
+    const fields = { AccountSid: `AC${"0".repeat(32)}`, From: q.get("from") || "+14385552000", To: number.phone_number, Body: q.get("body") ?? "Oui, demain 10 h", MessageSid: id32("SM", `in${Date.now()}-${Math.random()}`), NumMedia: q.get("media") || "0", SmsStatus: "received" };
+    return json(res, { sent: fields, app: await playBack(number.sms_url, fields) });
+  }
+  if (host === "__went") {
+    const msg = texts.find((m) => m.sid === q.get("sid")) ?? texts.at(-1);
+    if (!msg?.callback) return json(res, { error: "no text with a callback" }, 404);
+    msg.status = q.get("status") || "delivered";
+    const fields = { AccountSid: `AC${"0".repeat(32)}`, MessageSid: msg.sid, MessageStatus: msg.status, To: msg.to, From: msg.from, ...(q.get("code") ? { ErrorCode: q.get("code") } : {}) };
+    return json(res, { sent: fields, app: await playBack(msg.callback, fields) });
+  }
   if (host === "api.twilio.com") {
     const [code, body] = twilio(path, req.method, req.headers.authorization, Object.fromEntries(new URLSearchParams(raw)));
     if (code === 204) { res.writeHead(204); return res.end(); }

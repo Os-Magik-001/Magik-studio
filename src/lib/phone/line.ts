@@ -18,14 +18,16 @@ export type Line = {
   number: string | null;
   numberSid: string | null;
   forwardTo: string | null;
+  // The number's texts come to this server.
+  textsReady: boolean;
 };
 export type ReadyLine = Line & { keySid: string; keySecret: string; appSid: string; number: string };
 
 export async function phoneLine(agencyId: string): Promise<Line | null> {
-  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to").maybeSingle();
+  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to, texts_ready").maybeSingle();
   const authToken = unseal<string>(data?.auth_token);
   if (!data || !authToken) return null;
-  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to };
+  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to, textsReady: data.texts_ready };
 }
 
 export const isReady = (line: Line | null): line is ReadyLine => !!(line?.keySid && line.keySecret && line.appSid && line.number);
@@ -37,7 +39,7 @@ export const canCall = async (agencyId: string) => isReady(await phoneLine(agenc
 
 type Keys = { accountSid: string; authToken: string };
 
-async function twilio<T>(keys: Keys, path: string, options: { fields?: Record<string, string>; method?: string } = {}) {
+export async function twilio<T>(keys: Keys, path: string, options: { fields?: Record<string, string>; method?: string } = {}) {
   return call<(T & { code?: number; message?: string }) | null>(providerUrl("api.twilio.com", `/2010-04-01/Accounts/${keys.accountSid}${path}`), {
     method: options.method ?? (options.fields ? "POST" : "GET"),
     headers: { authorization: `Basic ${Buffer.from(`${keys.accountSid}:${keys.authToken}`).toString("base64")}`, ...(options.fields ? { "content-type": "application/x-www-form-urlencoded" } : {}) },
@@ -81,13 +83,15 @@ export async function ownNumbers(keys: Keys): Promise<{ numbers: OwnNumber[] } |
   }
 }
 
-// Where Twilio asks this server what to do: whom to dial, how a call ended, who called back.
-export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
+// Where Twilio asks this server what to do: whom to dial, how a call ended, who called back; and
+// where it brings a text someone sent the number, and how a text the studio sent went.
+export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming" | "text" | "texted", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
 
 // Makes the line work: the key and the app are created at Twilio (or the app is given this
-// address again), and the number's own calls come here when a phone is there to take them.
+// address again), the number's texts come here, and its own calls too when a phone is there to
+// take them.
 export async function openLine(agencyId: string, line: Line, pick: OwnNumber, forwardTo: string | null, origin: string, name: string, by: string): Promise<L | null> {
-  const save = async (fields: Record<string, string | null>) => {
+  const save = async (fields: Record<string, string | boolean | null>) => {
     const { error } = await scopedClient(agencyId).from("phone_lines").update({ ...fields, updated_by: by }).eq("agency_id", agencyId);
     if (error) throw new Error(error.message);
   };
@@ -106,13 +110,13 @@ export async function openLine(agencyId: string, line: Line, pick: OwnNumber, fo
     if (!app.ok || !app.body?.sid) return refused("app", app);
     await save({ app_sid: app.body.sid });
 
-    // The number that took the call-backs until now takes them no more.
-    if (line.forwardTo && line.numberSid && (line.numberSid !== pick.sid || !forwardTo)) await releaseNumber(line, line.numberSid);
-    if (forwardTo) {
-      const number = await twilio(line, `/IncomingPhoneNumbers/${pick.sid}.json`, { fields: { VoiceUrl: stepUrl(origin, agencyId, "incoming"), VoiceMethod: "POST", VoiceApplicationSid: "" } });
-      if (!number.ok) return refused("number", number);
-    }
-    await save({ number: pick.number, number_sid: pick.sid, forward_to: forwardTo });
+    // The number that took the call-backs and the texts until now takes them no more.
+    if (line.numberSid && line.numberSid !== pick.sid) await releaseNumber(line, line.numberSid, { voice: !!line.forwardTo, texts: line.textsReady });
+    else if (line.numberSid && line.forwardTo && !forwardTo) await releaseNumber(line, line.numberSid, { voice: true, texts: false });
+    const calls: Record<string, string> = forwardTo ? { VoiceUrl: stepUrl(origin, agencyId, "incoming"), VoiceMethod: "POST", VoiceApplicationSid: "" } : {};
+    const number = await twilio(line, `/IncomingPhoneNumbers/${pick.sid}.json`, { fields: { SmsUrl: stepUrl(origin, agencyId, "text"), SmsMethod: "POST", ...calls } });
+    if (!number.ok) return refused("number", number);
+    await save({ number: pick.number, number_sid: pick.sid, forward_to: forwardTo, texts_ready: true });
     return null;
   } catch (e) {
     console.error("[phone] open", e);
@@ -120,14 +124,29 @@ export async function openLine(agencyId: string, line: Line, pick: OwnNumber, fo
   }
 }
 
-const releaseNumber = (line: Line, sid: string) => twilio(line, `/IncomingPhoneNumbers/${sid}.json`, { fields: { VoiceUrl: "" } });
+const releaseNumber = (line: Line, sid: string, what: { voice: boolean; texts: boolean }) =>
+  what.voice || what.texts ? twilio(line, `/IncomingPhoneNumbers/${sid}.json`, { fields: { ...(what.voice ? { VoiceUrl: "" } : {}), ...(what.texts ? { SmsUrl: "" } : {}) } }) : null;
+
+// The first text from a line set up before texts existed: the number's replies are sent here from
+// now on. Leaves the line as it was when Twilio refuses (the text still goes; replies don't come).
+export async function hookTexts(agencyId: string, line: Line, origin: string) {
+  if (line.textsReady || !line.numberSid) return;
+  try {
+    const res = await twilio(line, `/IncomingPhoneNumbers/${line.numberSid}.json`, { fields: { SmsUrl: stepUrl(origin, agencyId, "text"), SmsMethod: "POST" } });
+    if (!res.ok) return void refused("texts", res);
+    await scopedClient(agencyId).from("phone_lines").update({ texts_ready: true }).eq("agency_id", agencyId);
+    line.textsReady = true;
+  } catch (e) {
+    console.error("[phone] texts", e);
+  }
+}
 
 // Takes the line out of the app, and what the app made out of the Twilio account. The account
 // and its number stay the studio's.
 export async function closeLine(agencyId: string, line: Line | null) {
   if (line) {
     await Promise.allSettled([
-      line.forwardTo && line.numberSid ? releaseNumber(line, line.numberSid) : null,
+      line.numberSid ? releaseNumber(line, line.numberSid, { voice: !!line.forwardTo, texts: line.textsReady }) : null,
       line.appSid ? twilio(line, `/Applications/${line.appSid}.json`, { method: "DELETE" }) : null,
       line.keySid ? twilio(line, `/Keys/${line.keySid}.json`, { method: "DELETE" }) : null,
     ]);
@@ -139,7 +158,7 @@ export async function saveAccount(agencyId: string, keys: Keys, trial: boolean, 
   const before = await phoneLine(agencyId);
   const row = { account_sid: keys.accountSid, auth_token: seal(keys.authToken), trial, updated_by: by };
   // Another account: what was made in the old one is of no use.
-  const fresh = before && before.accountSid !== keys.accountSid ? { key_sid: null, key_secret: null, app_sid: null, number: null, number_sid: null, forward_to: null } : {};
+  const fresh = before && before.accountSid !== keys.accountSid ? { key_sid: null, key_secret: null, app_sid: null, number: null, number_sid: null, forward_to: null, texts_ready: false } : {};
   const { error } = await scopedClient(agencyId).from("phone_lines").upsert({ ...row, ...fresh }, { onConflict: "agency_id" });
   if (error) throw new Error(error.message);
 }

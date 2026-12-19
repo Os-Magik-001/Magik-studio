@@ -135,13 +135,15 @@ export function PhoneReady({ number, forward, trial }: { number: string; forward
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
       <p className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
-        <CircleCheck size={20} aria-hidden className="text-success" /> {t("Your team can call from the CRM.", "Votre équipe peut appeler depuis le CRM.")}
+        <CircleCheck size={20} aria-hidden className="text-success" /> {t("Your team can call and text from the CRM.", "Votre équipe peut appeler et texter depuis le CRM.")}
       </p>
       <dl className="grid max-w-[460px] grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[14px]">
-        <dt className="text-muted">{t("Calls come from", "Les appels viennent du")}</dt>
+        <dt className="text-muted">{t("Calls and texts come from", "Les appels et textos viennent du")}</dt>
         <dd className="text-ink tabular-nums">{number}</dd>
         <dt className="text-muted">{t("Call-backs ring", "Les rappels sonnent au")}</dt>
         <dd className="text-ink tabular-nums">{forward ?? t("No phone yet", "Aucun téléphone")}</dd>
+        <dt className="text-muted">{t("Replies by text", "Les réponses par texto")}</dt>
+        <dd className="text-ink">{t("arrive in CRM › Texts", "arrivent dans CRM › Textos")}</dd>
       </dl>
       {trial && <Trial />}
       <div className="flex flex-wrap items-center gap-2">

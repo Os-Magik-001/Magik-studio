@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, CalendarClock, Mail, PhoneCall } from "lucide-react";
+import { ArrowRight, CalendarClock, Mail, MessageSquareText, PhoneCall } from "lucide-react";
 import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
 import { DeleteButton } from "@/components/delete-button";
@@ -13,10 +13,14 @@ import { scriptFacts } from "@/lib/crm/facts";
 import { fullName, outcomeName, stageName } from "@/lib/crm/types";
 import { STANDARD, type Answer } from "@/lib/crm/meta-parse";
 import { getT } from "@/lib/i18n-server";
-import { canCall } from "@/lib/phone/line";
+import { siteOrigin } from "@/lib/invites";
+import { isReady, phoneLine } from "@/lib/phone/line";
+import { e164, readable } from "@/lib/phone/number";
+import { readConversation } from "@/lib/phone/texts";
 import { deleteContact } from "@/app/actions/crm";
 import { CallPanel } from "../../call-panel";
 import { FollowUp, StageSelect } from "../../tools";
+import { TextThread, type TextBlock } from "../../texts";
 import { ContactForm } from "../form";
 
 export const metadata: Metadata = { title: "Contact" };
@@ -31,15 +35,20 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
-  const [people, { data: calls }, { data: meetings }, calendar, brand, inApp, { data: forms }] = await Promise.all([
+  const [people, { data: calls }, { data: meetings }, calendar, brand, line, { data: forms }, texts, origin] = await Promise.all([
     sellers(db),
     db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
     db.from("calendar_events").select("id, title, starts_at, ends_at, owner_id").eq("lead_id", contact.id).order("starts_at", { ascending: false }).limit(30),
     bookingCalendar(db, { profileId: viewer.id }),
     getBrand(),
-    canCall(viewer.agencyId),
+    phoneLine(viewer.agencyId),
     db.from("meta_leads").select("id, form_name, ad_name, campaign_name, platform, organic, answers, created_at").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(5),
+    readConversation(db, contact.id),
+    siteOrigin(),
   ]);
+  const inApp = isReady(line);
+  // Texts go from the studio's number, to a number the network takes.
+  const textBlock: TextBlock = !line?.number ? "no_line" : line.trial ? "trial" : !contact.phone ? "no_number" : !e164(contact.phone) ? "bad_number" : null;
   const now = nowMs();
   // The Meta forms they sent: every answer but the ones already in their details.
   const SHOWN = new Set(["full_name", "first_name", "last_name", "email", "phone_number"]);
@@ -72,8 +81,31 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
           <Card>
             <CardHeader title={t("Call", "Appel")} description={contact.lastContactAt ? undefined : t("Not reached yet.", "Pas encore joint.")} />
             <div className="p-4">
-              <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} inApp={inApp} />
+              <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} inApp={inApp} texts={textBlock === null} />
             </div>
+          </Card>
+
+          <Card id="textos" className="scroll-mt-4">
+            <CardHeader
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <MessageSquareText size={16} className="text-accent" aria-hidden /> {t("Texts", "Textos")}
+                </span>
+              }
+              description={line?.number ? t(`From the studio's number, ${readable(line.number)}.`, `Depuis le numéro du studio, ${readable(line.number)}.`) : undefined}
+            />
+            <TextThread
+              leadId={contact.id}
+              initial={texts?.lines ?? []}
+              stopped={!!texts?.stopped}
+              block={textBlock}
+              manager={viewer.role === "admin"}
+              me={viewer.id}
+              people={people.map((p) => ({ id: p.id, name: p.name }))}
+              facts={script?.facts ?? null}
+              tongue={script?.tongue ?? t.lang}
+              link={calendar?.active ? `${origin}/book/${calendar.slug}` : null}
+            />
           </Card>
 
           <Card>

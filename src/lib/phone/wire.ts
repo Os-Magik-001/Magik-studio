@@ -47,6 +47,8 @@ export const ring = (to: string, options: { from?: string; seconds: number; then
     `<Dial answerOnBridge="true" timeout="${options.seconds}" timeLimit="7200"${options.from ? ` callerId="${xml(options.from)}"` : ""}${options.then ? ` action="${xml(options.then)}" method="POST"` : ""}><Number>${xml(to)}</Number></Dial>`,
   );
 export const hangUp = () => response("<Hangup/>");
+// Nothing to do, nothing to say back (a text that came in).
+export const quiet = () => response("");
 
 // How Twilio says a call ended, in the app's words.
 export const endedAs = (status: string | null) =>

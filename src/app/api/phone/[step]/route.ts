@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 import { siteOrigin } from "@/lib/invites";
 import { isReady, phoneLine, stepUrl } from "@/lib/phone/line";
-import { endedAs, hangUp, isSigned, ring } from "@/lib/phone/wire";
+import { textCame, textWent } from "@/lib/phone/texts";
+import { endedAs, hangUp, isSigned, quiet, ring } from "@/lib/phone/wire";
 import { scopedClient } from "@/lib/supabase/agency";
 
 // Twilio asks here what to do with a call. Every request is signed with the studio's own
@@ -9,6 +10,8 @@ import { scopedClient } from "@/lib/supabase/agency";
 //   dial      a seller pressed Call: whom to ring
 //   ended     that call is over: how, and how long they talked
 //   incoming  someone called the studio's number: ring the studio's phone
+//   text      someone texted the studio's number: into the CRM
+//   texted    how a text the studio sent went
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const answer = (text: string) => new Response(text, { headers: { "content-type": "text/xml; charset=utf-8", "cache-control": "no-store" } });
@@ -50,5 +53,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   if (step === "incoming") return answer(line.forwardTo ? ring(line.forwardTo, { seconds: 30 }) : hangUp());
+
+  // No answer is sent back by text: a seller writes back from the CRM.
+  if (step === "text") {
+    await textCame(agencyId, fields);
+    return answer(quiet());
+  }
+
+  if (step === "texted") {
+    const id = query.get("text") ?? "";
+    if (UUID.test(id)) await textWent(agencyId, id, fields);
+    return new Response(null, { status: 204 });
+  }
   return new Response(null, { status: 404 });
 }
