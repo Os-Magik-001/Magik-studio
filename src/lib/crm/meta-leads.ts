@@ -5,7 +5,7 @@ import { scopedClient } from "@/lib/supabase/agency";
 import type { Json } from "@/lib/database.types";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { ProviderError, inBatches, num } from "@/lib/analytics/http";
-import { graph, ladder, nextPart, type MetaKeys, type Paging } from "@/lib/analytics/meta";
+import { graph, ladder, nextPart, readEach, type MetaKeys, type Paging } from "@/lib/analytics/meta";
 import { seal, unseal } from "@/lib/analytics/secrets";
 import type { Found } from "@/lib/analytics/types";
 import { instantOf, leadsCounted, parseLead, phoneKey, type FormInfo, type ParsedLead, type RawLead } from "./meta-parse";
@@ -331,15 +331,12 @@ async function readCosts(db: Db, keys: MetaKeys) {
     }
   }
   const all = Object.values(rows);
-  // Whether each ad still runs.
-  for (let i = 0; i < all.length; i += 50) {
-    const part = all.slice(i, i + 50);
-    try {
-      const status = await graph<Record<string, { effective_status?: string }>>(keys.user, "", { ids: part.map((r) => r.ad_id).join(","), fields: "effective_status" });
-      for (const r of part) Object.assign(r, { status: status[r.ad_id]?.effective_status ?? null });
-    } catch (e) {
-      if (!(e instanceof ProviderError) || e.expired) throw e;
-    }
+  // Whether each ad still runs: each ad asked on its own (Meta retired the ?ids= list in v26).
+  try {
+    const status = await readEach<{ effective_status?: string }>(keys.user, all.map((r) => r.ad_id), "effective_status");
+    all.forEach((r, i) => Object.assign(r, { status: status[i]?.effective_status ?? null }));
+  } catch (e) {
+    if (!(e instanceof ProviderError) || e.expired) throw e;
   }
   for (let i = 0; i < all.length; i += 200) {
     const { error } = await db.from("lead_ads").upsert(all.slice(i, i + 200), { onConflict: "agency_id,ad_id" });

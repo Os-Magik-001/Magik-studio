@@ -158,6 +158,10 @@ async function batchAll<T>(token: string, requests: string[]): Promise<Piece<T>[
 
 const batch = async <T,>(token: string, requests: string[]) => (await batchAll<T>(token, requests)).map((piece) => piece.body);
 
+// The same fields of many objects (ads, posts), read one by one in batches of 50: Meta retired
+// the ?ids= list in v26. Null for an object Meta wouldn't give.
+export const readEach = <T,>(token: string, ids: string[], fields: string) => batch<T>(token, ids.map((id) => `${id}?${new URLSearchParams({ fields })}`));
+
 // Every one of these was refused for want of a permission: something the person can fix, so it
 // is said with the page. (A name Meta doesn't know is only left out, and logged.)
 const lacking = (pieces: Piece<unknown>[]) => (pieces.length > 0 && pieces.every((p) => !p.body) && pieces.some((p) => denied(p.refused)) ? NO_ACCESS : null);
