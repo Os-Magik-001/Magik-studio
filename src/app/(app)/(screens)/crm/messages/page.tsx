@@ -6,10 +6,13 @@ import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { crmViewer, sellers } from "@/lib/crm/data";
 import { fullName } from "@/lib/crm/types";
+import { cellProblem } from "@/lib/crm/texts";
 import { l } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
+import { readCell } from "@/lib/phone/cells";
 import { phoneLine } from "@/lib/phone/line";
 import { readable } from "@/lib/phone/number";
+import { CellCard } from "../cell";
 import { CrmShell } from "../shell";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -28,9 +31,10 @@ const SHOW = [
 export default async function TextsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const [{ viewer, db }, query, t] = await Promise.all([crmViewer(), searchParams, getT()]);
   const show = SHOW.find((s) => s.key === query.show)?.key ?? "all";
-  const [line, people, { data: rows }] = await Promise.all([
+  const [line, people, cell, { data: rows }] = await Promise.all([
     phoneLine(viewer.agencyId),
     sellers(db),
+    readCell(db, viewer.id),
     db.from("lead_messages").select("id, lead_id, direction, body, media, status, read_at, seller_id, created_at, leads(first_name, last_name, business, owner_id, texts_stopped_at)").order("created_at", { ascending: false }).limit(2000),
   ]);
 
@@ -64,6 +68,14 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
           </EmptyState>
         ) : (
           <div className="flex flex-col gap-4">
+            {line?.number && (
+              <CellCard
+                cell={cell && { number: readable(cell.number), active: cell.active }}
+                // A manager's first guess: the phone the call-backs ring.
+                suggested={viewer.role === "admin" && line.forwardTo ? readable(line.forwardTo) : ""}
+                problem={cell?.problem ? t(cellProblem(cell.problem)) : null}
+              />
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <nav className="inline-flex rounded-full bg-white/[0.07] p-[3px]" aria-label={t("Which conversations", "Quelles conversations")}>
                 {SHOW.map((s) => (

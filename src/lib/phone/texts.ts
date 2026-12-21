@@ -10,32 +10,33 @@ import { e164, readable } from "./number";
 // writes from a contact's page; the text is written down first, then handed to Twilio, which
 // says later how it went (/api/phone/texted). Replies come to /api/phone/text: they join the
 // conversation of the contact with that number (a new contact when nobody has it), and the
-// sellers are told.
+// sellers are told (on the cells of those who asked too: cells.ts).
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
-export type TextLine = { id: string; direction: "out" | "in"; body: string; media: number; status: string; error: string | null; sellerId: string | null; at: string; unread: boolean };
+// fromCell: written on a cell, not in the CRM.
+export type TextLine = { id: string; direction: "out" | "in"; body: string; media: number; status: string; error: string | null; sellerId: string | null; at: string; unread: boolean; fromCell: boolean };
 export type Conversation = { lines: TextLine[]; stopped: boolean };
 
 // A contact's texts, oldest first (the last 100), and whether they asked for no more. Null: no
 // such contact in this studio.
 export async function readConversation(db: Db, leadId: string): Promise<Conversation | null> {
   const [{ data }, { data: lead }] = await Promise.all([
-    db.from("lead_messages").select("id, direction, body, media, status, error, seller_id, read_at, created_at").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(100),
+    db.from("lead_messages").select("id, direction, body, media, status, error, seller_id, read_at, created_at, from_cell").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(100),
     db.from("leads").select("texts_stopped_at").eq("id", leadId).maybeSingle(),
   ]);
   if (!lead) return null;
-  const lines = (data ?? []).reverse().map((r): TextLine => ({ id: r.id, direction: r.direction === "in" ? "in" : "out", body: r.body, media: r.media, status: r.status, error: r.error, sellerId: r.seller_id, at: r.created_at, unread: r.direction === "in" && !r.read_at }));
+  const lines = (data ?? []).reverse().map((r): TextLine => ({ id: r.id, direction: r.direction === "in" ? "in" : "out", body: r.body, media: r.media, status: r.status, error: r.error, sellerId: r.seller_id, at: r.created_at, unread: r.direction === "in" && !r.read_at, fromCell: r.from_cell }));
   return { lines, stopped: !!lead.texts_stopped_at };
 }
 
 export type Sent = { id: string; problem: string | null };
 
 // Hands one text to Twilio. `problem`: why it didn't go (a code textProblem() reads), or null.
-export async function sendText(agencyId: string, line: Line & { number: string }, text: { leadId: string; to: string; body: string; sellerId: string }, origin: string): Promise<Sent | null> {
+export async function sendText(agencyId: string, line: Line & { number: string }, text: { leadId: string; to: string; body: string; sellerId: string; fromCell?: boolean }, origin: string): Promise<Sent | null> {
   const db = scopedClient(agencyId);
   await hookTexts(agencyId, line, origin);
-  const { data: row, error } = await db.from("lead_messages").insert({ lead_id: text.leadId, seller_id: text.sellerId, direction: "out", number: text.to, body: text.body, status: "sending" }).select("id").maybeSingle();
+  const { data: row, error } = await db.from("lead_messages").insert({ lead_id: text.leadId, seller_id: text.sellerId, direction: "out", number: text.to, body: text.body, status: "sending", from_cell: !!text.fromCell }).select("id").maybeSingle();
   if (error || !row) {
     console.error("[texts] write", error?.message);
     return null;
@@ -74,7 +75,7 @@ export async function textWent(agencyId: string, id: string, fields: URLSearchPa
 
 // Whose number this is: the contact last texted from or to it, or else the newest contact whose
 // phone, however it was typed, is this number. Null: nobody's.
-async function contactFor(agencyId: string, number: string) {
+export async function contactFor(agencyId: string, number: string) {
   const db = scopedClient(agencyId);
   const { data: before } = await db.from("lead_messages").select("lead_id").eq("number", number).order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (before) return before.lead_id;
@@ -83,8 +84,12 @@ async function contactFor(agencyId: string, number: string) {
   return (data ?? []).find((l) => e164(l.phone) === number)?.id ?? null;
 }
 
-// A text someone sent the studio's number. Kept once (Twilio may send it twice).
-export async function textCame(agencyId: string, fields: URLSearchParams) {
+// A contact's text, as the team's cells get it (cells.ts).
+export type Came = { leadId: string; ownerId: string | null; name: string; first: string; number: string; body: string; media: number; created: boolean; stop: boolean };
+
+// A text someone sent the studio's number. Kept once (Twilio may send it twice). Says what came,
+// for the cells; nothing when it was kept before or can't be kept.
+export async function textCame(agencyId: string, fields: URLSearchParams): Promise<Came | undefined> {
   const from = e164(fields.get("From"));
   const sid = fields.get("MessageSid") ?? fields.get("SmsSid");
   if (!from || !E164.test(from) || !sid) return;
@@ -116,7 +121,9 @@ export async function textCame(agencyId: string, fields: URLSearchParams) {
     if (error.code !== "23505") console.error("[texts] keep", error.message);
     return;
   }
-  if (!waiting) await tellText(agencyId, { name: [lead?.first_name, lead?.last_name].filter(Boolean).join(" ") || readable(from), owner: lead?.owner_id ?? null, body, media, created, stop: word === "stop" }).catch((e) => console.error("[texts] notice", e));
+  const name = [lead?.first_name, lead?.last_name].filter(Boolean).join(" ") || readable(from);
+  if (!waiting) await tellText(agencyId, { name, owner: lead?.owner_id ?? null, body, media, created, stop: word === "stop" }).catch((e) => console.error("[texts] notice", e));
+  return { leadId, ownerId: lead?.owner_id ?? null, name, first: (created ? null : lead?.first_name) || name, number: from, body, media, created, stop: word === "stop" };
 }
 
 // The contact's seller hears of a reply; a contact nobody owns, every seller and manager.

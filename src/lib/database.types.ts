@@ -1914,6 +1914,7 @@ export type Database = {
           created_at: string
           direction: string
           error: string | null
+          from_cell: boolean
           id: string
           lead_id: string
           media: number
@@ -1929,6 +1930,7 @@ export type Database = {
           created_at?: string
           direction: string
           error?: string | null
+          from_cell?: boolean
           id?: string
           lead_id: string
           media?: number
@@ -1944,6 +1946,7 @@ export type Database = {
           created_at?: string
           direction?: string
           error?: string | null
+          from_cell?: boolean
           id?: string
           lead_id?: string
           media?: number
@@ -3243,6 +3246,77 @@ export type Database = {
           website?: string | null
         }
         Relationships: []
+      }
+      text_cells: {
+        Row: {
+          active: boolean
+          agency_id: string
+          created_at: string
+          last_sid: string | null
+          lead_id: string | null
+          number: string
+          problem: string | null
+          problem_at: string | null
+          updated_at: string
+          user_id: string
+          wrote_lead_id: string | null
+        }
+        Insert: {
+          active?: boolean
+          agency_id?: string
+          created_at?: string
+          last_sid?: string | null
+          lead_id?: string | null
+          number: string
+          problem?: string | null
+          problem_at?: string | null
+          updated_at?: string
+          user_id: string
+          wrote_lead_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          created_at?: string
+          last_sid?: string | null
+          lead_id?: string | null
+          number?: string
+          problem?: string | null
+          problem_at?: string | null
+          updated_at?: string
+          user_id?: string
+          wrote_lead_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "text_cells_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "text_cells_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "text_cells_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "text_cells_wrote_lead_id_fkey"
+            columns: ["wrote_lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       trend_reports: {
         Row: {

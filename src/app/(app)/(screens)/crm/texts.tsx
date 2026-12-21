@@ -148,6 +148,7 @@ export function TextThread({
                     {ready && formatDate(l.at, "time", true, t.lang)}
                     {out && ` · ${state(l)}`}
                     {out && l.sellerId !== me && ` · ${who(l.sellerId)}`}
+                    {out && l.fromCell && ` · ${t("from the cell", "depuis le cell")}`}
                   </p>
                   {out && l.status === "failed" && <p className="max-w-[300px] px-1 text-right text-[11.5px] leading-snug text-danger">{t(textProblem(l.error))}</p>}
                 </div>

@@ -31,7 +31,7 @@
 // Texts too: what the app sends is kept; +15145550000 is a landline (21614) and a number ending in
 // 9999 answered STOP (21610). The stand-in plays the phone company back to the app, signed:
 //   /__texts                          what the app sent
-//   /__reply?from=+1...&body=...      someone texts the number (to the number's SmsUrl)
+//   /__reply?from=+1...&body=...      someone texts the number (to the number's SmsUrl); &sid= to bring one twice
 //   /__went?sid=SM...&status=...      how a sent text went (to its StatusCallback); &code=30006
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
@@ -446,7 +446,7 @@ http.createServer(async (req, res) => {
   if (host === "__reply") {
     const number = Object.values(line.numbers).find((n) => n.sms_url);
     if (!number) return json(res, { error: "no number sends its texts to the app yet" }, 409);
-    const fields = { AccountSid: `AC${"0".repeat(32)}`, From: q.get("from") || "+14385552000", To: number.phone_number, Body: q.get("body") ?? "Oui, demain 10 h", MessageSid: id32("SM", `in${Date.now()}-${Math.random()}`), NumMedia: q.get("media") || "0", SmsStatus: "received" };
+    const fields = { AccountSid: `AC${"0".repeat(32)}`, From: q.get("from") || "+14385552000", To: number.phone_number, Body: q.get("body") ?? "Oui, demain 10 h", MessageSid: q.get("sid") || id32("SM", `in${Date.now()}-${Math.random()}`), NumMedia: q.get("media") || "0", SmsStatus: "received" };
     return json(res, { sent: fields, app: await playBack(number.sms_url, fields) });
   }
   if (host === "__went") {

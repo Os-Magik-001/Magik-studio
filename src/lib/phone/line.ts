@@ -84,8 +84,9 @@ export async function ownNumbers(keys: Keys): Promise<{ numbers: OwnNumber[] } |
 }
 
 // Where Twilio asks this server what to do: whom to dial, how a call ended, who called back; and
-// where it brings a text someone sent the number, and how a text the studio sent went.
-export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming" | "text" | "texted", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
+// where it brings a text someone sent the number, how a text the studio sent went, and how one
+// to a teammate's cell went.
+export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming" | "text" | "texted" | "celled", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
 
 // Makes the line work: the key and the app are created at Twilio (or the app is given this
 // address again), the number's texts come here, and its own calls too when a phone is there to

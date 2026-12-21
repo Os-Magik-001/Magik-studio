@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ScriptFacts } from "./script.ts";
-import { stopWord, textParts, textTemplates, tidyText } from "./texts.ts";
+import { cellCode, cellNotice, cellPick, cellProblem, cellRelay, cellWord, stopWord, textParts, textProblem, textTemplates, tidyText } from "./texts.ts";
 
 const base = (over: Partial<ScriptFacts> = {}): ScriptFacts => ({ seller: "Felix", studio: "Techform", firstName: "Camille", business: "Clinique Horizon", source: "manual", stage: "new", quiz: null, last: null, meetingAt: null, hasLink: false, ...over });
 const when = () => "mardi à 14 h 30";
@@ -58,4 +58,48 @@ test("a meeting ahead puts the reminder first, in the seller's clock, and leaves
 test("every ready-made text fits in two texts or fewer", () => {
   const facts = base({ source: "quiz", stage: "contacted", meetingAt: "2026-12-22T19:30:00Z", last: { outcome: "talked", daysAgo: 1, notes: null } });
   for (const tongue of ["en", "fr"] as const) for (const x of [...textTemplates(facts, tongue, "https://patricia-tf.vercel.app/book/patricia", when, NOW), ...textTemplates(base({ source: "meta" }), tongue, "https://patricia-tf.vercel.app/book/patricia", when, NOW)]) assert.ok(textParts(x.text).parts <= 2, x.text);
+});
+
+test("from a cell, only the phone company's words pause or restart; Oui and Yes stay answers", () => {
+  for (const w of ["STOP", "Stop.", "arrêt", "Cancel", "end", "UNSUBSCRIBE"]) assert.equal(cellWord(w), "pause", w);
+  for (const w of ["START", "unstop"]) assert.equal(cellWord(w), "resume", w);
+  for (const w of ["Oui", "yes", "Ok", "Stop par ici demain?", "On arrête là?", ""]) assert.equal(cellWord(w), null, w);
+});
+
+test("#1234 picks a contact by their last four digits, or by the whole number", () => {
+  assert.deepEqual(cellPick("#1234 Bonjour!"), { digits: "1234", rest: "Bonjour!" });
+  assert.deepEqual(cellPick("  # 1234: Oui, 10 h"), { digits: "1234", rest: "Oui, 10 h" });
+  assert.deepEqual(cellPick("#5145551234"), { digits: "5145551234", rest: "" });
+  assert.deepEqual(cellPick("#+15145551234 Salut"), { digits: "15145551234", rest: "Salut" });
+  assert.equal(cellPick("#12345 non"), null);
+  assert.equal(cellPick("10 h ça marche #1234"), null);
+  assert.equal(cellPick("#123"), null);
+  assert.equal(cellCode("+15145551234"), "1234");
+});
+
+test("a contact's text reaches the cell with their name, and says who answers go to when that changes", () => {
+  const base = { name: "Camille Tremblay", first: "Camille", body: "Oui, demain 10 h", media: 0, created: false, stop: false, switched: false };
+  assert.equal(cellRelay(true, base), "Camille Tremblay : Oui, demain 10 h");
+  assert.equal(cellRelay(false, base), "Camille Tremblay: Oui, demain 10 h");
+  assert.equal(cellRelay(true, { ...base, switched: true }), "Camille Tremblay : Oui, demain 10 h\n\n(Répondez ici pour écrire à Camille.)");
+  assert.equal(cellRelay(true, { ...base, body: "", media: 1 }), "Camille Tremblay a envoyé une photo ou un fichier.");
+  assert.equal(cellRelay(true, { ...base, media: 2 }), "Camille Tremblay : Oui, demain 10 h\n(+ 2 photos ou fichiers)");
+  assert.equal(cellRelay(true, { ...base, name: "(514) 555-1234", first: "(514) 555-1234", created: true }), "(514) 555-1234 (nouveau contact) : Oui, demain 10 h");
+  assert.equal(cellRelay(true, { ...base, stop: true, switched: true }), "Camille Tremblay ne veut plus de textos (STOP).");
+  assert.equal(cellRelay(true, { ...base, body: "“D’accord” — merci…" }), "Camille Tremblay : \"D'accord\" - merci...");
+  assert.ok(cellRelay(true, { ...base, body: "x".repeat(1600) }).length <= 1600);
+});
+
+test("what the studio's number tells a cell is short and in its language", () => {
+  assert.equal(cellNotice(true, { kind: "sent", name: "Marc Dubé", photo: false, other: { first: "Camille", code: "1234" } }), "Envoyé à Marc Dubé. Pour Camille : #1234 puis votre message.");
+  assert.equal(cellNotice(false, { kind: "sent", name: "Marc Dubé", photo: true, other: null }), "Sent to Marc Dubé, without the picture (pictures don't go through).");
+  assert.equal(cellNotice(true, { kind: "picked", name: "Camille Tremblay" }), "Vos réponses iront maintenant à Camille Tremblay.");
+  for (const fr of [true, false]) for (const n of [{ kind: "welcome", studio: "TECHFORM" }, { kind: "nobody" }, { kind: "none", digits: "1234" }, { kind: "many", digits: "1234" }, { kind: "stopped", name: "Camille Tremblay" }, { kind: "photo" }] as const) assert.ok(textParts(cellNotice(fr, n)).parts <= 4, cellNotice(fr, n));
+  assert.ok(!/magik|twilio/i.test(cellNotice(true, { kind: "welcome", studio: "TECHFORM" })));
+});
+
+test("a text that can't reach one's own cell says what to do about it", () => {
+  assert.match(cellProblem("21610").fr, /START/);
+  assert.match(cellProblem("21614").fr, /ligne fixe/);
+  assert.deepEqual(cellProblem("30007"), textProblem("30007"));
 });

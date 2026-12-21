@@ -140,3 +140,98 @@ const PROBLEMS: Record<string, L> = {
 const UNKNOWN: L = { en: "The text didn't go through. Try again, or call.", fr: "Le texto n'est pas passé. Réessayez, ou appelez." };
 
 export const textProblem = (code: string | null | undefined): L => (code && PROBLEMS[code]) || UNKNOWN;
+
+// ---------------------------------------------------------------- On the team's cells
+
+// What a teammate's cell sends the studio's number that is meant for the phone company, not for
+// a contact: Twilio stops (or starts again) texting that cell on these. "Oui" or "Yes" stay
+// answers to the contact.
+const CELL_PAUSE = new Set(["stop", "stopall", "unsubscribe", "cancel", "end", "quit", "optout", "revoke", "arret", "arreter"]);
+const CELL_RESUME = new Set(["start", "unstop"]);
+
+export function cellWord(body: string): "pause" | "resume" | null {
+  const word = body
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  if (!word || word.length > 16) return null;
+  return CELL_PAUSE.has(word) ? "pause" : CELL_RESUME.has(word) ? "resume" : null;
+}
+
+// "#1234 Bonjour": for the contact whose number ends in 1234 (or the whole number). What follows
+// is the text; nothing after it only switches whom the answers go to.
+export function cellPick(body: string): { digits: string; rest: string } | null {
+  const m = /^#\s*\+?(\d{4}|\d{10,11})(?!\d)[\s:,.-]*/.exec(body.trim());
+  return m ? { digits: m[1], rest: body.trim().slice(m[0].length).trim() } : null;
+}
+
+// The number's last four digits: how a contact is picked from a cell.
+export const cellCode = (number: string) => number.replace(/\D/g, "").slice(-4);
+
+const files = (fr: boolean, n: number) => (fr ? (n > 1 ? `${n} photos ou fichiers` : "une photo ou un fichier") : n > 1 ? `${n} pictures or files` : "a picture or a file");
+
+// A contact's text, as it goes to a cell. `switched`: answers from that cell went to someone else
+// until now, so it says who gets them from here on.
+export function cellRelay(fr: boolean, text: { name: string; first: string; body: string; media: number; created: boolean; stop: boolean; switched: boolean }) {
+  if (text.stop) return fr ? `${text.name} ne veut plus de textos (STOP).` : `${text.name} wants no more texts (STOP).`;
+  const head = text.created ? (fr ? `${text.name} (nouveau contact)` : `${text.name} (new contact)`) : text.name;
+  const body = text.body.length > 1400 ? `${text.body.slice(0, 1400).trimEnd()}...` : text.body;
+  const main = body
+    ? `${head}${fr ? " : " : ": "}${body}${text.media ? `\n(+ ${files(fr, text.media)})` : ""}`
+    : fr
+      ? `${head} a envoyé ${files(true, text.media)}.`
+      : `${head} sent ${files(false, text.media)}.`;
+  const next = text.switched ? (fr ? `\n\n(Répondez ici pour écrire à ${text.first}.)` : `\n\n(Reply here to text ${text.first}.)`) : "";
+  return tidyText(main + next);
+}
+
+export type CellNotice =
+  | { kind: "welcome"; studio: string }
+  | { kind: "sent"; name: string; photo: boolean; other: { first: string; code: string } | null }
+  | { kind: "picked"; name: string }
+  | { kind: "nobody" }
+  | { kind: "none"; digits: string }
+  | { kind: "many"; digits: string }
+  | { kind: "stopped"; name: string }
+  | { kind: "failed"; name: string; problem: string }
+  | { kind: "photo" };
+
+// What the studio's number tells a teammate's cell about their own texts.
+export function cellNotice(fr: boolean, n: CellNotice) {
+  switch (n.kind) {
+    case "welcome":
+      return fr
+        ? `C'est prêt : les textos de vos contacts du CRM ${n.studio} arriveront ici. Pour répondre à un contact, répondez simplement : il voit le numéro du studio. Enregistrez ce numéro sous "${n.studio} CRM".`
+        : `All set: texts from your ${n.studio} CRM contacts will come here. To answer a contact, just reply: they see the studio's number. Save this number as "${n.studio} CRM".`;
+    case "sent": {
+      const photo = n.photo ? (fr ? ", sans la photo (les photos ne passent pas)" : ", without the picture (pictures don't go through)") : "";
+      const other = n.other ? (fr ? ` Pour ${n.other.first} : #${n.other.code} puis votre message.` : ` For ${n.other.first}: #${n.other.code} then your message.`) : "";
+      return fr ? `Envoyé à ${n.name}${photo}.${other}` : `Sent to ${n.name}${photo}.${other}`;
+    }
+    case "picked":
+      return fr ? `Vos réponses iront maintenant à ${n.name}.` : `Your replies now go to ${n.name}.`;
+    case "nobody":
+      return fr ? "À qui? Écrivez # et les 4 derniers chiffres du contact, puis votre message. Ex. : #1234 Bonjour!" : "To whom? Type # and the contact's last 4 digits, then your message. E.g. #1234 Hello!";
+    case "none":
+      return fr ? `Aucun contact avec le numéro ${n.digits}. Vérifiez les chiffres.` : `No contact with the number ${n.digits}. Check the digits.`;
+    case "many":
+      return fr ? `Plusieurs contacts finissent par ${n.digits}. Écrivez le numéro au complet. Ex. : #5145551234 Bonjour!` : `Several contacts end in ${n.digits}. Type the whole number. E.g. #5145551234 Hello!`;
+    case "stopped":
+      return fr ? `${n.name} a demandé de ne plus recevoir de textos. Rien n'est parti.` : `${n.name} asked for no more texts. Nothing was sent.`;
+    case "failed":
+      return fr ? `Pas envoyé à ${n.name} : ${n.problem}` : `Not sent to ${n.name}: ${n.problem}`;
+    case "photo":
+      return fr ? "Les photos ne passent pas par le cell. Écrivez un texte." : "Pictures don't go through from the cell. Write a text.";
+  }
+}
+
+// Why a text to one's own cell didn't go, in plain words.
+const CELL_PROBLEMS: Record<string, L> = {
+  "21610": { en: "Your cell replied STOP. Text START to the studio's number to get texts again.", fr: "Votre cell a répondu STOP. Textez START au numéro du studio pour recevoir les textos à nouveau." },
+  "21614": { en: "This number doesn't get texts: is it a landline? Type a cell number.", fr: "Ce numéro ne reçoit pas de textos : est-ce une ligne fixe? Entrez un numéro de cell." },
+  "30006": { en: "This number doesn't get texts: is it a landline? Type a cell number.", fr: "Ce numéro ne reçoit pas de textos : est-ce une ligne fixe? Entrez un numéro de cell." },
+  "30004": { en: "Your cell blocks texts from the studio's number. Unblock it in your phone's settings.", fr: "Votre cell bloque les textos du numéro du studio. Débloquez-le dans les réglages du téléphone." },
+  "30003": { en: "Your cell couldn't be reached (off or out of service).", fr: "Votre cell était injoignable (éteint ou hors service)." },
+};
+export const cellProblem = (code: string | null | undefined): L => (code && CELL_PROBLEMS[code]) || textProblem(code);

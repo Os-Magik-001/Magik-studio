@@ -143,7 +143,7 @@ export function PhoneReady({ number, forward, trial }: { number: string; forward
         <dt className="text-muted">{t("Call-backs ring", "Les rappels sonnent au")}</dt>
         <dd className="text-ink tabular-nums">{forward ?? t("No phone yet", "Aucun téléphone")}</dd>
         <dt className="text-muted">{t("Replies by text", "Les réponses par texto")}</dt>
-        <dd className="text-ink">{t("arrive in CRM › Texts", "arrivent dans CRM › Textos")}</dd>
+        <dd className="text-ink">{t("arrive in CRM › Texts, and on the cell of each person who turns it on there", "arrivent dans CRM › Textos, et sur le cell de chaque personne qui l'active là")}</dd>
       </dl>
       {trial && <Trial />}
       <div className="flex flex-wrap items-center gap-2">

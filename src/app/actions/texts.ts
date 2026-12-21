@@ -49,5 +49,5 @@ export async function sendText(leadId: string, typed: string): Promise<{ error: 
   const sent = await handToTwilio(viewer.agencyId, { ...line, number: line.number }, { leadId: contact.id, to, body, sellerId: viewer.id }, await siteOrigin());
   if (!sent) return { error: t("Couldn't send the text. Try again.", "Impossible d'envoyer le texto. Réessayez.") };
   if (sent.problem !== null) return { error: t(textProblem(sent.problem)) };
-  return { line: { id: sent.id, direction: "out", body, media: 0, status: "sent", error: null, sellerId: viewer.id, at: new Date().toISOString(), unread: false } };
+  return { line: { id: sent.id, direction: "out", body, media: 0, status: "sent", error: null, sellerId: viewer.id, at: new Date().toISOString(), unread: false, fromCell: false } };
 }
