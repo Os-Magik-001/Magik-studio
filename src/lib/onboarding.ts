@@ -3,7 +3,7 @@
 // Shared by the Onboarding app, the desktop and the client's setup assistant, so they always
 // agree on where a client is.
 
-import { l, type L } from "@/lib/i18n";
+import { l, type L } from "./i18n.ts";
 
 export type Lane = "seller" | "client";
 
@@ -30,17 +30,41 @@ export type OnboardingFacts = {
   contract: { status: string } | null;
   invite: { sent_at: string | null; opened_at: string | null; used_at: string | null; expires_at: string; revoked_at: string | null } | null;
   hasAccount: boolean;
-  progress: { questions_done_at: string | null; references_done_at: string | null; brand_done_at: string | null; completed_at: string | null } | null;
+  progress: {
+    questions_done_at: string | null;
+    references_done_at: string | null;
+    brand_done_at: string | null;
+    completed_at: string | null;
+    invoice_skipped_at: string | null;
+    contract_skipped_at: string | null;
+  } | null;
 };
+
+// The seller can skip these two (a client billed elsewhere, or with no contract).
+export const SKIPPABLE = ["invoice", "contract"] as const;
+export type SkippableStep = (typeof SKIPPABLE)[number];
+export const isSkippable = (key: string): key is SkippableStep => (SKIPPABLE as readonly string[]).includes(key);
+
+const invoiceMade = (f: OnboardingFacts) => !!f.invoice && f.invoice.status !== "void";
+
+// Skipped and still not done: a step done later stops showing as skipped.
+export function stepsSkipped(f: OnboardingFacts): Record<SkippableStep, boolean> {
+  const p = f.progress;
+  return {
+    invoice: !invoiceMade(f) && !!p?.invoice_skipped_at,
+    contract: !f.contract && !!p?.contract_skipped_at,
+  };
+}
 
 export function stepsDone(f: OnboardingFacts): Record<StepKey, boolean> {
   const p = f.progress;
   const account = f.hasAccount || !!f.invite?.used_at;
+  const skipped = stepsSkipped(f);
   return {
     infos: f.hasInfos,
     pack: !!f.packId,
-    invoice: !!f.invoice && f.invoice.status !== "void",
-    contract: !!f.contract,
+    invoice: invoiceMade(f) || skipped.invoice,
+    contract: !!f.contract || skipped.contract,
     link: !!f.invite?.sent_at || account,
     opened: !!f.invite?.opened_at || account,
     account,

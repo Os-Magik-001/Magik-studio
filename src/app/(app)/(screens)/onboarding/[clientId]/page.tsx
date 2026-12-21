@@ -1,20 +1,21 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Check, ExternalLink, FileText, Sparkles } from "lucide-react";
+import { ArrowRight, Check, ExternalLink, FileText, SkipForward, Sparkles, Undo2 } from "lucide-react";
 import { displayName, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { signedUrls } from "@/lib/storage";
 import { QUESTIONS, readAnswers } from "@/lib/questionnaire";
-import { STEPS, currentStep, formatMoney, linkState, stepByKey, stepsDone, type OnboardingFacts, type StepKey } from "@/lib/onboarding";
+import { STEPS, currentStep, formatMoney, isSkippable, linkState, stepByKey, stepsDone, stepsSkipped, type OnboardingFacts, type SkippableStep, type StepKey } from "@/lib/onboarding";
 import { PLATFORM_LABEL, type ReferencePlatform } from "@/lib/reference-links";
 import { Avatar, Badge, Button, Card, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
-import { markContractSigned, removeContract, setInvoiceStatus } from "@/app/actions/onboarding";
+import { markContractSigned, removeContract, setInvoiceStatus, skipOnboardingStep } from "@/app/actions/onboarding";
 import { ClientInfosForm, ContractUploadForm, GenerateInvoiceForm, LinkPanel, PackChooser } from "../forms";
 import { LaneProgress, StepRail } from "../progress";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
+import type { T } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
   const { clientId } = await params;
@@ -69,6 +70,7 @@ export default async function ClientOnboardingPage({
   };
   const current = currentStep(facts);
   const done = stepsDone(facts);
+  const skipped = stepsSkipped(facts);
   const active: StepKey = STEPS.some((s) => s.key === askedStep) ? (askedStep as StepKey) : current === "done" ? "brand" : current;
   const next = STEPS[STEPS.findIndex((s) => s.key === active) + 1];
   const currency = settings?.currency ?? "CAD";
@@ -110,10 +112,16 @@ export default async function ClientOnboardingPage({
               </p>
               <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">{t(stepByKey(active).label)}</h2>
             </div>
-            {done[active] && (
-              <span className="flex items-center gap-1 text-[13px] font-semibold text-success">
-                <Check size={15} strokeWidth={3} aria-hidden /> {t("Done", "Terminé")}
+            {isSkippable(active) && skipped[active] ? (
+              <span className="flex items-center gap-1 text-[13px] font-semibold text-muted">
+                <SkipForward size={15} aria-hidden /> {t("Skipped", "Passée")}
               </span>
+            ) : (
+              done[active] && (
+                <span className="flex items-center gap-1 text-[13px] font-semibold text-success">
+                  <Check size={15} strokeWidth={3} aria-hidden /> {t("Done", "Terminé")}
+                </span>
+              )
             )}
           </div>
 
@@ -207,6 +215,7 @@ export default async function ClientOnboardingPage({
                 {invoice && <p className="text-[12px] text-muted">{t("A new invoice replaces this one (it's kept, marked void).", "Une nouvelle facture remplace celle-ci (conservée, marquée annulée).")}</p>}
               </div>
             ))}
+          {active === "invoice" && !invoice && <SkipStep clientId={client.id} step="invoice" skipped={skipped.invoice} t={t} />}
 
           {active === "contract" &&
             (contract ? (
@@ -257,6 +266,7 @@ export default async function ClientOnboardingPage({
             ) : (
               <ContractUploadForm clientId={client.id} />
             ))}
+          {active === "contract" && !contract && <SkipStep clientId={client.id} step="contract" skipped={skipped.contract} t={t} />}
 
           {active === "link" && (
             <div className="flex flex-col gap-5">
@@ -389,6 +399,30 @@ export default async function ClientOnboardingPage({
         </Card>
       </div>
     </WindowPage>
+  );
+}
+
+// Skip the invoice or the contract (not needed for this client), or bring the step back.
+function SkipStep({ clientId, step, skipped, t }: { clientId: string; step: SkippableStep; skipped: boolean; t: T }) {
+  const invoice = step === "invoice";
+  return (
+    <form action={skipOnboardingStep} className={cx("mt-6 flex flex-wrap items-center justify-between gap-3", !skipped && "border-t border-white/[0.07] pt-5")}>
+      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="step" value={step} />
+      {skipped && <input type="hidden" name="undo" value="1" />}
+      <p className="text-[13px] text-muted">
+        {skipped
+          ? invoice
+            ? t("Skipped: no invoice for this client. You can still make one later.", "Étape passée : pas de facture pour ce client. Vous pouvez quand même en créer une plus tard.")
+            : t("Skipped: no contract for this client. You can still add one later.", "Étape passée : pas de contrat pour ce client. Vous pouvez quand même en ajouter un plus tard.")
+          : invoice
+            ? t("No invoice needed for this client?", "Pas besoin de facture pour ce client ?")
+            : t("No contract needed for this client?", "Pas besoin de contrat pour ce client ?")}
+      </p>
+      <Button variant="ghost">
+        {skipped ? <Undo2 size={15} aria-hidden /> : <SkipForward size={15} aria-hidden />} {skipped ? t("Bring the step back", "Reprendre l'étape") : t("Skip this step", "Passer cette étape")}
+      </Button>
+    </form>
   );
 }
 

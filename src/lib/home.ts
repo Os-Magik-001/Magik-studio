@@ -274,7 +274,7 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
 export async function onboardingFacts() {
   const supabase = await createClient();
   const [{ data: rows }, { data: invoices }, { data: contracts }, { data: invites }, { data: accounts }] = await Promise.all([
-    supabase.from("onboardings").select("client_id, questions_done_at, references_done_at, brand_done_at, completed_at, created_at, clients(id, name, contact_name, email, pack_id, seller_id)"),
+    supabase.from("onboardings").select("client_id, questions_done_at, references_done_at, brand_done_at, completed_at, invoice_skipped_at, contract_skipped_at, created_at, clients(id, name, contact_name, email, pack_id, seller_id)"),
     supabase.from("invoices").select("client_id, status, created_at").order("created_at", { ascending: false }),
     supabase.from("contracts").select("client_id, status, created_at").order("created_at", { ascending: false }),
     supabase.from("client_invites").select("client_id, sent_at, opened_at, used_at, expires_at, revoked_at, created_at").order("created_at", { ascending: false }),

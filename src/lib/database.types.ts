@@ -2351,8 +2351,10 @@ export type Database = {
           brand_done_at: string | null
           client_id: string
           completed_at: string | null
+          contract_skipped_at: string | null
           created_at: string
           has_brand: boolean | null
+          invoice_skipped_at: string | null
           questions_done_at: string | null
           references_done_at: string | null
           updated_at: string
@@ -2362,8 +2364,10 @@ export type Database = {
           brand_done_at?: string | null
           client_id: string
           completed_at?: string | null
+          contract_skipped_at?: string | null
           created_at?: string
           has_brand?: boolean | null
+          invoice_skipped_at?: string | null
           questions_done_at?: string | null
           references_done_at?: string | null
           updated_at?: string
@@ -2373,8 +2377,10 @@ export type Database = {
           brand_done_at?: string | null
           client_id?: string
           completed_at?: string | null
+          contract_skipped_at?: string | null
           created_at?: string
           has_brand?: boolean | null
+          invoice_skipped_at?: string | null
           questions_done_at?: string | null
           references_done_at?: string | null
           updated_at?: string

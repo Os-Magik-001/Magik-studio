@@ -7,7 +7,7 @@ import { claudeConfigured } from "@/lib/claude";
 import { writeInvoiceWording } from "@/lib/agents";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
-import { DEFAULT_LINK_DAYS, LINK_DAYS } from "@/lib/onboarding";
+import { DEFAULT_LINK_DAYS, LINK_DAYS, isSkippable } from "@/lib/onboarding";
 import { defaultNote, packLine, readTaxes, totals, type Lang } from "@/lib/invoices";
 import { hashToken, newToken, siteOrigin } from "@/lib/invites";
 import { getBrand } from "@/lib/brand-server";
@@ -329,6 +329,26 @@ export async function removeContract(formData: FormData) {
   await admin.from("contracts").delete().eq("id", id);
   await admin.storage.from("contracts").remove([data.storage_path]);
   refresh();
+}
+
+// ---------------------------------------------------------------- skipping 3 and 4
+
+// The invoice or the contract isn't needed for this client: the file moves on to the next
+// step. "undo" brings the step back. Making the invoice or adding the contract later still works.
+export async function skipOnboardingStep(formData: FormData) {
+  await requireRole("admin", "seller");
+  const clientId = text(formData, "clientId");
+  const step = text(formData, "step");
+  if (!UUID.test(clientId) || !isSkippable(step)) return;
+  const undo = text(formData, "undo") === "1";
+  const at = undo ? null : now();
+  const db = await agencyDb();
+  const { error } = await (step === "invoice"
+    ? db.from("onboardings").update({ invoice_skipped_at: at }).eq("client_id", clientId)
+    : db.from("onboardings").update({ contract_skipped_at: at }).eq("client_id", clientId));
+  // Not saved: the page stays on the step, which still shows as to do.
+  if (error || undo) return refresh();
+  redirect(`/onboarding/${clientId}?step=${step === "invoice" ? "contract" : "link"}`);
 }
 
 // ---------------------------------------------------------------- 5. the link
