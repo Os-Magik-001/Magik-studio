@@ -3052,9 +3052,62 @@ export type Database = {
           },
         ]
       }
+      shoot_calendars: {
+        Row: {
+          active: boolean
+          agency_id: string
+          days_ahead: number
+          hours: Json
+          minutes: number
+          notice_hours: number
+          profile_id: string
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          agency_id?: string
+          days_ahead?: number
+          hours?: Json
+          minutes?: number
+          notice_hours?: number
+          profile_id: string
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          agency_id?: string
+          days_ahead?: number
+          hours?: Json
+          minutes?: number
+          notice_hours?: number
+          profile_id?: string
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shoot_calendars_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shoot_calendars_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shoots: {
         Row: {
           agency_id: string
+          booked_by: string | null
+          client_note: string | null
           created_at: string
           ends_at: string | null
           id: string
@@ -3065,6 +3118,8 @@ export type Database = {
         }
         Insert: {
           agency_id?: string
+          booked_by?: string | null
+          client_note?: string | null
           created_at?: string
           ends_at?: string | null
           id?: string
@@ -3075,6 +3130,8 @@ export type Database = {
         }
         Update: {
           agency_id?: string
+          booked_by?: string | null
+          client_note?: string | null
           created_at?: string
           ends_at?: string | null
           id?: string
@@ -3084,6 +3141,13 @@ export type Database = {
           video_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "shoots_booked_by_fkey"
+            columns: ["booked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "shoots_video_id_fkey"
             columns: ["video_id"]

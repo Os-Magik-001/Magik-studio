@@ -420,6 +420,8 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                       </div>
                       {s.location && <div className="text-muted">{s.location}</div>}
                       {s.needs && <div className="mt-1 whitespace-pre-wrap text-ink-2">{s.needs}</div>}
+                      {s.booked_by && <div className="mt-1 text-[12px] font-medium text-accent">{t("Booked by the client", "Réservé par le client")}</div>}
+                      {s.client_note && <div className="mt-1 whitespace-pre-wrap text-ink-2">{t("Client's note:", "Note du client :")} {s.client_note}</div>}
                     </div>
                     <DeleteButton action={deleteShoot} field="shootId" id={s.id} bin label={t("Remove shoot", "Retirer le tournage")} ask={t("Remove this shoot? It leaves everyone's calendar.", "Retirer ce tournage? Il disparaît du calendrier de tous.")} />
                   </div>

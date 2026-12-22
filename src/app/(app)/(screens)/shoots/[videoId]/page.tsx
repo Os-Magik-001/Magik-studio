@@ -145,6 +145,12 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
                         {t("Bring:", "À apporter :")} {s.needs}
                       </div>
                     )}
+                    {s.booked_by && <div className="mt-1 text-[12.5px] font-medium text-accent">{t("Booked by the client", "Réservé par le client")}</div>}
+                    {s.client_note && (
+                      <div className="mt-1 text-ink-2">
+                        {t("Client's note:", "Note du client :")} {s.client_note}
+                      </div>
+                    )}
                   </div>
                 ))
               ) : (

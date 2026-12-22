@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { ShootList, type ShootRow } from "./shoot-list";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
@@ -23,7 +23,7 @@ export default async function ShootsPage() {
     supabase
       .from("shoots")
       .select(
-        "id, starts_at, ends_at, location, needs, video:videos(id, title, status, client:clients(name), videographer:profiles!videos_videographer_id_fkey(full_name, email), scripts(status))",
+        "id, starts_at, ends_at, location, needs, booked_by, client_note, video:videos(id, title, status, client:clients(name), videographer:profiles!videos_videographer_id_fkey(full_name, email), scripts(status))",
       )
       .gte("starts_at", since)
       .order("starts_at"),
@@ -41,6 +41,8 @@ export default async function ShootsPage() {
             endsAt: s.ends_at,
             location: s.location,
             needs: s.needs,
+            booked: !!s.booked_by,
+            note: s.client_note,
             videoId: s.video.id,
             videoTitle: s.video.title,
             clientName: s.video.client?.name ?? "",
@@ -59,6 +61,13 @@ export default async function ShootsPage() {
           viewer.role === "admin"
             ? t("Every upcoming shoot across the studio.", "Tous les tournages à venir du studio.")
             : t("Your upcoming shoots, with the script and shot list for each.", "Vos tournages à venir, avec le script et la liste de plans de chacun.")
+        }
+        actions={
+          viewer.role === "videographer" ? (
+            <LinkButton href="/shoots/availability" variant="secondary">
+              {t("My availability", "Mes disponibilités")}
+            </LinkButton>
+          ) : undefined
         }
       />
       {rows.length === 0 ? (

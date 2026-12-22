@@ -32,7 +32,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "videos", label: l("New versions and approvals", "Nouvelles versions et approbations"), hint: l("A cut is ready, sent, approved, or changes are asked", "Un montage est prêt, envoyé, approuvé, ou des changements sont demandés") },
   { key: "comments", label: l("Comments", "Commentaires"), hint: l("Someone comments on a video", "Quelqu'un commente une vidéo") },
   { key: "scripts", label: l("Scripts", "Scripts"), hint: l("A script is ready, approved, or changes are asked", "Un script est prêt, approuvé, ou des changements sont demandés") },
-  { key: "shoots", label: l("Shoots and footage", "Tournages et images"), hint: l("A shoot is planned, footage arrives", "Un tournage est planifié, des images arrivent") },
+  { key: "shoots", label: l("Shoots and footage", "Tournages et images"), hint: l("A shoot is planned or booked, footage arrives", "Un tournage est planifié ou réservé, des images arrivent") },
   { key: "production", label: l("Production news", "Nouvelles de production"), hint: l("Research, content plans, designs and music", "Recherche, plans de contenu, animations et musique") },
   { key: "onboarding", label: l("Onboarding", "Accueil client"), hint: l("A client opens their account, signs, finishes their setup", "Un client ouvre son compte, signe, termine sa configuration") },
   { key: "calendar", label: l("Calendar", "Calendrier"), hint: l("You're invited to an event", "Vous êtes invité à un événement") },
@@ -47,7 +47,7 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number]["key
 export function categoryOf(kind: string): NotificationCategory {
   if (kind === "comment") return "comments";
   if (kind.startsWith("script") || kind === "revise") return "scripts";
-  if (kind === "shoot_scheduled" || kind === "footage_in" || kind.startsWith("film")) return "shoots";
+  if (kind.startsWith("shoot_") || kind === "footage_in" || kind.startsWith("film")) return "shoots";
   if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
   if (kind.startsWith("lead") || kind.startsWith("crm")) return "leads";

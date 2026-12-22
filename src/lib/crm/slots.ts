@@ -50,9 +50,11 @@ const addDay = (date: string, n: number) => new Date(Date.parse(`${date}T12:00:0
 export type Busy = { start: number; end: number };
 export type DaySlots = { date: string; slots: number[] };
 
-// Every free slot, by day (the seller's days), as instants.
-export function freeSlots(input: { hours: Hours; timezone: string; minutes: number; noticeHours: number; daysAhead: number; busy: Busy[]; now: number }): DaySlots[] {
+// Every free slot, by day (the seller's days), as instants. Slots start every `step` minutes (by
+// default one right after the other).
+export function freeSlots(input: { hours: Hours; timezone: string; minutes: number; step?: number; noticeHours: number; daysAhead: number; busy: Busy[]; now: number }): DaySlots[] {
   const { hours, timezone, minutes, busy, now } = input;
+  const step = input.step && input.step > 0 ? input.step : minutes;
   const earliest = now + input.noticeHours * 3_600_000;
   const length = minutes * 60_000;
   const out: DaySlots[] = [];
@@ -61,7 +63,7 @@ export function freeSlots(input: { hours: Hours; timezone: string; minutes: numb
     const window = hours[dayOf(date)];
     if (!window) continue;
     const slots: number[] = [];
-    for (let at = window[0]; at + minutes <= window[1]; at += minutes) {
+    for (let at = window[0]; at + minutes <= window[1]; at += step) {
       const start = zonedTime(date, at, timezone);
       if (start < earliest) continue;
       if (busy.some((b) => start < b.end && start + length > b.start)) continue;

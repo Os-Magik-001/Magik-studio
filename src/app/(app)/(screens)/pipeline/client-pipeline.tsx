@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { CalendarClock, Check, Clapperboard, FileText, Film, Megaphone, Sparkles } from "lucide-react";
+import { CalendarClock, CalendarPlus, Check, Clapperboard, FileText, Film, Megaphone, Sparkles } from "lucide-react";
 import type { Viewer } from "@/lib/auth";
 import { CLIENT_STAGES, clientVideos, type ClientStage, type ClientVideo } from "@/lib/client-videos";
-import { EmptyState, PageHeader, cx } from "@/components/ui";
+import { EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
 import { localeOf, type T } from "@/lib/i18n";
+import { getBrand } from "@/lib/brand-server";
+import { agencyDb } from "@/lib/supabase/agency";
+import { bookingOpen } from "@/lib/shoots/booking";
+import { clientBooking } from "@/lib/shoots/booking-data";
 
 const ICON: Record<ClientStage, typeof FileText> = {
   script: FileText,
@@ -22,7 +26,10 @@ const order = CLIENT_STAGES.map((s) => s.key);
 // what's waiting for them. Each card opens the video: its script, its cuts, approve or ask for
 // changes.
 export async function ClientPipeline({ viewer }: { viewer: Viewer }) {
-  const [{ client, videos }, t] = await Promise.all([clientVideos(viewer, false), getT()]);
+  const [{ client, videos }, t, brand] = await Promise.all([clientVideos(viewer, false), getT(), getBrand()]);
+  // The client books their shoot themselves when their videographer opened hours to clients.
+  const booking = viewer.clientId && bookingOpen(brand) ? await clientBooking(await agencyDb(), viewer.clientId) : null;
+  const canBook = !!booking && booking.waiting > 0 && booking.crew.length > 0;
   const forYou = videos.filter((v) => v.needsYou);
   const counts = new Map<ClientStage, number>();
   for (const v of videos) counts.set(v.stage, (counts.get(v.stage) ?? 0) + 1);
@@ -33,7 +40,29 @@ export async function ClientPipeline({ viewer }: { viewer: Viewer }) {
         eyebrow={client}
         title={t("Pipeline", "Production")}
         description={t("Where each of your videos is, from the script to the day it goes out.", "Où en est chacune de vos vidéos, du script jusqu'à sa publication.")}
+        actions={
+          booking && (canBook || booking.upcoming.length > 0) ? (
+            <LinkButton href="/pipeline/book" variant="secondary">
+              {canBook ? t("Book a shoot", "Réserver un tournage") : t("My shoots", "Mes tournages")}
+            </LinkButton>
+          ) : undefined
+        }
       />
+      {booking && canBook && (
+        <Link href="/pipeline/book" className="frost mb-5 flex items-center gap-3 rounded-[18px] p-4 transition-colors hover:bg-white/[0.07]">
+          <CalendarPlus size={20} className="shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[14px] font-semibold text-ink">{t("Book your shoot", "Réservez votre tournage")}</span>
+            <span className="block text-[12.5px] text-ink-2">
+              {t(
+                `${booking.waiting} video${booking.waiting > 1 ? "s are" : " is"} waiting to be filmed. Pick a time with your videographer.`,
+                `${booking.waiting} vidéo${booking.waiting > 1 ? "s attendent" : " attend"} d'être filmée${booking.waiting > 1 ? "s" : ""}. Choisissez une heure avec votre vidéaste.`,
+              )}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full bg-accent px-3 py-1 text-[12px] font-semibold text-accent-ink">{t("Book", "Réserver")}</span>
+        </Link>
+      )}
       {videos.length === 0 ? (
         <EmptyState title={t("Your first videos are on their way.", "Vos premières vidéos s'en viennent.")}>{t("As soon as we start, each video shows up here with its script.", "Dès que nous commençons, chaque vidéo apparaît ici avec son script.")}</EmptyState>
       ) : (

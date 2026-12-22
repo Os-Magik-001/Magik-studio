@@ -15,6 +15,7 @@ const FAQ: Record<Role, QA[]> = {
     ["How do I follow where each video is?", "Open Pipeline: every video is in a column, from the script to the shoot, the edit, your review and posting. Anything waiting for you is marked."],
     ["How do I approve a script?", "In Pipeline or Your videos, open the video: its script is at the top. Read it, then approve it or ask for changes in a few words."],
     ["When will my videos be posted?", "Open Calendar: posting dates are in gold, shoots in orange. You can also add your own events and share them with the studio."],
+    ["How do I book my shoot?", "Pipeline, then Book a shoot: pick a day and a free time with your videographer, tick the videos to film, add the address, and book. Your videographer gets a notification right away. You can cancel it there until the notice your videographer set."],
     ["How do I see how my pages are doing?", "Open Analytics and connect your pages: one sign-in with Facebook for Instagram and Facebook, one with Google for your website, Google Search and YouTube. It only reads; nothing is ever posted. Your numbers then update every day."],
     ["What should I post, and when?", "Analytics, then Plan: the week's posts with the day, the time and the format, taken from what works on your own pages. Add this week to my calendar puts them in Calendar."],
     ["How do I film my own clips?", "Open Director and press New film: pick the story and up to three places you can film in. It gives you nine short shots, one at a time. Film each one with your phone, hand the clip back, and it tells you to keep it or what to fix (step back, more light, hold it longer). Your kept clips go straight to the studio, sorted."],
@@ -48,6 +49,7 @@ const FAQ: Record<Role, QA[]> = {
   videographer: [
     ["Where are my shoots?", "Shoots lists them with their shot lists; Calendar shows them in orange."],
     ["How do I send the footage?", "Open the shoot, then upload the files or link the Drive folder, and mark the footage complete."],
+    ["How do clients book a shoot with me?", "Shoots, then My availability: switch it on, set how long a shoot is, your days and hours and how much notice you need. Clients pick a free time for their videos; you get a notification and the shoot lands in Shoots and your Calendar. Your other shoots and events are never offered."],
   ],
   seller: [
     ["Who do I call today?", "Open CRM: Today lists your call-backs that are due and the new contacts. Press Call, then say how it went and when to call again. It leaves the list and the next one is right under it."],
@@ -66,6 +68,7 @@ const FAQ_FR: Record<Role, QA[]> = {
     ["Comment suivre où en est chaque vidéo?", "Ouvrez Production : chaque vidéo est dans une colonne, du script au tournage, au montage, à votre révision et à la publication. Ce qui vous attend est signalé."],
     ["Comment approuver un script?", "Dans Production ou Vos vidéos, ouvrez la vidéo : son script est en haut. Lisez-le, puis approuvez-le ou demandez des changements en quelques mots."],
     ["Quand mes vidéos seront-elles publiées?", "Ouvrez Calendrier : les dates de publication sont en or, les tournages en orange. Vous pouvez aussi ajouter vos propres événements et les partager avec le studio."],
+    ["Comment réserver mon tournage?", "Production, puis Réserver un tournage : choisissez un jour et une heure libre avec votre vidéaste, cochez les vidéos à filmer, ajoutez l'adresse et réservez. Votre vidéaste reçoit une notification tout de suite. Vous pouvez l'annuler au même endroit jusqu'au délai fixé par votre vidéaste."],
     ["Comment voir les résultats de mes pages?", "Ouvrez Statistiques et connectez vos pages : une connexion avec Facebook pour Instagram et Facebook, une avec Google pour votre site web, la recherche Google et YouTube. C'est en lecture seule : rien n'est jamais publié. Vos chiffres se mettent ensuite à jour chaque jour."],
     ["Quoi publier, et quand?", "Statistiques, puis Plan : les publications de la semaine avec le jour, l'heure et le format, d'après ce qui fonctionne sur vos propres pages. Ajouter cette semaine à mon calendrier les place dans Calendrier."],
     ["Comment filmer mes propres clips?", "Ouvrez Réalisateur et cliquez sur Nouveau tournage : choisissez l'histoire et jusqu'à trois lieux où filmer. Vous recevez neuf plans courts, un à la fois. Filmez chacun avec votre téléphone, remettez le clip, et on vous dit de le garder ou quoi corriger (reculez, plus de lumière, tenez plus longtemps). Vos clips gardés vont directement au studio, triés."],
@@ -99,6 +102,7 @@ const FAQ_FR: Record<Role, QA[]> = {
   videographer: [
     ["Où sont mes tournages?", "Tournages les liste avec leurs listes de plans; Calendrier les montre en orange."],
     ["Comment envoyer les images?", "Ouvrez le tournage, puis téléversez les fichiers ou liez le dossier Drive, et marquez les images comme complètes."],
+    ["Comment les clients réservent-ils un tournage avec moi?", "Tournages, puis Mes disponibilités : activez-les, choisissez la durée d'un tournage, vos jours et vos heures, et le délai dont vous avez besoin. Les clients choisissent une heure libre pour leurs vidéos; vous recevez une notification et le tournage s'ajoute à Tournages et à votre Calendrier. Vos autres tournages et événements ne sont jamais proposés."],
   ],
   seller: [
     ["Qui appeler aujourd'hui?", "Ouvrez CRM : Aujourd'hui liste vos rappels prévus et les nouveaux contacts. Cliquez sur Appeler, puis dites comment ça s'est passé et quand rappeler. Le contact quitte la liste et le suivant est juste en dessous."],

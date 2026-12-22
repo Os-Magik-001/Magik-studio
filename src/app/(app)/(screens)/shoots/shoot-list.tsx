@@ -13,6 +13,9 @@ export type ShootRow = {
   endsAt: string | null;
   location: string | null;
   needs: string | null;
+  // Booked by the client, with what they want the videographer to know.
+  booked: boolean;
+  note: string | null;
   videoId: string;
   videoTitle: string;
   clientName: string;
@@ -60,8 +63,14 @@ export function ShootList({ shoots }: { shoots: ShootRow[] }) {
                         {t("Bring:", "À apporter :")} {s.needs}
                       </div>
                     )}
+                    {s.note && (
+                      <div className="mt-1 text-[13px] text-ink-2">
+                        {t("Client's note:", "Note du client :")} {s.note}
+                      </div>
+                    )}
                   </div>
                   <div className="flex shrink-0 flex-col items-start gap-1 @min-[40rem]:items-end">
+                    {s.booked && <Badge tone="accent">{t("Booked by the client", "Réservé par le client")}</Badge>}
                     {s.scriptApproved ? (
                       <Badge tone="success">{t("Script approved", "Script approuvé")}</Badge>
                     ) : (

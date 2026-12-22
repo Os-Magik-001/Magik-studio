@@ -16,6 +16,11 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (n.kind === "account_analytics") return role === "client" ? "/analytics/pages" : role === "admin" || role === "editor" ? `/analytics/pages?for=${n.client_id ?? "studio"}` : null;
   // Footage from the Filming Director is ready.
   if (n.kind.startsWith("film")) return role === "seller" ? null : "/director";
+  // A client booked or called off a shoot.
+  if (n.kind === "shoot_booked" || n.kind === "shoot_cancelled") {
+    if (role === "videographer" || role === "admin") return n.video_id && n.kind === "shoot_booked" ? `/shoots/${n.video_id}` : "/shoots";
+    return role === "client" ? "/pipeline/book" : null;
+  }
   if (n.kind.startsWith("referral")) return "/referrals";
   if (n.kind.startsWith("calendar")) return "/calendar";
   if (n.kind.startsWith("help")) return role === "admin" ? "/help?inbox=1" : "/help";
