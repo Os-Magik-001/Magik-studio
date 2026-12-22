@@ -9,7 +9,7 @@ import { STAGES, stageName } from "@/lib/crm/types";
 
 export type ContactLine = { id: string; name: string; business: string | null; email: string | null; phone: string | null; stage: string; owner: string | null; mine: boolean; followUpAt: string | null; lastContactAt: string | null; source: string; createdAt: string };
 
-const TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = { new: "accent", contacted: "warning", call_booked: "warning", won: "success", lost: "neutral" };
+const TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = { new: "accent", contacted: "warning", call_booked: "warning", quote: "warning", won: "success", lost: "neutral", unqualified: "neutral" };
 
 // The contacts, searched as you type and narrowed by stage and by owner.
 export function ContactTable({ lines }: { lines: ContactLine[] }) {

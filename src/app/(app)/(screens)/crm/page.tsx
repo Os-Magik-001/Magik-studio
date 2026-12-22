@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarClock, Phone, PhoneIncoming, PhoneOutgoing } from "lucide-react";
+import { ArrowRight, CalendarClock, MessageSquareText, Phone, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
@@ -12,7 +12,7 @@ import { StatTile } from "@/components/analytics/figures";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { bookingCalendar, crmViewer, listContacts } from "@/lib/crm/data";
-import { OPEN, fullName, type Stage } from "@/lib/crm/types";
+import { OPEN, REACHED, fullName, type Outcome, type Stage } from "@/lib/crm/types";
 import { CallList, type CallItem } from "./call-list";
 import { CrmShell } from "./shell";
 import { CopyLink } from "./tools";
@@ -29,7 +29,7 @@ export default async function CrmToday() {
   const t = await getT();
   const now = nowMs();
   const dayAgo = new Date(now - 24 * 3_600_000).toISOString();
-  const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand, inApp] = await Promise.all([
+  const [contacts, { data: calls }, { data: meetings }, calendar, origin, brand, inApp, { data: cell }] = await Promise.all([
     listContacts(db),
     db.from("lead_calls").select("lead_id, outcome, called_at").eq("seller_id", viewer.id).gte("called_at", new Date(now - 7 * 86_400_000).toISOString()).order("called_at", { ascending: false }).limit(1000),
     db.from("calendar_events").select("id, title, starts_at, lead_id").eq("owner_id", viewer.id).not("lead_id", "is", null).gte("ends_at", new Date(now).toISOString()).order("starts_at").limit(8),
@@ -37,6 +37,8 @@ export default async function CrmToday() {
     siteOrigin(),
     getBrand(),
     canCall(viewer.agencyId),
+    // Whether contacts' texts reach this person's cell.
+    db.from("text_cells").select("user_id").eq("user_id", viewer.id).maybeSingle(),
   ]);
 
   // Mine, and the ones nobody has taken yet.
@@ -72,10 +74,17 @@ export default async function CrmToday() {
             <ArrowRight size={15} className="shrink-0 text-accent" aria-hidden />
           </Link>
         )}
+        {inApp && !cell && (
+          <Link href="/crm/messages" className="frost mb-5 flex items-center gap-3 rounded-[18px] px-5 py-3.5 text-[14px]">
+            <MessageSquareText size={17} className="shrink-0 text-accent" aria-hidden />
+            <span className="min-w-0 flex-1 font-medium text-ink">{t("Get contacts' texts on your cell, and answer from there", "Recevez les textos des contacts sur votre cell, et répondez de là")}</span>
+            <ArrowRight size={15} className="shrink-0 text-accent" aria-hidden />
+          </Link>
+        )}
         <div className="grid grid-cols-2 gap-3 @min-[52rem]:grid-cols-4">
           <StatTile icon={<Phone />} tone="orange" label={t("To call now", "À appeler maintenant")} value={String(items.length)} hint={later ? t(`${later} more later`, `Encore ${later} plus tard`) : undefined} />
           <StatTile icon={<PhoneOutgoing />} tone="blue" label={t("Calls in 24 hours", "Appels en 24 heures")} value={String(today.length)} hint={t(`${(calls ?? []).length} this week`, `${(calls ?? []).length} cette semaine`)} />
-          <StatTile icon={<PhoneIncoming />} tone="aqua" label={t("Reached in 24 hours", "Joints en 24 heures")} value={String(today.filter((c) => ["talked", "booked", "not_interested", "call_back"].includes(c.outcome)).length)} />
+          <StatTile icon={<PhoneIncoming />} tone="aqua" label={t("Reached in 24 hours", "Joints en 24 heures")} value={String(today.filter((c) => REACHED.includes(c.outcome as Outcome)).length)} />
           <StatTile icon={<CalendarClock />} tone="violet" label={t("Meetings ahead", "Rendez-vous à venir")} value={String((meetings ?? []).length)} />
         </div>
 

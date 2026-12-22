@@ -1,9 +1,11 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { siteOrigin } from "@/lib/invites";
 import { isReady, phoneLine, stepUrl } from "@/lib/phone/line";
 import { cellOf, cellWent, fromCell, relayToCells } from "@/lib/phone/cells";
 import { textCame, textWent } from "@/lib/phone/texts";
-import { endedAs, hangUp, isSigned, quiet, ring } from "@/lib/phone/wire";
+import { endedAs, hangUp, isSigned, quiet, recordedNotice, ring } from "@/lib/phone/wire";
+import { heardLine } from "@/lib/crm/call-lines";
+import { summarizeCall } from "@/lib/crm/call-summary";
 import { scopedClient } from "@/lib/supabase/agency";
 
 // Twilio asks here what to do with a call. Every request is signed with the studio's own
@@ -15,6 +17,9 @@ import { scopedClient } from "@/lib/supabase/agency";
 //             or a teammate answered from their cell: on to the contact
 //   texted    how a text the studio sent went
 //   celled    how a text to a teammate's cell went
+//   notice    a recorded call: what the contact hears before being joined
+//   heard     a recorded call: a line one side said, and when the call stops being heard
+//   recorded  a recorded call: the recording is ready
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const answer = (text: string) => new Response(text, { headers: { "content-type": "text/xml; charset=utf-8", "cache-control": "no-store" } });
@@ -35,14 +40,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Only a call the app just wrote down, and only once.
     const { data: placed } = await db
       .from("phone_calls")
-      .update({ status: "ringing", provider_sid: fields.get("CallSid") })
+      .update({ status: "ringing", provider_sid: fields.get("CallSid"), ...(line.recordCalls ? { summary_state: "waiting" as const } : {}) })
       .eq("id", id)
       .eq("status", "starting")
       .gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString())
       .select("number")
       .maybeSingle();
     if (!placed) return answer(hangUp());
-    return answer(ring(placed.number, { from: line.number, seconds: 35, then: stepUrl(origin, agencyId, "ended", `&call=${id}`) }));
+    const record = line.recordCalls
+      ? { recorded: stepUrl(origin, agencyId, "recorded", `&call=${id}`), notice: stepUrl(origin, agencyId, "notice"), heard: stepUrl(origin, agencyId, "heard", `&call=${id}`) }
+      : undefined;
+    return answer(ring(placed.number, { from: line.number, seconds: 35, then: stepUrl(origin, agencyId, "ended", `&call=${id}`), record }));
   }
 
   if (step === "ended") {
@@ -56,6 +64,37 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   if (step === "incoming") return answer(line.forwardTo ? ring(line.forwardTo, { seconds: 30 }) : hangUp());
+
+  if (step === "notice") return answer(recordedNotice());
+
+  if (step === "heard") {
+    const id = query.get("call") ?? "";
+    if (!UUID.test(id)) return new Response(null, { status: 204 });
+    const event = fields.get("TranscriptionEvent");
+    const said = heardLine(fields);
+    if (said) {
+      const { error } = await db.from("call_lines").upsert({ phone_call_id: id, track: said.track, seq: said.seq, said: said.said, said_at: said.at }, { onConflict: "phone_call_id,track,seq", ignoreDuplicates: true });
+      if (error) console.error("[calls] line", error.message);
+    } else if (event === "transcription-stopped") {
+      // The last lines may still be on their way: sum up a moment later.
+      after(async () => {
+        await new Promise((r) => setTimeout(r, 5000));
+        await summarizeCall(agencyId, id);
+      });
+    } else if (event === "transcription-error") console.error("[calls] transcription", fields.get("TranscriptionErrorCode"), (fields.get("TranscriptionError") ?? "").slice(0, 200));
+    return new Response(null, { status: 204 });
+  }
+
+  if (step === "recorded") {
+    const id = query.get("call") ?? "";
+    const sid = fields.get("RecordingSid") ?? "";
+    if (UUID.test(id) && fields.get("RecordingStatus") === "completed" && /^RE[0-9a-f]{32}$/.test(sid)) {
+      const seconds = Math.max(0, Math.round(Number(fields.get("RecordingDuration")) || 0));
+      const { error } = await db.from("phone_calls").update({ recording_sid: sid, recording_seconds: seconds }).eq("id", id);
+      if (error) console.error("[calls] recorded", error.message);
+    }
+    return new Response(null, { status: 204 });
+  }
 
   // No answer goes back in the reply itself: a seller writes back from the CRM or their cell.
   if (step === "text") {

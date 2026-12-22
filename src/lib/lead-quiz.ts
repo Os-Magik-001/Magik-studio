@@ -547,8 +547,10 @@ export const LEAD_STATUS: Record<string, L> = {
   new: l("New", "Nouveau"),
   contacted: l("Contacted", "Contacté"),
   call_booked: l("Call booked", "Appel prévu"),
+  quote: l("Quote sent", "Soumission envoyée"),
   won: l("Became a client", "Devenu client"),
   lost: l("Not going ahead", "Sans suite"),
+  unqualified: l("Not qualified", "Non qualifié"),
 };
 
 export type QuizPack = { id: string; name: string; priceCents: number; monthly: boolean };

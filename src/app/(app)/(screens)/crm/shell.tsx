@@ -7,6 +7,7 @@ import { l } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { LeadsPulse } from "./ads/tools";
+import { MailPulse } from "./mail/guide";
 
 const TABS = [
   { key: "today", href: "/crm", label: l("Today", "Aujourd'hui") },
@@ -18,6 +19,10 @@ const TABS = [
   { key: "booking", href: "/crm/booking", label: l("My calendar", "Mon calendrier") },
   // The leads of the studio's Meta lead ads, and what to do about them.
   { key: "ads", href: "/crm/ads", label: l("Meta ads", "Pubs Meta") },
+  // Emails with contacts, from each person's own mailbox.
+  { key: "mail", href: "/crm/mail", label: l("Emails", "Courriels") },
+  // The studio's Zoho CRM, where quotes go: the manager's.
+  { key: "zoho", href: "/crm/zoho", label: l("Zoho", "Zoho") },
   // The studio's phone line: the manager's.
   { key: "phone", href: "/crm/phone", label: l("Phone", "Téléphone") },
 ] as const;
@@ -26,16 +31,19 @@ export type CrmTab = (typeof TABS)[number]["key"];
 // The top of every CRM screen: its name, the way to add a contact, and the tabs.
 export async function CrmShell({ active, children }: { active: CrmTab; children: ReactNode }) {
   const [t, viewer, db] = await Promise.all([getT(), getViewer(), agencyDb()]);
-  const tabs = TABS.filter((tab) => tab.key !== "phone" || viewer.role === "admin");
+  const tabs = TABS.filter((tab) => (tab.key !== "phone" && tab.key !== "zoho") || viewer.role === "admin");
   // Pages feed the CRM: their new leads are read while a CRM screen is open.
-  const [{ count: feeding }, { count: unread }] = await Promise.all([
+  const [{ count: feeding }, { count: unread }, { data: box }] = await Promise.all([
     db.from("lead_sources").select("id", { count: "exact", head: true }).eq("active", true),
     // Replies by text nobody has read yet.
     db.from("lead_messages").select("id", { count: "exact", head: true }).eq("direction", "in").is("read_at", null),
+    // The person's Outlook, read while they're here.
+    db.from("mail_boxes").select("problem").eq("user_id", viewer.id).maybeSingle(),
   ]);
   return (
     <>
       {!!feeding && <LeadsPulse />}
+      {box && !box.problem && <MailPulse />}
       <PageHeader
         title="CRM"
         description={t("Who to call, where each deal stands, and your booking calendar.", "Qui appeler, où en est chaque vente, et votre calendrier de rendez-vous.")}

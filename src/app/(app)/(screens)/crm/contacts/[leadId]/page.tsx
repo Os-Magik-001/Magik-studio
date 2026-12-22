@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { ArrowRight, CalendarClock, Mail, MessageSquareText, PhoneCall } from "lucide-react";
 import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
@@ -22,6 +23,13 @@ import { CallPanel } from "../../call-panel";
 import { FollowUp, StageSelect } from "../../tools";
 import { TextThread, type TextBlock } from "../../texts";
 import { ContactForm } from "../form";
+import { CallRecord, SummaryWatch, type CallRecordView } from "./call-record";
+import { summarizeCall } from "@/lib/crm/call-summary";
+import { zohoRecordUrl } from "@/lib/crm/zoho";
+import { problemText, type ZohoRegion } from "@/lib/crm/zoho-shape";
+import type { FileEmail } from "@/app/actions/mail";
+import { EmailThread, type MailSetup } from "./emails";
+import { ZohoSend } from "./zoho-button";
 
 export const metadata: Metadata = { title: "Contact" };
 
@@ -35,9 +43,9 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
-  const [people, { data: calls }, { data: meetings }, calendar, brand, line, { data: forms }, texts, origin] = await Promise.all([
+  const [people, { data: calls }, { data: meetings }, calendar, brand, line, { data: forms }, texts, origin, { data: placed }, { data: zoho }, { data: lead }, { data: mailApp }, { data: myBox }, { data: emailRows }] = await Promise.all([
     sellers(db),
-    db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
+    db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id, phone_call_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
     db.from("calendar_events").select("id, title, starts_at, ends_at, owner_id").eq("lead_id", contact.id).order("starts_at", { ascending: false }).limit(30),
     bookingCalendar(db, { profileId: viewer.id }),
     getBrand(),
@@ -45,7 +53,31 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
     db.from("meta_leads").select("id, form_name, ad_name, campaign_name, platform, organic, answers, created_at").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(5),
     readConversation(db, contact.id),
     siteOrigin(),
+    // Calls placed from the CRM: recorded ones carry the recording and what was said.
+    db.from("phone_calls").select("id, seller_id, status, seconds, created_at, recording_sid, summary, summary_state").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(100),
+    // The studio's Zoho, and this contact's deal there.
+    db.from("zoho_links").select("region, org, connected_at").maybeSingle(),
+    db.from("leads").select("zoho_deal_id, zoho_problem").eq("id", contact.id).maybeSingle(),
+    // Emails: the studio's Outlook app, the viewer's own mailbox, and what's already in the file.
+    db.from("mail_apps").select("agency_id").maybeSingle(),
+    db.from("mail_boxes").select("problem").eq("user_id", viewer.id).maybeSingle(),
+    db.from("lead_emails").select("id, direction, from_address, to_addresses, subject, body, attachments, sent_at, user_id, link").eq("lead_id", contact.id).order("sent_at", { ascending: false }).limit(60),
   ]);
+  const mailSetup: MailSetup = !mailApp ? "none" : !myBox ? "no_box" : myBox.problem ? "signed_out" : "ready";
+  const emails: FileEmail[] = (emailRows ?? []).map((e) => ({
+    id: e.id,
+    direction: e.direction === "out" ? "out" : "in",
+    from: e.from_address,
+    to: e.to_addresses,
+    subject: e.subject,
+    body: e.body,
+    attachments: e.attachments,
+    sentAt: e.sent_at,
+    by: people.find((p) => p.id === e.user_id)?.name ?? null,
+    link: e.user_id === viewer.id ? e.link : null,
+  }));
+  const zohoLinked = !!zoho?.connected_at;
+  const dealLink = zohoLinked && lead?.zoho_deal_id ? zohoRecordUrl({ region: zoho.region as ZohoRegion, org: zoho.org }, lead.zoho_deal_id) : null;
   const inApp = isReady(line);
   // Texts go from the studio's number, to a number the network takes.
   const textBlock: TextBlock = !line?.number ? "no_line" : line.trial ? "trial" : !contact.phone ? "no_number" : !e164(contact.phone) ? "bad_number" : null;
@@ -60,11 +92,25 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const open = (calls ?? []).filter((c) => viewer.role === "admin" || c.seller_id === viewer.id).map((c) => c.id);
   const { data: comments } = open.length ? await db.from("lead_call_comments").select("id, call_id, author_id, body").in("call_id", open).order("created_at") : { data: [] };
   const said = (callId: string) => (comments ?? []).filter((m) => m.call_id === callId).map((m) => ({ id: m.id, by: m.author_id === viewer.id ? t("You", "Vous") : who(m.author_id), body: m.body }));
+  // Recorded calls: the summary for all, the recording and the words for a manager and the caller.
+  const recordOf = (p: NonNullable<typeof placed>[number] | undefined): CallRecordView | null =>
+    p && (p.recording_sid || p.summary_state)
+      ? { id: p.id, state: p.summary_state as CallRecordView["state"], summary: p.summary, playable: !!p.recording_sid && (viewer.role === "admin" || p.seller_id === viewer.id), canRead: viewer.role === "admin" || p.seller_id === viewer.id }
+      : null;
+  const logged = new Set((calls ?? []).map((c) => c.phone_call_id).filter(Boolean));
+  // A summary still waiting long after the call (its last signal lost): written now.
+  const stuck = (placed ?? []).filter((p) => p.summary_state === "waiting" && now - Date.parse(p.created_at) > 3 * 60_000);
+  if (stuck.length) after(() => Promise.all(stuck.slice(0, 3).map((p) => summarizeCall(viewer.agencyId, p.id))));
   // Calls and meetings, newest first, in one line of time.
   const history = [
-    ...(calls ?? []).map((c) => ({ key: `c${c.id}`, at: c.called_at, kind: "call" as const, title: t(outcomeName(c.outcome)), by: who(c.seller_id), detail: [c.seconds ? clock(c.seconds) : null, c.notes].filter(Boolean).join(" · "), comments: said(c.id) })),
-    ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? t("Coming up", "À venir") : "", comments: [] as ReturnType<typeof said> })),
+    ...(calls ?? []).map((c) => ({ key: `c${c.id}`, at: c.called_at, kind: "call" as const, title: t(outcomeName(c.outcome)), by: who(c.seller_id), detail: [c.seconds ? clock(c.seconds) : null, c.notes].filter(Boolean).join(" · "), comments: said(c.id), record: recordOf((placed ?? []).find((p) => p.id === c.phone_call_id)) })),
+    // Recorded calls nobody wrote down yet.
+    ...(placed ?? [])
+      .filter((p) => !logged.has(p.id) && recordOf(p))
+      .map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "call" as const, title: t("Recorded call", "Appel enregistré"), by: who(p.seller_id), detail: p.seconds ? clock(p.seconds) : "", comments: [] as ReturnType<typeof said>, record: recordOf(p) })),
+    ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? t("Coming up", "À venir") : "", comments: [] as ReturnType<typeof said>, record: null })),
   ].sort((a, b) => b.at.localeCompare(a.at));
+  const writing = history.some((h) => h.record?.state === "waiting" || h.record?.state === "working");
   const pill = "inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]";
 
   return (
@@ -108,7 +154,19 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
             />
           </Card>
 
+          <Card id="courriels" className="scroll-mt-4">
+            <CardHeader
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <Mail size={16} className="text-accent" aria-hidden /> {t("Emails", "Courriels")}
+                </span>
+              }
+            />
+            <EmailThread leadId={contact.id} initial={emails} setup={mailSetup} to={contact.email} manager={viewer.role === "admin"} />
+          </Card>
+
           <Card>
+            {writing && <SummaryWatch />}
             <CardHeader title={t("What happened", "Historique")} />
             {history.length ? (
               <ul className="divide-y divide-white/[0.06]">
@@ -120,6 +178,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
                         <span className="font-medium">{h.title}</span> <span className="text-muted">· {h.by}</span>
                       </p>
                       {h.detail && <p className="mt-0.5 whitespace-pre-line text-ink-2">{h.detail}</p>}
+                      {h.record && <CallRecord call={h.record} />}
                       {h.comments.map((m) => (
                         <p key={m.id} className="mt-1.5 rounded-[10px] bg-white/[0.06] px-3 py-1.5 whitespace-pre-line text-ink-2">
                           <span className="font-medium text-ink">{m.by}{t(":", " :")}</span> {m.body}
@@ -165,6 +224,15 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
               </div>
             </div>
           </Card>
+
+          {zohoLinked && (
+            <Card>
+              <CardHeader title="Zoho" description={t("Moved to Quote, it goes to Zoho for the invoice.", "Placé à Soumission, il passe dans Zoho pour la facture.")} />
+              <div className="p-5">
+                <ZohoSend leadId={contact.id} link={dealLink} problem={lead?.zoho_problem ? t(problemText(lead.zoho_problem)) : null} />
+              </div>
+            </Card>
+          )}
 
           {sentForms.length > 0 && (
             <Card>

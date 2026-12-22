@@ -20,14 +20,16 @@ export type Line = {
   forwardTo: string | null;
   // The number's texts come to this server.
   textsReady: boolean;
+  // Calls from the CRM are recorded, written down and summed up.
+  recordCalls: boolean;
 };
 export type ReadyLine = Line & { keySid: string; keySecret: string; appSid: string; number: string };
 
 export async function phoneLine(agencyId: string): Promise<Line | null> {
-  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to, texts_ready").maybeSingle();
+  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to, texts_ready, record_calls").maybeSingle();
   const authToken = unseal<string>(data?.auth_token);
   if (!data || !authToken) return null;
-  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to, textsReady: data.texts_ready };
+  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to, textsReady: data.texts_ready, recordCalls: data.record_calls };
 }
 
 export const isReady = (line: Line | null): line is ReadyLine => !!(line?.keySid && line.keySecret && line.appSid && line.number);
@@ -86,7 +88,7 @@ export async function ownNumbers(keys: Keys): Promise<{ numbers: OwnNumber[] } |
 // Where Twilio asks this server what to do: whom to dial, how a call ended, who called back; and
 // where it brings a text someone sent the number, how a text the studio sent went, and how one
 // to a teammate's cell went.
-export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming" | "text" | "texted" | "celled", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
+export const stepUrl = (origin: string, agencyId: string, step: "dial" | "ended" | "incoming" | "text" | "texted" | "celled" | "notice" | "heard" | "recorded", more = "") => `${origin}/api/phone/${step}?line=${agencyId}${more}`;
 
 // Makes the line work: the key and the app are created at Twilio (or the app is given this
 // address again), the number's texts come here, and its own calls too when a phone is there to

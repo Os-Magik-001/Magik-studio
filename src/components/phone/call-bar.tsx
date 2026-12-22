@@ -21,6 +21,11 @@ export function CallBar() {
         </Link>
         <p role="status" className="text-[12.5px] text-ink-2 tabular-nums">
           <CallState call={call} />
+          {call.recorded && !over && (
+            <span className="ml-2 inline-flex items-center gap-1 text-danger">
+              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-danger" /> {t("Recorded", "Enregistré")}
+            </span>
+          )}
         </p>
       </div>
       {over ? (

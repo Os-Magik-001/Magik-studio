@@ -105,7 +105,7 @@ export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: Tip
   const add = (tip: LeadTip) => tips.push(tip);
 
   // ---------------------------------------------------------------- the numbers
-  const open = (l: TipLead) => l.status === "new" || l.status === "contacted" || l.status === "call_booked";
+  const open = (l: TipLead) => l.status === "new" || l.status === "contacted" || l.status === "call_booked" || l.status === "quote";
   const waiting = leads.filter((l) => l.status === "new" && !(callsOf.get(l.id) ?? []).length);
   const oldestWait = waiting.length ? Math.max(...waiting.map((l) => (now - Date.parse(l.at)) / MIN)) : null;
   const called = leads.filter((l) => (callsOf.get(l.id) ?? []).length);
@@ -114,7 +114,7 @@ export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: Tip
   const within5 = called.length >= 3 ? firstDelays.filter((d) => d <= 5).length / called.length : null;
   const wasReached = (l: TipLead) => (callsOf.get(l.id) ?? []).some((c) => REACHED.has(c.outcome));
   const reached = called.length >= 3 ? called.filter(wasReached).length / called.length : null;
-  const didBook = (l: TipLead) => l.status === "call_booked" || l.status === "won" || (callsOf.get(l.id) ?? []).some((c) => c.outcome === "booked");
+  const didBook = (l: TipLead) => l.status === "call_booked" || l.status === "quote" || l.status === "won" || (callsOf.get(l.id) ?? []).some((c) => c.outcome === "booked");
   const bookedCount = leads.filter(didBook).length;
   const booked = leads.length >= 3 ? bookedCount / leads.length : null;
 

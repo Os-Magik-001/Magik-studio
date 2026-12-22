@@ -39,7 +39,7 @@ export function Board({ cards, who, totals }: { cards: Card[]; who: "mine" | "al
         ))}
       </div>
       <div className="-mx-1 overflow-x-auto px-1 pb-2">
-        <div className="grid min-w-[980px] grid-cols-5 gap-3">
+        <div className="grid min-w-[1150px] grid-cols-7 gap-3">
           {STAGES.map((stage) => {
             const here = cards.filter((c) => stageOf(c) === stage.id);
             return (

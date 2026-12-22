@@ -9,14 +9,19 @@ export const STAGES = [
   { id: "new", name: l("New", "Nouveau"), hint: l("Not reached yet", "Pas encore joint") },
   { id: "contacted", name: l("Contacted", "Contacté"), hint: l("In conversation", "En discussion") },
   { id: "call_booked", name: l("Meeting booked", "Rendez-vous fixé"), hint: l("A time is set", "Une heure est fixée") },
+  { id: "quote", name: l("Quote", "Soumission"), hint: l("A quote went out", "Une soumission est envoyée") },
   { id: "won", name: l("Won", "Gagné"), hint: l("Became a client", "Devenu client") },
   { id: "lost", name: l("Lost", "Perdu"), hint: l("Not going ahead", "Ne donne pas suite") },
+  { id: "unqualified", name: l("Not qualified", "Non qualifié"), hint: l("Not a fit", "Ne correspond pas") },
 ] as const;
 export type Stage = (typeof STAGES)[number]["id"];
 export const isStage = (v: string): v is Stage => STAGES.some((s) => s.id === v);
 export const stageName = (id: string): L => STAGES.find((s) => s.id === id)?.name ?? l(id, id);
 // Still being worked: these are the ones a seller calls.
-export const OPEN: Stage[] = ["new", "contacted", "call_booked"];
+export const OPEN: Stage[] = ["new", "contacted", "call_booked", "quote"];
+// Settled: nobody needs to call them again.
+export const CLOSED: Stage[] = ["won", "lost", "unqualified"];
+export const isClosed = (stage: string) => (CLOSED as string[]).includes(stage);
 
 // How a call went, and what it does to the contact.
 export const OUTCOMES = [
@@ -26,13 +31,14 @@ export const OUTCOMES = [
   { id: "talked", name: l("Talked", "On s'est parlé"), stage: "contacted", again: true },
   { id: "booked", name: l("Booked a meeting", "Rendez-vous fixé"), stage: "call_booked", again: false },
   { id: "not_interested", name: l("Not interested", "Pas intéressé"), stage: "lost", again: false },
+  { id: "not_qualified", name: l("Not qualified", "Pas qualifié"), stage: "unqualified", again: false },
   { id: "wrong_number", name: l("Wrong number", "Mauvais numéro"), stage: null, again: false },
 ] as const;
 export type Outcome = (typeof OUTCOMES)[number]["id"];
 export const isOutcome = (v: string): v is Outcome => OUTCOMES.some((o) => o.id === v);
 export const outcomeName = (id: string): L => OUTCOMES.find((o) => o.id === id)?.name ?? l(id, id);
 // The person picked up.
-export const REACHED: Outcome[] = ["talked", "booked", "not_interested", "call_back"];
+export const REACHED: Outcome[] = ["talked", "booked", "not_interested", "not_qualified", "call_back"];
 
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Day = (typeof DAYS)[number];

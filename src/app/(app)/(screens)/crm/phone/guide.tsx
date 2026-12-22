@@ -1,12 +1,14 @@
 "use client";
 
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, Mic } from "lucide-react";
+import { Switch } from "@/components/switch";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Click, Field, Hint, Open, Step } from "@/components/setup-steps";
 import { Input, LinkButton, Select } from "@/components/ui";
 import { useT } from "@/components/i18n";
-import { removePhone, savePhoneAccount, savePhoneNumber } from "@/app/actions/phone";
+import { removePhone, savePhoneAccount, savePhoneNumber, setRecording } from "@/app/actions/phone";
 
 // Setting up the studio's phone line, in two short screens: the Twilio account, then the number.
 
@@ -130,7 +132,51 @@ export function PhoneNumber({ numbers, problem, picked, forward, trial, back }: 
   );
 }
 
-export function PhoneReady({ number, forward, trial }: { number: string; forward: string | null; trial: boolean }) {
+// Recording the CRM's calls: one switch, and what it means for the contact and the bill.
+function Recording({ on }: { on: boolean }) {
+  const t = useT();
+  const [checked, setChecked] = useState(on);
+  const [said, setSaid] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const change = (next: boolean) => {
+    setChecked(next);
+    start(async () => {
+      const r = await setRecording(next);
+      if (r.error) setChecked(!next);
+      setSaid(r.error ?? r.message ?? null);
+    });
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] p-4">
+      <div className="flex items-center justify-between gap-4">
+        <p className="flex items-center gap-2 text-[14.5px] font-medium text-ink">
+          <Mic size={16} aria-hidden className="text-accent" /> {t("Record calls", "Enregistrer les appels")}
+        </p>
+        <Switch checked={checked} onChange={change} disabled={pending} label={t("Record calls", "Enregistrer les appels")} />
+      </div>
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-[13px] text-ink-2">
+        <li>{t("The contact first hears: “This call is recorded.”", "Le contact entend d'abord : « Cet appel est enregistré. »")}</li>
+        <li>{t("The recording, what was said and a short summary go into the contact's file.", "L'enregistrement, ce qui a été dit et un court résumé vont dans le dossier du contact.")}</li>
+        <li>{t("Twilio bills it to your account: a few cents a minute.", "Twilio le facture à votre compte : quelques cents la minute.")}</li>
+      </ul>
+      <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
+        <p className="text-[13px] text-ink">
+          {t("Before switching it on, once at Twilio:", "Avant de l'activer, une fois chez Twilio :")} <Click>Privacy & Security</Click> → {t("tick", "cochez")} <Click>Predictive and Generative AI/ML Features Addendum</Click> → <Click>Save</Click>
+        </p>
+        <div>
+          <Open href="https://console.twilio.com/us1/develop/voice/settings/general">{t("Open Twilio's voice settings", "Ouvrir les réglages voix de Twilio")}</Open>
+        </div>
+      </div>
+      {said && (
+        <p role="status" className="text-[13px] text-muted">
+          {said}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function PhoneReady({ number, forward, trial, recording }: { number: string; forward: string | null; trial: boolean; recording: boolean }) {
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
@@ -146,6 +192,7 @@ export function PhoneReady({ number, forward, trial }: { number: string; forward
         <dd className="text-ink">{t("arrive in CRM › Texts, and on the cell of each person who turns it on there", "arrivent dans CRM › Textos, et sur le cell de chaque personne qui l'active là")}</dd>
       </dl>
       {trial && <Trial />}
+      <Recording on={recording} />
       <div className="flex flex-wrap items-center gap-2">
         <LinkButton href="/crm" variant="primary">
           {t("Start calling", "Commencer à appeler")}

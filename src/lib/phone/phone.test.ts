@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { e164, readable } from "./number.ts";
-import { endedAs, isSigned, ring, signatureOf, voiceToken } from "./wire.ts";
+import { endedAs, isSigned, recordedNotice, ring, signatureOf, voiceToken } from "./wire.ts";
 
 // node --test "src/lib/phone/*.test.ts"
 
@@ -59,4 +59,17 @@ test("a pass names the line, the app and the person", () => {
   assert.equal(head.cty, "twilio-fpa;v=1");
   assert.deepEqual(body.grants, { identity: "someone", voice: { outgoing: { application_sid: "AP1" } } });
   assert.equal(body.exp - body.iat, 4 * 3600);
+});
+
+test("a recorded call says so to the contact, records once answered, and writes both sides", () => {
+  const said = ring("+15145550199", { from: "+14385550100", seconds: 35, then: "https://a.test/api/phone/ended?line=1", record: { recorded: "https://a.test/api/phone/recorded?line=1&call=c1", notice: "https://a.test/api/phone/notice?line=1", heard: "https://a.test/api/phone/heard?line=1&call=c1" } });
+  assert.ok(said.indexOf("<Start><Transcription") < said.indexOf("<Dial"), "the words are written from the start");
+  assert.match(said, /track="both_tracks"/);
+  assert.match(said, /languageCode="multi"/);
+  assert.match(said, /record="record-from-answer"/);
+  assert.match(said, /recordingStatusCallback="https:\/\/a\.test\/api\/phone\/recorded\?line=1&#38;call=c1"/);
+  assert.match(said, /<Number url="https:\/\/a\.test\/api\/phone\/notice\?line=1" method="POST">\+15145550199<\/Number>/);
+  const plain = ring("+15145550199", { from: "+14385550100", seconds: 35 });
+  assert.doesNotMatch(plain, /Transcription|record=|<Number url/);
+  assert.match(recordedNotice(), /fr-CA[\s\S]*Cet appel est enregistré[\s\S]*This call is recorded/);
 });

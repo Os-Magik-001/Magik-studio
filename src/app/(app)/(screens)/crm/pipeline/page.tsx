@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { formatMoney } from "@/lib/onboarding";
 import { WindowPage } from "@/components/desktop/window-page";
 import { crmViewer, listContacts, sellers } from "@/lib/crm/data";
-import { fullName } from "@/lib/crm/types";
+import { STAGES, fullName } from "@/lib/crm/types";
 import { localeOf } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
 import { CrmShell } from "../shell";
@@ -39,7 +39,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   return (
     <WindowPage>
       <CrmShell active="pipeline">
-        <Board cards={cards} who={who === "all" ? "all" : "mine"} totals={Object.fromEntries(["new", "contacted", "call_booked", "won", "lost"].map((s) => [s, total(s)]))} />
+        <Board cards={cards} who={who === "all" ? "all" : "mine"} totals={Object.fromEntries(STAGES.map((s) => [s.id, total(s.id)]))} />
       </CrmShell>
     </WindowPage>
   );

@@ -42,7 +42,7 @@ export default async function PhonePage({ searchParams }: { searchParams: Promis
             back={ready}
           />
         ) : (
-          <PhoneReady number={readable(line.number!)} forward={line.forwardTo ? readable(line.forwardTo) : null} trial={trial} />
+          <PhoneReady number={readable(line.number!)} forward={line.forwardTo ? readable(line.forwardTo) : null} trial={trial} recording={line.recordCalls} />
         )}
       </CrmShell>
     </WindowPage>

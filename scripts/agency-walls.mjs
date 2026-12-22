@@ -14,7 +14,7 @@ if (!url || !publishable || !secret || !firstEmail || !firstPassword) throw new 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("This test writes rows: it only runs against a local database.");
 
 const TABLES = [
-  "agent_runs", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
+  "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
   "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
   "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
@@ -41,7 +41,8 @@ const must = async (q, what) => {
 
 // ---------------------------------------------------------------- two agencies
 
-const first = (await must(service.from("agencies").select("id").eq("slug", "magik").single(), "first agency")).id;
+// WALLS_FIRST: another local agency to stand as the first (default magik).
+const first = (await must(service.from("agencies").select("id").eq("slug", process.env.WALLS_FIRST || "magik").single(), "first agency")).id;
 await service.from("agencies").upsert({ slug: "walls-test", name: "Walls Test", domains: ["walls.localhost"] }, { onConflict: "slug" });
 const second = (await must(service.from("agencies").select("id").eq("slug", "walls-test").single(), "second agency")).id;
 
@@ -96,6 +97,23 @@ for (const [agency, client] of [[first, aClient.id], [second, bClient]]) {
   await must(service.from("client_inspirations").upsert({ agency_id: agency, client_id: client, kind: "creator", platform: "instagram", url: "https://www.instagram.com/walls.test/", handle: "walls.test" }, { onConflict: "client_id,kind,url" }), "an inspiration");
 }
 
+// The contact file (calls written out, emails, Zoho, Outlook) in each agency: keys, tokens and
+// words that must never cross.
+const firstAdmin = (await must(service.from("profiles").select("id").eq("email", firstEmail).single(), "the first admin")).id;
+const secondAdmin = (await must(service.from("profiles").select("id").eq("email", "admin@walls.test").single(), "the second admin")).id;
+const fileOf = {};
+for (const [agency, admin, tag] of [[first, firstAdmin, "first"], [second, secondAdmin, "walls"]]) {
+  const lead = (await must(service.from("leads").select("id").eq("agency_id", agency).limit(1), "a lead"))[0].id;
+  await must(service.from("zoho_links").upsert({ agency_id: agency, region: "ca", client_id: `1000.${tag}`, client_secret: "walls-keys", refresh_token: "walls-keys" }, { onConflict: "agency_id", ignoreDuplicates: true }), "a Zoho link");
+  await must(service.from("mail_apps").upsert({ agency_id: agency, tenant_id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", client_id: "11111111-2222-4333-8444-555555555555", client_secret: "walls-keys" }, { onConflict: "agency_id", ignoreDuplicates: true }), "a Microsoft app");
+  await must(service.from("mail_boxes").upsert({ user_id: admin, agency_id: agency, address: `${tag}@walls.test`, refresh_token: "walls-keys" }, { onConflict: "user_id", ignoreDuplicates: true }), "a mailbox");
+  await must(service.from("lead_emails").upsert({ agency_id: agency, lead_id: lead, direction: "in", internet_id: `<walls-${tag}@test>`, from_address: "lead@walls.test", subject: "walls", sent_at: new Date().toISOString() }, { onConflict: "lead_id,internet_id", ignoreDuplicates: true }), "an email");
+  const calls = await must(service.from("phone_calls").select("id").eq("agency_id", agency).eq("number", "+15145559876").limit(1), "a call");
+  const call = calls[0]?.id ?? (await must(service.from("phone_calls").insert({ agency_id: agency, lead_id: lead, number: "+15145559876" }).select("id").single(), "insert a call")).id;
+  await must(service.from("call_lines").upsert({ agency_id: agency, phone_call_id: call, track: "contact", seq: 1, said: "walls" }, { onConflict: "phone_call_id,track,seq", ignoreDuplicates: true }), "a line said");
+  fileOf[tag] = { lead, call };
+}
+
 const signIn = async (email, password) => {
   const c = createClient(url, publishable, opts);
   const { error } = await c.auth.signInWithPassword({ email, password });
@@ -138,6 +156,19 @@ check(((await asSecond.from("analytics_apps").select("agency_id")).data ?? []).l
 check(((await asSecond.from("phone_lines").select("agency_id")).data ?? []).length === 0, "a signed-in manager reads the studio's phone keys");
 check(((await asSecond.from("phone_lines").update({ forward_to: "+15145550100" }).eq("agency_id", second).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes the studio's phone line directly");
 check(((await asSecond.from("phone_calls").select("id")).data ?? []).length === 0, "a signed-in person reads the calls directly");
+// The contact file's keys, tokens, emails and words: read and written by the server only.
+for (const table of ["zoho_links", "mail_apps", "mail_boxes", "lead_emails", "call_lines"]) {
+  check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
+  check(((await asFirst.from(table).select("agency_id")).data ?? []).length === 0, `the first agency's manager reads ${table} directly`);
+}
+check(((await asSecond.from("zoho_links").update({ client_id: "1000.planted" }).eq("agency_id", second).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes the studio's Zoho keys directly");
+{
+  // An email or a line said can't be tied to another agency's contact or call.
+  const email = await service.from("lead_emails").insert({ agency_id: second, lead_id: fileOf.first.lead, direction: "in", internet_id: "<planted@test>", sent_at: new Date().toISOString() }).select("id");
+  check(!!email.error, "an email of one agency is tied to another agency's contact", email.error ? "" : "the row was written");
+  const line = await service.from("call_lines").insert({ agency_id: second, phone_call_id: fileOf.first.call, track: "seller", seq: 99, said: "planted" }).select("id");
+  check(!!line.error, "a line said of one agency is tied to another agency's call", line.error ? "" : "the row was written");
+}
 // The leads of Meta's lead ads (CRM > Meta ads): read and written by the server only.
 for (const table of ["meta_leads", "lead_sources", "lead_ads"]) check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
 check(((await asSecond.from("lead_ads").insert({ ad_id: "planted", agency_id: second }).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes lead_ads directly");

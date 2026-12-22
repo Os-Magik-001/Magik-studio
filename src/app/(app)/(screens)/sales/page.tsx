@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const TIER_TONE: Record<Tier, "success" | "warning" | "neutral"> = { qualified: "success", possible: "warning", not_yet: "neutral" };
-const STATUS_TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = { new: "accent", contacted: "warning", call_booked: "warning", won: "success", lost: "neutral" };
+const STATUS_TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = { new: "accent", contacted: "warning", call_booked: "warning", quote: "warning", won: "success", lost: "neutral", unqualified: "neutral" };
 const CALL_TIME: Record<string, L> = { morning: l("in the morning", "le matin"), afternoon: l("in the afternoon", "l'après-midi"), evening: l("in the evening", "le soir") };
 
 const FILTERS = [

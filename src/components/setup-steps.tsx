@@ -1,9 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Check, Copy as CopyIcon, ExternalLink } from "lucide-react";
 import { Input } from "@/components/ui";
-import { useLang } from "@/components/i18n";
+import { useLang, useT } from "@/components/i18n";
 
 // The pieces of a set-up guide (Analytics: Meta and Google; CRM: the phone): numbered steps,
 // one line each, that open the right screen at the provider, name what to press there as it is
@@ -59,5 +59,26 @@ export function Field({ name, label, value, onChange, secret, placeholder }: { n
       <span className="text-[12.5px] font-medium text-ink-2">{label}</span>
       <Input name={name} type={secret ? "password" : "text"} autoComplete="off" spellCheck={false} placeholder={placeholder} className="font-mono text-[13px]" {...(onChange ? { value, onChange: (e) => onChange(e.target.value) } : {})} />
     </label>
+  );
+}
+
+// A value to paste at the provider (an address, a name), with a button that copies it.
+export function Copy({ label, value }: { label: string; value: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex max-w-[560px] flex-col gap-1.5">
+      <span className="text-[12.5px] font-medium text-ink-2">{label}</span>
+      <div className="flex items-center gap-2 rounded-[10px] bg-white/[0.06] py-1.5 pr-1.5 pl-3">
+        <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-ink">{value}</code>
+        <button
+          type="button"
+          onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}
+          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-white/[0.1] px-3 text-[12.5px] font-medium text-ink hover:bg-white/[0.16]"
+        >
+          {copied ? <Check size={13} aria-hidden /> : <CopyIcon size={13} aria-hidden />} {copied ? t("Copied", "Copié") : t("Copy", "Copier")}
+        </button>
+      </div>
+    </div>
   );
 }

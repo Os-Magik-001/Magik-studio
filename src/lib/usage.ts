@@ -7,12 +7,13 @@ import { agencyDb } from "@/lib/supabase/agency";
 type TokenUsage = { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
 
 // One answer from Claude to one of the app's agents, for the agency of the request.
-export async function recordTokens(what: string, model: string, usage: TokenUsage | null | undefined, ids: { clientId?: string | null; videoId?: string | null } = {}) {
+// Work done outside a request of the agency's own (a phone company's callback) names it.
+export async function recordTokens(what: string, model: string, usage: TokenUsage | null | undefined, ids: { clientId?: string | null; videoId?: string | null; agencyId?: string } = {}) {
   if (!usage) return;
   try {
     const cacheRead = usage.cache_read_input_tokens ?? 0;
     const cacheWrite = usage.cache_creation_input_tokens ?? 0;
-    await (await agencyDb()).from("usage_events").insert({
+    await (await agencyDb(ids.agencyId)).from("usage_events").insert({
       kind: "ai_tokens",
       quantity: usage.input_tokens + cacheRead + cacheWrite + usage.output_tokens,
       source: "app",

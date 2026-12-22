@@ -9,6 +9,7 @@ import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import { checkAccount, closeLine, isReady, openLine, ownNumbers, phoneLine, saveAccount } from "@/lib/phone/line";
 import { e164 } from "@/lib/phone/number";
 import { voiceToken } from "@/lib/phone/wire";
+import { inOrder } from "@/lib/crm/call-lines";
 import { getT } from "@/lib/i18n-server";
 
 // Calling from the CRM: a studio manager links the studio's phone line, sellers place calls.
@@ -54,6 +55,18 @@ export async function savePhoneNumber(_: ActionResult, formData: FormData): Prom
   return done(t("Saved. Your team can call and text from the CRM.", "Enregistré. Votre équipe peut appeler et texter depuis le CRM."));
 }
 
+// Calls from the CRM recorded, written down and summed up in the contact's file, or not.
+export async function setRecording(on: boolean): Promise<ActionResult> {
+  const t = await getT();
+  const viewer = await manager();
+  if (!viewer) return fail(t("Only a studio manager can change this.", "Seul un gestionnaire du studio peut changer ceci."));
+  const { db } = await crmViewer();
+  const { error } = await db.from("phone_lines").update({ record_calls: on === true, updated_by: viewer.id }).eq("agency_id", viewer.agencyId);
+  if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
+  refresh();
+  return done(on ? t("Calls are recorded from now on.", "Les appels sont enregistrés à partir de maintenant.") : t("Calls are no longer recorded.", "Les appels ne sont plus enregistrés."));
+}
+
 export async function removePhone(): Promise<ActionResult> {
   const t = await getT();
   const viewer = await manager();
@@ -65,7 +78,7 @@ export async function removePhone(): Promise<ActionResult> {
 
 // A seller presses Call. The call is written down with the contact's own number, and the
 // browser gets a pass to place it: Twilio then asks the server whom to ring (/api/phone/dial).
-export async function startCall(leadId: string): Promise<{ error: string } | { callId: string; token: string }> {
+export async function startCall(leadId: string): Promise<{ error: string } | { callId: string; token: string; recorded: boolean }> {
   const { viewer, db } = await crmViewer();
   const t = await getT();
   const [line, contact] = await Promise.all([phoneLine(viewer.agencyId), contactById(db, leadId)]);
@@ -76,7 +89,7 @@ export async function startCall(leadId: string): Promise<{ error: string } | { c
   if (number === line.number) return { error: t("That's the studio's own number.", "C'est le numéro du studio.") };
   const { data, error } = await db.from("phone_calls").insert({ lead_id: contact.id, seller_id: viewer.id, number }).select("id").maybeSingle();
   if (error || !data) return { error: t("Couldn't start the call. Try again.", "Impossible de lancer l'appel. Réessayez.") };
-  return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")) };
+  return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")), recorded: line.recordCalls };
 }
 
 // How a call the viewer placed went, as the phone network says.
@@ -85,4 +98,14 @@ export async function callOutcome(callId: string): Promise<{ status: string; sec
   if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
   const { data } = await db.from("phone_calls").select("status, seconds").eq("id", callId).eq("seller_id", viewer.id).maybeSingle();
   return data;
+}
+
+// What was said on a recorded call, line by line: for a studio manager and the person who called.
+export async function callTranscript(callId: string): Promise<{ who: "seller" | "contact"; said: string }[] | null> {
+  const { viewer, db } = await crmViewer();
+  if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
+  const { data: call } = await db.from("phone_calls").select("seller_id").eq("id", callId).maybeSingle();
+  if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return null;
+  const { data } = await db.from("call_lines").select("track, seq, said, said_at").eq("phone_call_id", callId).limit(2000);
+  return inOrder(data ?? []).map((l) => ({ who: l.track === "seller" ? ("seller" as const) : ("contact" as const), said: l.said }));
 }

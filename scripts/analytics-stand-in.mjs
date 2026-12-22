@@ -33,9 +33,24 @@
 //   /__texts                          what the app sent
 //   /__reply?from=+1...&body=...      someone texts the number (to the number's SmsUrl); &sid= to bring one twice
 //   /__went?sid=SM...&status=...      how a sent text went (to its StatusCallback); &code=30006
+// Recorded calls: a recording of the call is played back (a 3-second tone, with ranges). The app's
+// transcription and recording callbacks are played by the test itself, signed the same way.
+// Zoho CRM (CRM > Zoho), any region: a client ID "1000.…" with any secret not starting "wrong"
+// exists; the sign-in comes straight back; deals have five stages.
+//   /__zoho                  what the app wrote to Zoho
+//   /__zohomandatory?on=1    deals ask for a field the CRM doesn't give (Lead_Source)
+//   /__zohostale?on=1        the next call finds its pass expired (401), once
+// Microsoft 365 (CRM > Emails): any tenant but …0bad exists, a secret starting "wrong" is refused.
+// Each person signs in with the address of their login_hint; their mailbox is kept here.
+//   /__mail?to=...&from=...&subject=...&body=...   an email arrives in "to"'s mailbox
+//   /__mailbox?who=...                             what a mailbox holds
+//   /__msexpire?on=1                               the mailboxes' sign-ins have ended
+//   /__msconsent?on=1                              sign-ins ask for an administrator's consent
+// The Claude API (ANTHROPIC_BASE_URL=http://127.0.0.1:3210/api.anthropic.com): a call summary.
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 
 const PORT = Number(process.argv[2] || 3210);
@@ -418,6 +433,125 @@ function twilio(path, method, auth, body) {
   return [404, { code: 20404, message: "not found", status: 404 }];
 }
 
+// Zoho CRM.
+const zoho = { accounts: [], contacts: [], deals: [], notes: [], revoked: 0 };
+let zohoMandatory = false;
+let zohoStale = false;
+const zohoOk = (id) => ({ data: [{ code: "SUCCESS", status: "success", message: "record added", details: { id } }] });
+function zohoCall(host, path, method, q, auth, body) {
+  if (host.startsWith("accounts.zoho.")) {
+    if (path === "/oauth/v2/token/revoke") { zoho.revoked++; return [200, { status: "success" }]; }
+    if (path !== "/oauth/v2/token") return [404, {}];
+    // Zoho answers token errors with 200.
+    if (!/^1000\./.test(body.client_id ?? "") || String(body.client_secret).startsWith("wrong")) return [200, { error: "invalid_client" }];
+    if (body.grant_type === "authorization_code") return [200, body.code === "z-code" ? { access_token: "z-access", refresh_token: "z-refresh", expires_in: 3600, api_domain: `https://www.zohoapis.${host.slice(14)}`, token_type: "Bearer" } : { error: "invalid_code" }];
+    if (body.grant_type === "refresh_token") return [200, body.refresh_token === "z-refresh" ? { access_token: "z-access-2", expires_in: 3600, token_type: "Bearer" } : { error: "invalid_code" }];
+    return [200, { error: "unsupported_grant_type" }];
+  }
+  if (!["Zoho-oauthtoken z-access", "Zoho-oauthtoken z-access-2"].includes(auth) || (zohoStale && auth === "Zoho-oauthtoken z-access")) {
+    zohoStale = false;
+    return [401, { code: "INVALID_TOKEN", details: {}, message: "invalid oauth token", status: "error" }];
+  }
+  const next = (list, base) => String(base + list.length + 1);
+  if (path === "/crm/v7/org") return [200, { org: [{ company_name: "Techform Inc.", domain_name: "org871234567" }] }];
+  if (path === "/crm/v7/settings/fields" && q.get("module") === "Deals") return [200, { fields: [{ api_name: "Deal_Name" }, { api_name: "Stage", pick_list_values: ["Qualification", "Needs Analysis", "Proposal/Price Quote", "Closed Won", "Closed Lost"].map((v) => ({ display_value: v, actual_value: v })) }] }];
+  const [record] = body.data ?? [];
+  if (path === "/crm/v7/Accounts/upsert") {
+    const found = zoho.accounts.find((a) => a.Account_Name === record.Account_Name);
+    if (found) return [200, zohoOk(found.id)];
+    const id = next(zoho.accounts, 5000000000000);
+    zoho.accounts.push({ id, ...record });
+    return [201, zohoOk(id)];
+  }
+  if (path === "/crm/v7/Contacts/upsert" || (path === "/crm/v7/Contacts" && method === "POST")) {
+    if (!record.Last_Name) return [400, { data: [{ code: "MANDATORY_NOT_FOUND", status: "error", message: "required field not found", details: { api_name: "Last_Name" } }] }];
+    const found = path.endsWith("upsert") && record.Email ? zoho.contacts.find((c) => c.Email === record.Email) : null;
+    if (found) { Object.assign(found, record); return [200, zohoOk(found.id)]; }
+    const id = next(zoho.contacts, 6000000000000);
+    zoho.contacts.push({ id, ...record });
+    return [201, zohoOk(id)];
+  }
+  if (path === "/crm/v7/Contacts" && method === "PUT") {
+    const found = zoho.contacts.find((c) => c.id === record.id);
+    if (!found) return [400, { data: [{ code: "INVALID_DATA", status: "error", message: "the id given seems to be invalid", details: { api_name: "id" } }] }];
+    Object.assign(found, record);
+    return [200, zohoOk(found.id)];
+  }
+  if (path === "/crm/v7/Deals" && method === "POST") {
+    if (zohoMandatory) return [400, { data: [{ code: "MANDATORY_NOT_FOUND", status: "error", message: "required field not found", details: { api_name: "Lead_Source" } }] }];
+    const id = next(zoho.deals, 7000000000000);
+    zoho.deals.push({ id, ...record });
+    return [201, zohoOk(id)];
+  }
+  if (path === "/crm/v7/Deals" && method === "PUT") {
+    const found = zoho.deals.find((d) => d.id === record.id);
+    if (!found) return [400, { data: [{ code: "INVALID_DATA", status: "error", details: { api_name: "id" } }] }];
+    Object.assign(found, record);
+    return [200, zohoOk(found.id)];
+  }
+  const note = /^\/crm\/v7\/Deals\/(\d+)\/Notes$/.exec(path);
+  if (note && method === "POST") { const id = next(zoho.notes, 8000000000000); zoho.notes.push({ id, deal: note[1], ...record }); return [201, zohoOk(id)]; }
+  return [404, { code: "INVALID_URL_PATTERN", status: "error" }];
+}
+
+// Microsoft 365.
+const boxes = new Map();
+const boxOf = (who) => { const k = who.toLowerCase(); if (!boxes.has(k)) boxes.set(k, []); return boxes.get(k); };
+let msExpire = false;
+let msConsent = false;
+let msN = 0;
+const BAD_TENANT = "00000000-0000-0000-0000-000000000bad";
+const graphMessage = (m) => ({ id: m.id, internetMessageId: m.internetMessageId, subject: m.subject, body: { contentType: "text", content: m.body }, from: m.from ? { emailAddress: { address: m.from } } : null, toRecipients: m.to.map((a) => ({ emailAddress: { address: a } })), ccRecipients: [], receivedDateTime: m.at, sentDateTime: m.at, hasAttachments: false, webLink: `https://outlook.office365.com/owa/?ItemID=${m.id}`, isDraft: m.draft });
+function deliverMail(m) {
+  for (const who of [m.from, ...m.to]) if (who) boxOf(who).push({ ...m, id: `AAMk${++msN}`, draft: false });
+}
+function microsoft(host, path, method, q, auth, body) {
+  if (host === "login.microsoftonline.com") {
+    const [, tenant] = path.split("/");
+    if (tenant === BAD_TENANT) return [400, { error: "invalid_request", error_description: "AADSTS90002: Tenant '…0bad' not found." }];
+    if (String(body.client_secret).startsWith("wrong")) return [401, { error: "invalid_client", error_description: "AADSTS7000215: Invalid client secret provided." }];
+    if (body.grant_type === "client_credentials") return [200, { access_token: "ms-app", expires_in: 3599, token_type: "Bearer" }];
+    if (body.grant_type === "authorization_code") {
+      const who = body.code?.startsWith("ms-code:") ? Buffer.from(body.code.slice(8), "base64url").toString() : null;
+      return who ? [200, { access_token: `ms-access:${who}:0`, refresh_token: `ms-refresh:${who}:0`, expires_in: 3599, token_type: "Bearer" }] : [400, { error: "invalid_grant", error_description: "AADSTS70000: bad code" }];
+    }
+    if (body.grant_type === "refresh_token") {
+      if (msExpire) return [400, { error: "invalid_grant", error_description: "AADSTS50173: The provided grant has expired due to it being revoked." }];
+      const [, who, n] = String(body.refresh_token).split(":");
+      return [200, { access_token: `ms-access:${who}:${Number(n) + 1}`, refresh_token: `ms-refresh:${who}:${Number(n) + 1}`, expires_in: 3599, token_type: "Bearer" }];
+    }
+    return [400, { error: "unsupported_grant_type" }];
+  }
+  const who = /^Bearer ms-access:([^:]+):/.exec(auth ?? "")?.[1];
+  if (!who || msExpire) return [401, { error: { code: "InvalidAuthenticationToken", message: "Access token has expired or is not yet valid." } }];
+  if (path === "/v1.0/me") return [200, { mail: who, userPrincipalName: who }];
+  const box = boxOf(who);
+  if (path === "/v1.0/me/messages" && method === "GET") {
+    let list = box.filter((m) => !m.draft);
+    const search = /participants:([^"]+)/.exec(q.get("$search") ?? "")?.[1]?.toLowerCase();
+    if (search) list = list.filter((m) => [m.from, ...m.to].includes(search));
+    const since = /receivedDateTime ge (\S+)/.exec(q.get("$filter") ?? "")?.[1];
+    if (since) list = list.filter((m) => m.at >= since);
+    list = [...list].sort((a, b) => a.at.localeCompare(b.at));
+    return [200, { value: list.slice(0, Number(q.get("$top") ?? 10)).map(graphMessage) }];
+  }
+  if (path === "/v1.0/me/messages" && method === "POST") {
+    const m = { id: `AAMk${++msN}`, internetMessageId: `<draft${msN}@stand-in>`, subject: body.subject, body: body.body?.content ?? "", from: who, to: (body.toRecipients ?? []).map((r) => r.emailAddress.address.toLowerCase()), at: new Date().toISOString(), draft: true };
+    box.push(m);
+    return [201, graphMessage(m)];
+  }
+  const send = /^\/v1\.0\/me\/messages\/([^/]+)\/send$/.exec(path);
+  if (send && method === "POST") {
+    const m = box.find((x) => x.id === decodeURIComponent(send[1]));
+    if (!m) return [404, { error: { code: "ErrorItemNotFound" } }];
+    m.draft = false;
+    m.at = new Date().toISOString();
+    for (const to of m.to) boxOf(to).push({ ...m, id: `AAMk${++msN}` });
+    return [202, null];
+  }
+  return [404, { error: { code: "ResourceNotFound" } }];
+}
+
 http.createServer(async (req, res) => {
   let raw = "";
   for await (const c of req) raw += c;
@@ -455,6 +589,63 @@ http.createServer(async (req, res) => {
     msg.status = q.get("status") || "delivered";
     const fields = { AccountSid: `AC${"0".repeat(32)}`, MessageSid: msg.sid, MessageStatus: msg.status, To: msg.to, From: msg.from, ...(q.get("code") ? { ErrorCode: q.get("code") } : {}) };
     return json(res, { sent: fields, app: await playBack(msg.callback, fields) });
+  }
+  if (host === "__zoho") return json(res, zoho);
+  if (host === "__zohomandatory") { zohoMandatory = q.get("on") === "1"; return json(res, { zohoMandatory }); }
+  if (host === "__zohostale") { zohoStale = q.get("on") === "1"; return json(res, { zohoStale }); }
+  if (host === "__mail") {
+    deliverMail({ internetMessageId: `<in${Date.now()}${Math.random()}@stand-in>`, subject: q.get("subject") ?? "Re: Votre soumission", body: q.get("body") ?? "Merci, ça me convient.", from: (q.get("from") ?? "").toLowerCase(), to: [(q.get("to") ?? "").toLowerCase()], at: q.get("at") ?? new Date().toISOString() });
+    return json(res, { ok: true });
+  }
+  if (host === "__mailbox") return json(res, boxOf(q.get("who") ?? ""));
+  if (host === "__msexpire") { msExpire = q.get("on") === "1"; return json(res, { msExpire }); }
+  if (host === "__msconsent") { msConsent = q.get("on") === "1"; return json(res, { msConsent }); }
+  if (host.startsWith("accounts.zoho.") || host.startsWith("www.zohoapis.")) {
+    if (path === "/oauth/v2/auth") {
+      const back = new URL(q.get("redirect_uri"));
+      back.searchParams.set("state", q.get("state"));
+      if (deny) back.searchParams.set("error", "access_denied");
+      else { back.searchParams.set("code", "z-code"); back.searchParams.set("location", "ca"); back.searchParams.set("accounts-server", "https://evil.test"); }
+      res.writeHead(302, { location: back.toString() });
+      return res.end();
+    }
+    const [code, out] = zohoCall(host, path, req.method, q, req.headers.authorization, (req.headers["content-type"] ?? "").includes("json") ? JSON.parse(raw || "{}") : Object.fromEntries(new URLSearchParams(raw)));
+    return json(res, out, code);
+  }
+  if (host === "login.microsoftonline.com" && path.endsWith("/oauth2/v2.0/authorize")) {
+    const back = new URL(q.get("redirect_uri"));
+    back.searchParams.set("state", q.get("state"));
+    if (deny) { back.searchParams.set("error", "access_denied"); back.searchParams.set("error_description", "AADSTS65004: User declined to consent."); }
+    else if (msConsent) { back.searchParams.set("error", "consent_required"); back.searchParams.set("error_description", "AADSTS65001: The user or administrator has not consented to use the application."); }
+    else back.searchParams.set("code", `ms-code:${Buffer.from(q.get("login_hint") || "someone@tf.test").toString("base64url")}`);
+    res.writeHead(302, { location: back.toString() });
+    return res.end();
+  }
+  if (host === "login.microsoftonline.com" || host === "graph.microsoft.com") {
+    const [code, out] = microsoft(host, path, req.method, q, req.headers.authorization, (req.headers["content-type"] ?? "").includes("json") ? JSON.parse(raw || "{}") : Object.fromEntries(new URLSearchParams(raw)));
+    if (out === null) { res.writeHead(code); return res.end(); }
+    return json(res, out, code);
+  }
+  if (host === "api.anthropic.com" && path === "/v1/messages") {
+    const asked = JSON.parse(raw || "{}");
+    const said = JSON.stringify(asked.messages ?? []);
+    const fr = /fr/.test(said.slice(0, 400)) || said.includes("Bonjour");
+    return json(res, { id: "msg_standin", type: "message", role: "assistant", model: asked.model, content: [{ type: "text", text: JSON.stringify(fr ? { points: ["Veut refaire sa toiture au printemps.", "Budget autour de 12 000 $."], next: "Envoyer la soumission vendredi." } : { points: ["Wants a new roof in the spring.", "Budget around $12,000."], next: "Send the quote Friday." }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 420, output_tokens: 60 } });
+  }
+  // A recording, played with ranges as the phone company does.
+  if (host === "api.twilio.com" && /\/Recordings\/RE[0-9a-f]{32}\.mp3$/.test(path)) {
+    const sid = /^\/2010-04-01\/Accounts\/(AC[0-9a-f]{32})\//.exec(path)?.[1];
+    if (!sid || req.headers.authorization !== `Basic ${Buffer.from(`${sid}:${"0".repeat(32)}`).toString("base64")}`) return json(res, { code: 20003, message: "Authenticate", status: 401 }, 401);
+    const audio = readFileSync(process.env.STAND_IN_TONE ?? new URL("./stand-in-tone.mp3", import.meta.url));
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? "");
+    if (range) {
+      const from = Number(range[1]);
+      const to = Math.min(range[2] ? Number(range[2]) : audio.length - 1, audio.length - 1);
+      res.writeHead(206, { "content-type": "audio/mpeg", "content-length": String(to - from + 1), "content-range": `bytes ${from}-${to}/${audio.length}`, "accept-ranges": "bytes" });
+      return res.end(audio.subarray(from, to + 1));
+    }
+    res.writeHead(200, { "content-type": "audio/mpeg", "content-length": String(audio.length), "accept-ranges": "bytes" });
+    return res.end(audio);
   }
   if (host === "api.twilio.com") {
     const [code, body] = twilio(path, req.method, req.headers.authorization, Object.fromEntries(new URLSearchParams(raw)));

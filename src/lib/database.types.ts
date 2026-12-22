@@ -852,6 +852,51 @@ export type Database = {
           },
         ]
       }
+      call_lines: {
+        Row: {
+          agency_id: string
+          id: string
+          phone_call_id: string
+          said: string
+          said_at: string
+          seq: number
+          track: string
+        }
+        Insert: {
+          agency_id?: string
+          id?: string
+          phone_call_id: string
+          said: string
+          said_at?: string
+          seq: number
+          track: string
+        }
+        Update: {
+          agency_id?: string
+          id?: string
+          phone_call_id?: string
+          said?: string
+          said_at?: string
+          seq?: number
+          track?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "call_lines_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "call_lines_phone_call_id_fkey"
+            columns: ["phone_call_id"]
+            isOneToOne: false
+            referencedRelation: "phone_calls"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_inspirations: {
         Row: {
           agency_id: string
@@ -1907,6 +1952,82 @@ export type Database = {
           },
         ]
       }
+      lead_emails: {
+        Row: {
+          agency_id: string
+          attachments: number
+          body: string | null
+          created_at: string
+          direction: string
+          from_address: string | null
+          id: string
+          internet_id: string
+          lead_id: string
+          link: string | null
+          message_id: string | null
+          sent_at: string
+          subject: string | null
+          to_addresses: string[]
+          user_id: string | null
+        }
+        Insert: {
+          agency_id?: string
+          attachments?: number
+          body?: string | null
+          created_at?: string
+          direction: string
+          from_address?: string | null
+          id?: string
+          internet_id: string
+          lead_id: string
+          link?: string | null
+          message_id?: string | null
+          sent_at: string
+          subject?: string | null
+          to_addresses?: string[]
+          user_id?: string | null
+        }
+        Update: {
+          agency_id?: string
+          attachments?: number
+          body?: string | null
+          created_at?: string
+          direction?: string
+          from_address?: string | null
+          id?: string
+          internet_id?: string
+          lead_id?: string
+          link?: string | null
+          message_id?: string | null
+          sent_at?: string
+          subject?: string | null
+          to_addresses?: string[]
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_emails_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_emails_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_emails_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_messages: {
         Row: {
           agency_id: string
@@ -2056,6 +2177,7 @@ export type Database = {
           last_contact_at: string | null
           last_name: string | null
           locale: string
+          mail_read_at: string | null
           notes: string | null
           owner_id: string | null
           pack_id: string | null
@@ -2064,11 +2186,15 @@ export type Database = {
           score: number
           source: string | null
           status: string
-          tier: string
           texts_stopped_at: string | null
+          tier: string
           updated_at: string
           value_cents: number | null
           wants_call: boolean
+          zoho_contact_id: string | null
+          zoho_deal_id: string | null
+          zoho_problem: string | null
+          zoho_sent_at: string | null
         }
         Insert: {
           agency_id?: string
@@ -2085,6 +2211,7 @@ export type Database = {
           last_contact_at?: string | null
           last_name?: string | null
           locale?: string
+          mail_read_at?: string | null
           notes?: string | null
           owner_id?: string | null
           pack_id?: string | null
@@ -2093,11 +2220,15 @@ export type Database = {
           score?: number
           source?: string | null
           status?: string
-          tier?: string
           texts_stopped_at?: string | null
+          tier?: string
           updated_at?: string
           value_cents?: number | null
           wants_call?: boolean
+          zoho_contact_id?: string | null
+          zoho_deal_id?: string | null
+          zoho_problem?: string | null
+          zoho_sent_at?: string | null
         }
         Update: {
           agency_id?: string
@@ -2114,6 +2245,7 @@ export type Database = {
           last_contact_at?: string | null
           last_name?: string | null
           locale?: string
+          mail_read_at?: string | null
           notes?: string | null
           owner_id?: string | null
           pack_id?: string | null
@@ -2122,11 +2254,15 @@ export type Database = {
           score?: number
           source?: string | null
           status?: string
-          tier?: string
           texts_stopped_at?: string | null
+          tier?: string
           updated_at?: string
           value_cents?: number | null
           wants_call?: boolean
+          zoho_contact_id?: string | null
+          zoho_deal_id?: string | null
+          zoho_problem?: string | null
+          zoho_sent_at?: string | null
         }
         Relationships: [
           {
@@ -2155,6 +2291,105 @@ export type Database = {
             columns: ["pack_id"]
             isOneToOne: false
             referencedRelation: "packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mail_apps: {
+        Row: {
+          agency_id: string
+          client_id: string
+          client_secret: string
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          agency_id?: string
+          client_id: string
+          client_secret: string
+          tenant_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          agency_id?: string
+          client_id?: string
+          client_secret?: string
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_apps_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mail_apps_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mail_boxes: {
+        Row: {
+          access_token: string | null
+          access_until: string | null
+          address: string
+          agency_id: string
+          created_at: string
+          problem: string | null
+          problem_at: string | null
+          read_until: string | null
+          refresh_token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token?: string | null
+          access_until?: string | null
+          address: string
+          agency_id?: string
+          created_at?: string
+          problem?: string | null
+          problem_at?: string | null
+          read_until?: string | null
+          refresh_token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string | null
+          access_until?: string | null
+          address?: string
+          agency_id?: string
+          created_at?: string
+          problem?: string | null
+          problem_at?: string | null
+          read_until?: string | null
+          refresh_token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_boxes_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "mail_boxes_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2452,9 +2687,13 @@ export type Database = {
           lead_id: string
           number: string
           provider_sid: string | null
+          recording_seconds: number | null
+          recording_sid: string | null
           seconds: number
           seller_id: string | null
           status: string
+          summary: string | null
+          summary_state: string | null
         }
         Insert: {
           agency_id?: string
@@ -2464,9 +2703,13 @@ export type Database = {
           lead_id: string
           number: string
           provider_sid?: string | null
+          recording_seconds?: number | null
+          recording_sid?: string | null
           seconds?: number
           seller_id?: string | null
           status?: string
+          summary?: string | null
+          summary_state?: string | null
         }
         Update: {
           agency_id?: string
@@ -2476,9 +2719,13 @@ export type Database = {
           lead_id?: string
           number?: string
           provider_sid?: string | null
+          recording_seconds?: number | null
+          recording_sid?: string | null
           seconds?: number
           seller_id?: string | null
           status?: string
+          summary?: string | null
+          summary_state?: string | null
         }
         Relationships: [
           {
@@ -2515,8 +2762,9 @@ export type Database = {
           key_sid: string | null
           number: string | null
           number_sid: string | null
-          trial: boolean
+          record_calls: boolean
           texts_ready: boolean
+          trial: boolean
           updated_at: string
           updated_by: string | null
         }
@@ -2530,8 +2778,9 @@ export type Database = {
           key_sid?: string | null
           number?: string | null
           number_sid?: string | null
-          trial?: boolean
+          record_calls?: boolean
           texts_ready?: boolean
+          trial?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -2545,8 +2794,9 @@ export type Database = {
           key_sid?: string | null
           number?: string | null
           number_sid?: string | null
-          trial?: boolean
+          record_calls?: boolean
           texts_ready?: boolean
+          trial?: boolean
           updated_at?: string
           updated_by?: string | null
         }
@@ -3663,6 +3913,69 @@ export type Database = {
           {
             foreignKeyName: "videos_videographer_id_fkey"
             columns: ["videographer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zoho_links: {
+        Row: {
+          access_token: string | null
+          access_until: string | null
+          account_name: string | null
+          agency_id: string
+          client_id: string
+          client_secret: string
+          connected_at: string | null
+          org: string | null
+          quote_stage: string | null
+          refresh_token: string | null
+          region: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          access_token?: string | null
+          access_until?: string | null
+          account_name?: string | null
+          agency_id?: string
+          client_id: string
+          client_secret: string
+          connected_at?: string | null
+          org?: string | null
+          quote_stage?: string | null
+          refresh_token?: string | null
+          region: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          access_token?: string | null
+          access_until?: string | null
+          account_name?: string | null
+          agency_id?: string
+          client_id?: string
+          client_secret?: string
+          connected_at?: string | null
+          org?: string | null
+          quote_stage?: string | null
+          refresh_token?: string | null
+          region?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zoho_links_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "zoho_links_updated_by_fkey"
+            columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]

@@ -27,7 +27,7 @@ const PERIODS = [
   { key: "30", label: l("30 days", "30 jours"), days: 30 },
 ] as const;
 // How each result is drawn in a caller's bar: what went well, what needs another try, what ended.
-const SHADE: Record<Outcome, string> = { booked: "var(--success)", talked: "var(--accent)", call_back: "var(--warning)", voicemail: "rgba(255,255,255,0.42)", no_answer: "rgba(255,255,255,0.24)", not_interested: "var(--danger)", wrong_number: "rgba(255,255,255,0.12)" };
+const SHADE: Record<Outcome, string> = { booked: "var(--success)", talked: "var(--accent)", call_back: "var(--warning)", voicemail: "rgba(255,255,255,0.42)", no_answer: "rgba(255,255,255,0.24)", not_interested: "var(--danger)", not_qualified: "rgba(235,98,99,0.55)", wrong_number: "rgba(255,255,255,0.12)" };
 
 // The calls. A seller sees their own, with what the manager said about them. The manager sees
 // every caller: how many calls, how they ended, how long they talked, and each call, to comment.

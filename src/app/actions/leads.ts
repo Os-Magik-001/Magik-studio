@@ -14,7 +14,7 @@ import { getT } from "@/lib/i18n-server";
 
 const EMAIL = /^\S+@\S+\.\S+$/;
 const UUID = /^[0-9a-f-]{36}$/i;
-const STATUSES = ["new", "contacted", "call_booked", "won", "lost"];
+const STATUSES = ["new", "contacted", "call_booked", "quote", "won", "lost", "unqualified"];
 const TIMES = ["morning", "afternoon", "evening"];
 
 // The last step of the quiz: who the map is for. Saves the lead with its score and tells sales.

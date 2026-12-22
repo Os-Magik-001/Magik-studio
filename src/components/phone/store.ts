@@ -19,6 +19,8 @@ export type PhoneCall = {
   // How long they talked, once it is over.
   seconds: number;
   muted: boolean;
+  // The studio records its calls: the contact is told, the caller sees it.
+  recorded: boolean;
   // How it ended, from the phone network: completed, no_answer, busy, failed.
   result: string | null;
   problem: L | string | null;
@@ -147,7 +149,7 @@ const finish = async (problem: L | string | null = null) => {
 export async function dial(target: { id: string; name: string }) {
   if (onTheLine(current)) return;
   const mine = ++turn;
-  set({ leadId: target.id, name: target.name, phase: "opening", callId: null, answeredAt: null, seconds: 0, muted: false, result: null, problem: null });
+  set({ leadId: target.id, name: target.name, phase: "opening", callId: null, answeredAt: null, seconds: 0, muted: false, recorded: false, result: null, problem: null });
   const stillOn = () => mine === turn && onTheLine(current);
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") return void finish(NO_CALLS);
   try {
@@ -168,7 +170,7 @@ export async function dial(target: { id: string; name: string }) {
     const [sdk, start] = await Promise.all([import("@twilio/voice-sdk"), startCall(target.id)]);
     if (!stillOn()) return;
     if ("error" in start) return void finish(start.error);
-    change({ callId: start.callId });
+    change({ callId: start.callId, recorded: start.recorded });
     // The library asks for the microphone again: it gets the one already open.
     let given = false;
     const mic = (constraints: MediaStreamConstraints) => {

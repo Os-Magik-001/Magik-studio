@@ -2,14 +2,16 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { bookingCalendar, busyFor, contactById, crmViewer, sellers, slugOf } from "@/lib/crm/data";
 import { isFree, validZone } from "@/lib/crm/slots";
-import { DAYS, LENGTHS, OUTCOMES, fullName, isOutcome, isStage, minutesOf, type Hours } from "@/lib/crm/types";
+import { DAYS, LENGTHS, OUTCOMES, fullName, isClosed, isOutcome, isStage, minutesOf, type Hours } from "@/lib/crm/types";
 import { getT } from "@/lib/i18n-server";
+import { sendOnQuote } from "@/lib/crm/zoho";
 
 // The CRM's actions. Everything a seller does to a contact goes through crmViewer() (the studio
 // manager and sellers only). Booking a call from a seller's public link is the one thing
@@ -61,11 +63,17 @@ export async function saveContact(_: ActionResult, formData: FormData): Promise<
 
 // A contact moves to another column of the pipeline.
 export async function moveContact(leadId: string, stage: string): Promise<ActionResult> {
-  const { db } = await crmViewer();
+  const { viewer, db } = await crmViewer();
   const t = await getT();
   if (!UUID.test(leadId) || !isStage(stage)) return fail(t("Pick where this contact stands.", "Choisissez où en est ce contact."));
-  const { error } = await db.from("leads").update({ status: stage, ...(stage === "won" || stage === "lost" ? { follow_up_at: null } : {}) }).eq("id", leadId);
+  const { data: before } = await db.from("leads").select("status").eq("id", leadId).maybeSingle();
+  const { error } = await db.from("leads").update({ status: stage, ...(isClosed(stage) ? { follow_up_at: null } : {}) }).eq("id", leadId);
   if (error) return fail(t("Couldn't move it.", "Impossible de le déplacer."));
+  // A quote went out: the contact goes to the studio's Zoho, for the invoicing done there.
+  if (stage === "quote" && before?.status !== "quote") {
+    const agencyId = viewer.agencyId;
+    after(() => sendOnQuote(agencyId, leadId));
+  }
   refresh();
   return done();
 }
@@ -110,9 +118,11 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
   if (error?.code === "23505") return fail(t("This call is already saved.", "Cet appel est déjà enregistré."));
   if (error) return fail(t("Couldn't save the call.", "Impossible d'enregistrer l'appel."));
 
-  // A deal already won or lost keeps its place, except that a meeting or a clear no says more.
-  const settled = contact.status === "won" || contact.status === "lost";
-  const status = outcome.id === "booked" ? "call_booked" : outcome.id === "not_interested" ? "lost" : settled || !outcome.stage ? contact.status : contact.status === "new" ? "contacted" : contact.status;
+  // A deal already settled keeps its place, except that a meeting or a clear no says more; a
+  // meeting doesn't take back a quote already sent.
+  const settled = isClosed(contact.status);
+  const status =
+    outcome.id === "booked" ? (contact.status === "quote" ? "quote" : "call_booked") : outcome.id === "not_interested" ? "lost" : outcome.id === "not_qualified" ? "unqualified" : settled || !outcome.stage ? contact.status : contact.status === "new" ? "contacted" : contact.status;
   const followUp = outcome.again && report.followUpAt ? future(report.followUpAt) : null;
   await db.from("leads").update({ status, last_contact_at: now, follow_up_at: followUp, owner_id: contact.ownerId ?? viewer.id }).eq("id", contact.id);
 

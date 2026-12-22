@@ -10,6 +10,10 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (n.kind === "crm_meta_ended") return role === "admin" ? "/crm/ads" : null;
   // A contact texted the studio's number.
   if (n.kind === "crm_text") return role === "admin" || role === "seller" ? "/crm/messages?show=unread" : null;
+  // A contact at the quote stage didn't reach Zoho: the list of what didn't go, for a manager.
+  if (n.kind === "crm_zoho") return role === "admin" ? "/crm/zoho" : role === "seller" ? "/crm" : null;
+  // Someone's mailbox stopped answering: where they sign in again.
+  if (n.kind === "crm_mail_ended") return role === "admin" || role === "seller" ? "/crm/mail" : null;
   if (n.kind.startsWith("crm")) return role === "admin" || role === "seller" ? "/crm" : null;
   if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   // A connection to Instagram, Facebook or Google ended: where it is connected again.
