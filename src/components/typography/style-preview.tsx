@@ -96,13 +96,14 @@ export const StyleTile = memo(function StyleTile({ look, name, on, onPick, tall 
   const t = useT();
   const s = sample(t.lang === "fr");
   const { background } = look.colors;
+  // The padding holds the chosen style's ring: content-visibility cuts what goes past the button.
   return (
     <button
       type="button"
       aria-pressed={on}
       aria-label={name}
       onClick={onPick}
-      className="group flex flex-col gap-1.5 text-left outline-none [content-visibility:auto] [contain-intrinsic-size:auto_150px]"
+      className="group -m-1.5 flex flex-col gap-1.5 p-1.5 text-left outline-none [content-visibility:auto] [contain-intrinsic-size:auto_162px]"
     >
       <span
         aria-hidden

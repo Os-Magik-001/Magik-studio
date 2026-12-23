@@ -189,8 +189,8 @@ export function Editor({ data, back, actions, footage }: { data: EditorData; bac
               <div className="lg-pop absolute inset-x-3 bottom-3 z-20 mx-auto flex max-w-md items-center gap-3 rounded-full py-2 pr-2 pl-4 text-[13px]" role="status">
                 <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-ink">
-                  {job.state === "queued" ? t("Waiting for the engine", "En attente du moteur") : t(`Making v${newest.number + 1}`, `Création de la v${newest.number + 1}`)}
-                  {job.state === "running" && job.progress && <span className="text-muted"> · {job.progress}</span>}
+                  {job.state === "queued" ? t("Waiting for the engine", "En attente du moteur") : job.made ? t(`v${newest.number} is here. Drawing its timeline…`, `La v${newest.number} est là. Dernière étape : sa ligne de temps…`) : t(`Making v${newest.number + 1}`, `Création de la v${newest.number + 1}`)}
+                  {job.state === "running" && !job.made && job.progress && <span className="text-muted"> · {job.progress}</span>}
                 </span>
                 <form action={cancelEditJob}>
                   <input type="hidden" name="jobId" value={job.id} />
@@ -292,7 +292,7 @@ export function Editor({ data, back, actions, footage }: { data: EditorData; bac
               {error && <p className="text-[12.5px] text-danger">{error}</p>}
               <Button type="button" variant="primary" disabled={!count || sending || busy} onClick={make} className="w-full">
                 <Sparkles size={15} aria-hidden />
-                {sending ? t("Sending…", "Envoi…") : busy ? t("The engine is on it", "Le moteur s'en occupe") : t("Make the changes", "Faire les changements")}
+                {sending ? t("Sending…", "Envoi…") : busy ? (job.made ? t("Almost ready", "Presque prêt") : t("The engine is on it", "Le moteur s'en occupe")) : t("Make the changes", "Faire les changements")}
                 {count > 0 && !busy && <span className="ml-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-black/20 px-1.5 text-[11.5px] tabular-nums">{count}</span>}
               </Button>
             </div>

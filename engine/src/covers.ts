@@ -332,7 +332,11 @@ export async function drawCover(input: CoverInput): Promise<Cover> {
 
   // Boxed: each line on its own strip of the highlight color.
   const { highlight, background } = look.colors;
-  const text = readableOn(highlight, luminance(...rgb(highlight)) > 0.35 ? (luminance(...rgb(background)) < 0.2 ? background : "#141413") : title);
+  // The strip may be a gradient: the words have to read on every part of it.
+  const strips = (look.gradients?.highlight?.stops ?? [highlight]).map((c) => luminance(...rgb(c)));
+  const legible = (c: string) => Math.min(...strips.map((s) => ratio(luminance(...rgb(c)), s)));
+  const dark = luminance(...rgb(background)) < 0.2 ? background : "#141413";
+  const text = (strips.reduce((a, b) => a + b, 0) / strips.length > 0.35 ? [dark, title] : [title, dark]).find((c) => legible(c) >= 3) ?? (legible("#141413") >= legible("#FFFFFF") ? "#141413" : "#FFFFFF");
   const padX = b.cap * 0.34;
   let top = y;
   if (b.lead) {
@@ -354,7 +358,7 @@ export async function drawCover(input: CoverInput): Promise<Cover> {
     ctx.fillText(line.text, lx, base);
   });
   if (b.lead) drawBlock(ctx, look, { ...b, lines: [] }, x, y, spot.side, { title: null });
-  return done("boxed", ratio(luminance(...rgb(text)), luminance(...rgb(highlight))), { x: spot.x, y: spot.y, w: b.w / W, h: b.h / H });
+  return done("boxed", legible(text), { x: spot.x, y: spot.y, w: b.w / W, h: b.h / H });
 }
 
 // A cloud under the words that fades out well before its edge shows.

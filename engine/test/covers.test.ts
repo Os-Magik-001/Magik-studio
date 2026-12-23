@@ -56,6 +56,12 @@ test("every shape of video gets a cover of its own size; no words, no text", asy
   assert.equal(alone.layout, "plain");
 });
 
+test("words on a strip read on every part of its gradient", async () => {
+  const warm = { ...look, colors: { ...look.colors, title: "#FFF0DE", highlight: "#FF6A3D", background: "#4A0F0A" }, gradients: { highlight: { stops: ["#FFF7B0", "#FFE95E", "#FFCF1F"], angle: 180 } } };
+  const c = await drawCover({ frame: busy, faces: [], look: warm, words: { lead: "", main: "Tacos de minuit", accent: "" }, layout: "boxed", aspect: "9:16", W: 1080, H: 1920 });
+  assert.ok((c.contrast ?? 0) >= 4.5, `contrast ${c.contrast}`);
+});
+
 test("a line keeps its unit, and accents get their room", () => {
   const ctx = createCanvas(1080, 1920).getContext("2d");
   const price = typeset(ctx, look, { lead: "", main: "Une terrasse à 8 500 $", accent: "" }, 1080, 1920, { w: 850, h: 500, most: 0.09 })!;

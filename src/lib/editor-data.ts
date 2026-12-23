@@ -38,7 +38,8 @@ export type EditorData = {
   versions: EditorVersion[];
   covers: EditorCover[];
   coverJob: { state: "busy" | "failed"; progress: string | null; error: string | null } | null;
-  job: { id: string; state: "queued" | "running" | "failed"; progress: string | null; error: string | null } | null;
+  // made: its version is there already, only the timeline is left.
+  job: { id: string; state: "queued" | "running" | "failed"; made?: boolean; progress: string | null; error: string | null } | null;
   style: StyleChoice;
 };
 
@@ -124,7 +125,7 @@ export async function editorData(video: EditorVideo, studio: string, lang: Lang)
           ? { state: "failed", progress: null, error: friendlyError(making.error, lang) }
           : null,
     job: open
-      ? { id: open.id, state: open.status === "queued" ? "queued" : "running", progress: open.progress, error: null }
+      ? { id: open.id, state: open.status === "queued" ? "queued" : "running", made: open.status === "running" && !!latest && latest.created_at > open.created_at, progress: open.progress, error: null }
       : failed
         ? { id: failed.id, state: "failed", progress: null, error: friendlyError(failed.error, lang) }
         : null,
