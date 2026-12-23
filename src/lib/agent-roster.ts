@@ -1,7 +1,7 @@
 import { l, type L } from "@/lib/i18n";
 
 // The studio's agents as the app names them, everywhere: the Agents graph, the client's
-// Production panel and the pipeline. `skills`: the key their skills use (engine/skills).
+// Production page and the pipeline. `skills`: the key their skills use (engine/skills).
 
 export type RosterKey = "strategist" | "researcher" | "planner" | "scriptwriter" | "motion" | "sound" | "engine";
 

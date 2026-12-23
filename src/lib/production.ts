@@ -16,6 +16,7 @@ import { getAgency } from "@/lib/brand-server";
 import { getLang } from "@/lib/i18n-server";
 import { isLang, type Lang } from "@/lib/i18n";
 import { fontName, parseBrandType } from "@/lib/typography";
+import { MAX_PLAN, planMonthStart } from "@/lib/production-steps";
 
 // Production: what happens once a client is onboarded. The studio's agents work in the
 // background, one run at a time per worker, so a month of scripts never hits a request's time
@@ -239,7 +240,7 @@ async function plan(run: Run, db: Db, asked: number | null) {
   ]);
   if (!client) throw new Error("Client not found.");
   if (!strategy) throw new Error("Run the brand strategist first: the plan builds on the strategy.");
-  const count = Math.max(1, Math.min(12, asked ?? client.pack?.videos_per_month ?? 4));
+  const count = Math.max(1, Math.min(MAX_PLAN, asked ?? client.pack?.videos_per_month ?? 4));
   await progress(db, run.id, `Planning ${count} video${count > 1 ? "s" : ""}`);
   const result = await runContentPlanner({
     clientName: client.name,
@@ -254,10 +255,8 @@ async function plan(run: Run, db: Db, asked: number | null) {
   return result satisfies ContentPlan;
 }
 
-// The month being planned: this one until the 20th, then the next.
 export function planMonthLabel(date = new Date()) {
-  const d = new Date(date.getFullYear(), date.getMonth() + (date.getDate() > 20 ? 1 : 0), 1);
-  return d.toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+  return planMonthStart(date).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
 }
 
 // ---------------------------------------------------------------- telling the studio
@@ -289,7 +288,7 @@ async function afterRun(run: Run, db: Db) {
     await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the brand strategy is ready`, body: "The trend research is running on the edit engine. Next: plan the month." });
   } else if (run.agent === "planner") {
     const who = await studioFor(run.client_id, run.requested_by);
-    await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the month is planned`, body: "Pick the ideas to turn into videos on the client's Production panel." });
+    await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the month is planned`, body: "Pick the ideas to turn into videos on the client's Production page." });
   } else if (run.agent === "scriptwriter") {
     // One message when the last script of a batch is written.
     const { count } = await db.from("agent_runs").select("id", { count: "exact", head: true }).eq("client_id", run.client_id).eq("agent", "scriptwriter").in("status", ["queued", "running"]);

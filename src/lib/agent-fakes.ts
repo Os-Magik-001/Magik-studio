@@ -67,7 +67,7 @@ function strategy(name: string) {
 }
 
 function plan(prompt: string) {
-  const count = Math.max(1, Math.min(12, Number(pick(prompt, /Plan (\d+) video/, "4"))));
+  const count = Math.max(1, Math.min(30, Number(pick(prompt, /Plan (\d+) video/, "4"))));
   const month = pick(prompt, /video[s]? for ([^.]+)\./, "this month");
   return {
     summary: `A month built on the 4 a.m. ritual: two craft videos to earn trust, one people story to bring the regulars in, and the seasonal launch with a clear pre-order call to action.`,

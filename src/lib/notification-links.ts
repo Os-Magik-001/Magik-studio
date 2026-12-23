@@ -32,7 +32,7 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (!n.video_id && n.client_id) {
     if (role === "client") return "/pipeline";
     if (role === "videographer") return "/shoots";
-    if (role === "admin" || role === "editor") return `/clients/${n.client_id}#production`;
+    if (role === "admin" || role === "editor") return `/clients/${n.client_id}/production`;
     return role === "seller" ? "/onboarding" : null;
   }
   if (!n.video_id) return n.kind.startsWith("onboarding") && (role === "admin" || role === "seller") ? "/onboarding" : null;

@@ -8,6 +8,7 @@ import { notConnected } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
 import { asPlan, type PlanIdea } from "@/lib/agent-types";
 import { answeredCount, readAnswers } from "@/lib/questionnaire";
+import { MAX_PLAN } from "@/lib/production-steps";
 import { queueRuns, startProduction, startWorkers } from "@/lib/production";
 import { approveInClientsPlace } from "@/lib/scripts";
 import { deliver } from "@/lib/notify";
@@ -17,7 +18,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getT } from "@/lib/i18n-server";
 
-// The client's Production panel: each step of making the month's videos is one click, and the
+// The client's Production page: each step of making the month's videos is one click, and the
 // agents do the work in the background (@/lib/production).
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -61,7 +62,7 @@ export async function planMonth(_: ActionResult, formData: FormData): Promise<Ac
   const client = await visibleClient(text(formData, "clientId"));
   if (!client) return fail(t("Client not found.", "Client introuvable."));
   const count = Math.round(Number(text(formData, "count")));
-  if (!(count >= 1 && count <= 12)) return fail(t("Plan between 1 and 12 videos.", "Planifiez entre 1 et 12 vidéos."));
+  if (!(count >= 1 && count <= MAX_PLAN)) return fail(t(`Plan between 1 and ${MAX_PLAN} videos.`, `Planifiez entre 1 et ${MAX_PLAN} vidéos.`));
   const { data: strategy } = await (await agencyDb()).from("brand_strategies").select("client_id").eq("client_id", client.id).maybeSingle();
   if (!strategy) return fail(t("Run the brand strategist first: the plan builds on the strategy.", "Lancez d'abord le stratège de marque : le plan part de la stratégie."));
   if ((await openRuns(client.id, "planner")).length) return fail(t("The content planner is already planning.", "Le planificateur de contenu planifie déjà."));
@@ -226,7 +227,7 @@ export async function approveScriptsForClient(_: ActionResult, formData: FormDat
   if (approved === null) return fail(t("Couldn't approve the scripts.", "Impossible d'approuver les scripts."));
   if (!approved.length) return fail(t("No finished script is waiting for approval.", "Aucun script terminé n'attend d'approbation."));
   refresh();
-  return done(t(`${plural(approved.length, "script")} approved without the client. Schedule the shoot below.`, `${fr(approved.length, "script approuvé", "scripts approuvés")} sans le client. Planifiez le tournage ci-dessous.`));
+  return done(t(`${plural(approved.length, "script")} approved without the client. Next, the shoot.`, `${fr(approved.length, "script approuvé", "scripts approuvés")} sans le client. Ensuite, le tournage.`));
 }
 
 // ---------------------------------------------------------------- 4. shoots

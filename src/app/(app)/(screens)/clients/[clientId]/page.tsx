@@ -21,7 +21,8 @@ import {
   NewVideoForm,
 } from "./forms";
 import { ResetPasswordButton } from "@/components/password-tools";
-import { ProductionPanel } from "@/components/production/panel";
+import { ProductionCard } from "@/components/production/card";
+import { loadProduction } from "@/lib/production-view";
 import { InspirationBoard } from "@/components/inspiration/board";
 import { loadInspiration } from "@/lib/inspiration/data";
 import { DeleteButton } from "@/components/delete-button";
@@ -54,7 +55,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
     .maybeSingle();
   if (!client) notFound();
 
-  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration, holds, faces] = await Promise.all([
+  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration, holds, faces, production] = await Promise.all([
     supabase
       .from("videos")
       .select("id, title, status, format, due_on, editor:profiles!videos_editor_id_fkey(full_name, email)")
@@ -75,6 +76,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
     loadInspiration(clientId),
     viewer.role === "admin" ? agencyDb().then((db) => clientHolds(db, clientId)) : null,
     clientFaces(),
+    loadProduction(clientId, viewer),
   ]);
 
   const editors = (people ?? []).filter((p) => p.role === "editor");
@@ -110,9 +112,9 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
         }
       />
 
-      <div className="grid gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
-          <ProductionPanel clientId={client.id} viewer={viewer} />
+          {production && <ProductionCard p={production} />}
 
           <Card>
             <CardHeader title={t("Videos", "Vidéos")} />

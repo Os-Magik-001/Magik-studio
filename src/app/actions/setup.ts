@@ -233,7 +233,7 @@ async function finishBrand(viewer: Viewer & { clientId: string }, hasBrand: bool
     .update({ has_brand: hasBrand, brand_done_at: at, completed_at: at })
     .eq("client_id", viewer.clientId);
   // Everything is filled in: production starts by itself (the brand strategist, then the trend
-  // research); the studio plans the month from the client's Production panel.
+  // research); the studio plans the month from the client's Production page.
   const started = claudeConfigured() && (await startProduction(viewer.clientId, null, { firstTime: true }).catch(() => false));
   await notifySales(viewer.clientId, {
     kind: "onboarding_done",

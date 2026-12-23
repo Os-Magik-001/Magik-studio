@@ -1499,9 +1499,7 @@ html[data-look="glass"][data-solid="1"] .win-inner {
 html[data-look="glass"] .info-dot {
   display: inline-flex;
 }
-html[data-look="glass"] .explain,
-html[data-look="glass"] .step-who,
-html[data-look="glass"] .prod-sub {
+html[data-look="glass"] .explain {
   display: none;
 }
 
@@ -1552,4 +1550,340 @@ html[data-look="glass"] .prod-sub {
   gap: 10px 14px;
   padding: 12px 12px 12px 18px;
   border-radius: 24px;
+}
+
+/* A client's production, one step per page (components/production), lit by the client's colours. */
+html .win-page.win-page:has(> .prod-stage) {
+  max-width: none;
+  min-height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.prod-stage {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  padding: 16px 20px 26px;
+}
+@media (max-width: 639px) {
+  .prod-stage {
+    padding: 14px 16px 124px;
+  }
+}
+.prod-light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(46% 52% at 88% 34%, color-mix(in srgb, var(--c1) 34%, transparent), transparent 72%),
+    radial-gradient(38% 44% at 62% 96%, color-mix(in srgb, var(--c2) 22%, transparent), transparent 74%),
+    radial-gradient(40% 46% at 6% 4%, color-mix(in srgb, var(--c3) 20%, transparent), transparent 72%);
+}
+.prod-title {
+  font-size: clamp(32px, 4.7cqw, 62px);
+  line-height: 1.02;
+  letter-spacing: -0.038em;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.prod-title.is-wide {
+  font-size: clamp(28px, 3.6cqw, 42px);
+}
+.prod-cta {
+  height: 54px;
+  padding-inline: 30px;
+  font-size: 17px;
+  letter-spacing: -0.012em;
+  gap: 10px;
+}
+
+/* The steps, as glass beads on a tube that fills. */
+.prod-bead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  background-color: rgba(255, 255, 255, 0.06);
+  background-image: radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.24), transparent 62%);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -6px 12px -6px rgba(255, 255, 255, 0.14),
+    0 10px 24px -14px rgba(0, 0, 0, 0.8);
+  transition:
+    transform 0.4s var(--ease-spring),
+    background-color 0.25s var(--ease),
+    box-shadow 0.3s var(--ease);
+}
+.prod-step:hover .prod-bead {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.prod-step[data-on] .prod-bead {
+  transform: scale(1.18);
+}
+.prod-bead[data-state="done"] {
+  color: var(--success);
+}
+.prod-bead[data-state="busy"],
+.prod-bead[data-state="current"] {
+  color: var(--accent-ink);
+  background-color: var(--accent);
+  background-image:
+    radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.62), transparent 62%),
+    linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.14));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 12px 28px -10px rgb(var(--accent-rgb) / 0.75);
+}
+.prod-bead[data-state="ready"] {
+  color: var(--accent);
+}
+.prod-bead[data-state="failed"] {
+  color: #fff;
+  background-color: var(--danger);
+}
+.prod-tube {
+  position: relative;
+  height: 6px;
+  min-width: 14px;
+  flex: 1;
+  margin-top: 20px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.5),
+    0 0.5px 0 rgba(255, 255, 255, 0.14);
+}
+.prod-tube > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 60%), var(--success);
+  transition: width 0.9s var(--ease);
+}
+.prod-tube[data-full] > i {
+  width: 100%;
+}
+
+/* A page arriving from the side it is on. */
+@keyframes prod-in {
+  from { opacity: 0; transform: translateX(var(--from, 40px)); }
+  to { opacity: 1; transform: none; }
+}
+.prod-page {
+  animation: prod-in 0.55s var(--ease) both;
+}
+.prod-page[data-dir="back"] {
+  --from: -40px;
+}
+
+/* The brand as a drop of glass holding its colours. */
+.prod-orb {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 115%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.035) 55%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 60px 100px -50px var(--c1),
+    0 30px 60px -30px rgba(0, 0, 0, 0.7);
+}
+.prod-orb > i {
+  position: absolute;
+  z-index: -1;
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  filter: blur(30px);
+  animation: prod-swirl 16s ease-in-out infinite alternate;
+}
+.prod-orb > i:nth-child(1) { left: -8%; top: 30%; background: var(--c1); }
+.prod-orb > i:nth-child(2) { right: -12%; top: -6%; background: var(--c2); animation-duration: 21s; animation-direction: alternate-reverse; }
+.prod-orb > i:nth-child(3) { left: 24%; top: 46%; width: 60%; height: 60%; background: var(--c3); animation-duration: 13s; }
+.prod-orb.is-clear > i {
+  opacity: 0.22;
+}
+.prod-orb.is-busy > i {
+  animation-duration: 4.5s;
+}
+.prod-orb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.55),
+    inset 0 26px 60px -22px rgba(255, 255, 255, 0.5),
+    inset 0 -34px 60px -22px rgba(0, 0, 0, 0.5),
+    inset 0 -3px 5px rgba(255, 255, 255, 0.28);
+}
+.prod-orb::after {
+  content: "";
+  position: absolute;
+  top: 6%;
+  left: 17%;
+  width: 46%;
+  height: 24%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0));
+  transform: rotate(-22deg);
+}
+@keyframes prod-swirl {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(26%, -16%, 0) scale(1.18); }
+  to { transform: translate3d(-10%, 12%, 0) scale(0.92); }
+}
+.prod-float {
+  animation: prod-float 7s ease-in-out infinite alternate;
+}
+.prod-float:nth-child(3) { animation-duration: 8.5s; animation-delay: -3s; }
+.prod-float:nth-child(4) { animation-duration: 6.2s; animation-delay: -5s; }
+@keyframes prod-float {
+  from { transform: translateY(-5px); }
+  to { transform: translateY(6px); }
+}
+
+/* The month: a tile per day, lit where a video goes. */
+.prod-day {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(32px, 4.1vh, 58px);
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+button.prod-day {
+  color: var(--ink);
+  font-size: 16px;
+}
+button.prod-day:hover:not(:disabled):not([data-lit]) {
+  background: rgba(255, 255, 255, 0.14);
+}
+button.prod-day:disabled {
+  opacity: 0.32;
+}
+.prod-day[data-lit] {
+  color: var(--accent-ink);
+  background:
+    radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.6), transparent 64%),
+    linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.12)),
+    var(--accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 22px -10px rgb(var(--accent-rgb) / 0.8);
+  animation: prod-pop 0.42s var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+.prod-days.is-busy .prod-day[data-lit] {
+  animation: prod-wave 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 130ms);
+}
+@keyframes prod-pop {
+  from { transform: scale(0.6); opacity: 0.2; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes prod-wave {
+  0%, 100% { opacity: 0.25; transform: scale(0.94); }
+  40% { opacity: 1; transform: none; }
+}
+
+/* Sheets of glass: the scripts. */
+.prod-sheet {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  transform-origin: 50% 100%;
+  transition: transform 0.6s var(--ease);
+}
+.prod-sheet.glass {
+  background-color: #37373d;
+}
+.prod-pane {
+  background-color: rgba(26, 26, 30, 0.6);
+}
+.prod-sheet:nth-child(1) { transform: rotate(-9deg) translate(-7%, 3%) scale(0.94); opacity: 0.55; }
+.prod-sheet:nth-child(2) { transform: rotate(6deg) translate(6%, 1%) scale(0.97); opacity: 0.75; }
+.prod-line {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.is-writing .prod-line {
+  transform-origin: 0 50%;
+  animation: prod-write 3.2s var(--ease) infinite;
+  animation-delay: calc(var(--i, 0) * 260ms);
+}
+@keyframes prod-write {
+  0% { transform: scaleX(0); }
+  45%, 85% { transform: none; opacity: 1; }
+  100% { transform: none; opacity: 0; }
+}
+
+/* A video as a phone. */
+.prod-phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  aspect-ratio: 9 / 16;
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 60% at 20% 0%, color-mix(in srgb, var(--c2) 46%, transparent), transparent 70%),
+    linear-gradient(170deg, color-mix(in srgb, var(--c1) 48%, #1b1b1f), #17171a 72%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 5px rgba(12, 12, 14, 0.85),
+    0 0 0 5.5px rgba(255, 255, 255, 0.16),
+    0 30px 50px -28px rgba(0, 0, 0, 0.9);
+  transition: transform 0.4s var(--ease);
+}
+a.prod-phone:hover {
+  transform: translateY(-6px);
+}
+/* A short screen: the same page, a size down. */
+@media (max-height: 860px) and (min-width: 640px) {
+  .prod-title {
+    font-size: clamp(28px, 3.9cqw, 46px);
+  }
+  .prod-cta {
+    height: 48px;
+    font-size: 16px;
+  }
+  .prod-day {
+    height: 32px;
+    border-radius: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prod-page,
+  .prod-orb > i,
+  .prod-float,
+  .prod-day[data-lit],
+  .prod-days.is-busy .prod-day[data-lit],
+  .is-writing .prod-line {
+    animation: none;
+  }
 }

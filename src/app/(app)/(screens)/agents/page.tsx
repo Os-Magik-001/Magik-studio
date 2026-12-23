@@ -356,9 +356,9 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         ? t("Start production on the client's page.", "Lancez la production sur la page du client.")
         : t("Waiting for the client's answers.", "En attente des réponses du client.")
       : !monthPlan && !(videos ?? []).length
-        ? t("Plan the month on the client's Production panel.", "Planifiez le mois dans le panneau Production du client.")
+        ? t("Plan the month on the client's Production page.", "Planifiez le mois dans la page Production du client.")
         : !script?.body.trim()
-          ? t("Write the scripts on the client's Production panel.", "Écrivez les scripts dans le panneau Production du client.")
+          ? t("Write the scripts on the client's Production page.", "Écrivez les scripts dans la page Production du client.")
           : !versions?.length
             ? t("Shoot: the edit starts once the footage is complete.", "Tournez : le montage démarre quand les images sont complètes.")
             : t("All quiet. Every agent is waiting for its next job.", "Tout est calme. Chaque agent attend sa prochaine tâche.");
@@ -369,7 +369,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   // A studio that turned the Sound app off gets no link to it.
   const soundOn = !(await getBrand()).hiddenApps.includes("sounds");
   const brandLink = `/clients/${client.id}/brand`;
-  const productionLink = `/clients/${client.id}#production`;
+  const productionLink = `/clients/${client.id}/production`;
   const empty = (title: string, body: string, href?: string, action?: string) => (
     <EmptyState title={title}>
       {body}{" "}
@@ -513,7 +513,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       ) : (
         empty(
           writing.length ? count(writing.length, l("script in progress", "script en cours"), l("scripts in progress", "scripts en cours")) : t("No script yet", "Aucun script"),
-          video ? t("Write the scripts from the client's Production panel or the video page.", "Écrivez les scripts depuis le panneau Production du client ou la page de la vidéo.") : t("Create the videos first: plan the month on the client's page.", "Créez d'abord les vidéos : planifiez le mois sur la page du client."),
+          video ? t("Write the scripts from the client's Production page or the video page.", "Écrivez les scripts depuis la page Production du client ou la page de la vidéo.") : t("Create the videos first: plan the month on the client's page.", "Créez d'abord les vidéos : planifiez le mois sur la page du client."),
           video ? productionLink : `/clients/${client.id}`,
           t("Open", "Ouvrir"),
         )
@@ -607,7 +607,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         </LinkButton>
       </div>
     ) : (
-      empty(t("No video yet", "Aucune vidéo"), t("Plan the month on the client's page.", "Planifiez le mois sur la page du client."), productionLink, t("Open the client", "Ouvrir le client"))
+      empty(t("No video yet", "Aucune vidéo"), t("Plan the month on the client's Production page.", "Planifiez le mois dans la page Production du client."), productionLink, t("Open the client", "Ouvrir le client"))
     ),
   };
 

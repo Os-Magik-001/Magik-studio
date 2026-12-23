@@ -131,7 +131,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         .eq("client_id", video.client_id)
         .or(`video_id.eq.${videoId},video_id.is.null`)
         .order("created_at", { ascending: false }),
-        // The scriptwriter at work on this video from the client's Production panel.
+        // The scriptwriter at work on this video from the client's Production page.
       supabase.from("agent_runs").select("id, status, progress").eq("video_id", videoId).eq("agent", "scriptwriter").in("status", ["queued", "running"]).limit(1),
       videoStyle(await agencyDb(), video, brand.studio),
   ]);
