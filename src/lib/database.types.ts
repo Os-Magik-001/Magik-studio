@@ -413,9 +413,11 @@ export type Database = {
           agency_id: string
           caption: string | null
           external_id: string
+          history: Json
           id: string
           kind: string
           metrics: Json
+          picture_path: string | null
           posted_at: string
           seconds: number | null
           thumbnail_url: string | null
@@ -427,9 +429,11 @@ export type Database = {
           agency_id?: string
           caption?: string | null
           external_id: string
+          history?: Json
           id?: string
           kind: string
           metrics?: Json
+          picture_path?: string | null
           posted_at: string
           seconds?: number | null
           thumbnail_url?: string | null
@@ -441,9 +445,11 @@ export type Database = {
           agency_id?: string
           caption?: string | null
           external_id?: string
+          history?: Json
           id?: string
           kind?: string
           metrics?: Json
+          picture_path?: string | null
           posted_at?: string
           seconds?: number | null
           thumbnail_url?: string | null

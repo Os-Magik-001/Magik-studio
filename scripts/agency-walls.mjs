@@ -260,6 +260,16 @@ for (const [bucket, id, what] of [["brand", aClient.id, "client"], ["footage", a
   check(!error, "second agency's admin uploads under their own client", error?.message);
   await service.storage.from("brand").remove([path]);
 }
+{
+  // The pictures of posts: only the server reads and writes them.
+  const path = `${first}/walls-test/${Date.now()}.png`;
+  check(!!(await asSecond.storage.from("posts").upload(path, file)).error, "second agency's admin uploads a post's picture under the first agency");
+  await must(service.storage.from("posts").upload(path, file), "a post's picture");
+  check(!!(await asSecond.storage.from("posts").download(path)).error, "second agency's admin reads a post's picture of the first agency");
+  check(!!(await asSecond.storage.from("posts").createSignedUrl(path, 60)).error, "second agency's admin signs a link to a post's picture of the first agency");
+  check(!((await asSecond.storage.from("posts").list(`${first}/walls-test`)).data ?? []).length, "second agency's admin lists the first agency's pictures");
+  await service.storage.from("posts").remove([path]);
+}
 
 // ---------------------------------------------------------------- numbering
 

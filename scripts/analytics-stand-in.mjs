@@ -13,6 +13,7 @@
 //   /__deny?on=1    the next sign-ins are refused, as when the person presses Cancel
 //   /__expire?on=1  access has ended: Meta answers error 190, Google refuses to refresh
 //   /__small?on=1   the Instagram accounts answer as accounts under 100 followers do
+//   /__noextra?on=1  the skip rate and the reposts are refused, as for an account without them
 //   /__useronly?on=1  Instagram numbers are refused to a Page's key: only the person's own gets them
 //   /__calendaroff?on=1  the Google Calendar API is turned off in the studio's Google project
 //   /__calendar     what the Google calendars hold now (the studio's copy, the person's own)
@@ -52,6 +53,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
+import { deflateSync, crc32 } from "node:zlib";
 
 const PORT = Number(process.argv[2] || 3210);
 const log = [];
@@ -59,6 +61,7 @@ let deny = false;
 let expire = false;
 let small = false;
 let userOnly = false;
+let noExtra = false;
 let calendarOff = false;
 let noLeads = false;
 // What the last Meta sign-in asked for: the permissions it is given.
@@ -75,6 +78,38 @@ const metaError = (message, code = 100, subcode) => ({ error: { message, type: "
 const pacificHour = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour: "2-digit", hourCycle: "h23" });
 const pacificMidnights = (from, to) => { const out = []; for (let t = Math.ceil(from / 3600000) * 3600000; t <= to; t += 3600000) if (Number(pacificHour.format(t)) % 24 === 0) out.push(t); return out; };
 const stamp = (ms) => new Date(ms).toISOString().replace(".000Z", "+0000");
+
+// ---------------------------------------------------------------- pictures
+
+// A drawn picture (a PNG): two hills and a sun, in colours of its own. Meta's links stop working
+// after a few days: an address with "ended" in it answers 403, as they do.
+const pictures = new Map();
+function picture(seed, w = 360, h = 640) {
+  if (pictures.has(seed)) return pictures.get(seed);
+  const hue = (k) => { const x = hash(`${seed}-${k}`) * 6; const f = (n) => { const v = (n + x) % 6; return Math.max(0, Math.min(1, v < 1 ? v : v < 3 ? 1 : v < 4 ? 4 - v : 0)); }; return [f(5), f(3), f(1)]; };
+  const [a, b, c] = [hue("a"), hue("b"), hue("c")];
+  const sun = [0.25 + hash(`${seed}x`) * 0.5, 0.2 + hash(`${seed}y`) * 0.25, 0.1 + hash(`${seed}r`) * 0.12];
+  const raw = Buffer.alloc(h * (1 + w * 3));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [u, v] = [x / w, y / h];
+    let rgb = a.map((p, i) => 0.12 + 0.6 * (p * (1 - v) + b[i] * v));
+    if (Math.hypot(u - sun[0], (v - sun[1]) * (h / w)) < sun[2]) rgb = [0.98, 0.93, 0.82];
+    if (v > 0.62 + 0.08 * Math.sin(u * 5 + sun[0] * 9)) rgb = c.map((p) => 0.08 + 0.42 * p);
+    if (v > 0.8 + 0.05 * Math.sin(u * 7 + sun[1] * 20)) rgb = c.map((p) => 0.04 + 0.2 * p);
+    const at = y * (1 + w * 3) + 1 + x * 3;
+    for (let i = 0; i < 3; i++) raw[at + i] = Math.round(rgb[i] * 255);
+  }
+  const chunk = (type, data) => { const out = Buffer.alloc(12 + data.length); out.writeUInt32BE(data.length, 0); out.write(type, 4, "latin1"); data.copy(out, 8); out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length); return out; };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  pictures.set(seed, png);
+  return png;
+}
+const pic = (id) => `http://127.0.0.1:${PORT}/__pic/${id}.png`;
+const endedPic = (id) => `http://127.0.0.1:${PORT}/__pic/ended-${id}.png`;
 
 // ---------------------------------------------------------------- Meta
 
@@ -127,7 +162,10 @@ function media(igId) {
     const d = new Date(at);
     d.setUTCHours(r < 0.3 ? 23 : 16, Math.floor(r * 50), 0, 0); // 6-7 pm or 11 am-noon in Montreal
     const type = r < 0.5 ? ["VIDEO", "REELS"] : r < 0.8 ? ["CAROUSEL_ALBUM", "FEED"] : ["IMAGE", "FEED"];
-    out.push({ id: `${igId}9${String(i).padStart(3, "0")}`, caption: `Post ${i + 1}: ${["3 gestes pour une peau nette", "Avant / après", "Les coulisses du salon", "Votre question de la semaine"][i % 4]}`, media_type: type[0], media_product_type: type[1], permalink: `https://www.instagram.com/p/x${i}/`, ...(type[0] === "VIDEO" ? { thumbnail_url: "https://example.invalid/t.jpg" } : { media_url: "https://example.invalid/m.jpg" }), timestamp: d.toISOString().replace(".000Z", "+0000"), like_count: Math.round(200 + r * 900), comments_count: Math.round(5 + r * 40) });
+    const id = `${igId}9${String(i).padStart(3, "0")}`;
+    // One link in nine has ended by the time it is read: asked for again, Meta gives a new one.
+    const link = i % 9 === 4 ? endedPic(id) : pic(id);
+    out.push({ id, caption: `Post ${i + 1}: ${["3 gestes pour une peau nette", "Avant / après", "Les coulisses du salon", "Votre question de la semaine"][i % 4]}`, media_type: type[0], media_product_type: type[1], permalink: `https://www.instagram.com/p/x${i}/`, ...(type[0] === "VIDEO" ? { thumbnail_url: link } : { media_url: link }), timestamp: d.toISOString().replace(".000Z", "+0000"), like_count: Math.round(200 + r * 900), comments_count: Math.round(5 + r * 40) });
   }
   return out;
 }
@@ -155,11 +193,15 @@ function meta(path, q, token = "") {
   // Another client's account: nothing to do with these forms.
   if (a === "act_5999" && b === "insights") return { data: [{ ad_id: "6999", ad_name: "Autre client", spend: "999", actions: [] }] };
   if (!a && q.get("ids")) return Object.fromEntries(q.get("ids").split(",").map((id) => [id, { id, effective_status: id === "6003" ? "ACTIVE" : id === "6002" ? "PAUSED" : "ACTIVE" }]));
-  if (a === "me" && b === "accounts") return { data: PAGES.map((p) => ({ id: p.id, name: p.name, access_token: `page-token-${p.id}`, link: `https://www.facebook.com/${p.id}`, followers_count: p.followers, fan_count: p.followers, picture: { data: { url: "https://example.invalid/p.jpg" } }, ...(p.ig ? { instagram_business_account: { ...p.ig, profile_picture_url: "https://example.invalid/ig.jpg" } } : {}) })), paging: { cursors: { before: "a", after: "b" } } };
+  if (a === "me" && b === "accounts") return { data: PAGES.map((p) => ({ id: p.id, name: p.name, access_token: `page-token-${p.id}`, link: `https://www.facebook.com/${p.id}`, followers_count: p.followers, fan_count: p.followers, picture: { data: { url: pic(`face${p.id}`) } }, ...(p.ig ? { instagram_business_account: { ...p.ig, profile_picture_url: pic(`face${p.ig.id}`) } } : {}) })), paging: { cursors: { before: "a", after: "b" } } };
 
   const ig = igOf(a);
   const page = PAGES.find((p) => p.id === a);
-  if (ig && !b) return { id: ig.id, username: ig.username, name: ig.name, profile_picture_url: "https://example.invalid/ig.jpg", followers_count: ig.followers_count };
+  if (ig && !b) return { id: ig.id, username: ig.username, name: ig.name, profile_picture_url: pic(`face${ig.id}`), followers_count: ig.followers_count };
+  // One post, asked again for its picture.
+  const again = !b && PAGES.map((p) => p.ig).find((g) => g && a?.startsWith(`${g.id}9`));
+  const one = again && media(again.id).find((m) => m.id === a);
+  if (one) return { id: a, media_type: one.media_type, ...(one.media_type === "VIDEO" ? { thumbnail_url: pic(a) } : { media_url: pic(a) }) };
   if (ig && b === "media") {
     const all = media(ig.id);
     const after = Number(q.get("after") || 0);
@@ -239,7 +281,7 @@ function meta(path, q, token = "") {
     const slice = all.slice(after, after + limit);
     return { data: slice.map(leadBody), paging: { cursors: { before: String(after), after: String(after + limit) }, ...(after + limit < all.length ? { next: "https://graph.facebook.com/next" } : {}) } };
   }
-  if (page && !b) return { id: page.id, name: page.name, link: `https://www.facebook.com/${page.id}`, followers_count: page.followers, fan_count: page.followers, picture: { data: { url: "https://example.invalid/p.jpg" } } };
+  if (page && !b) return { id: page.id, name: page.name, link: `https://www.facebook.com/${page.id}`, followers_count: page.followers, fan_count: page.followers, picture: { data: { url: pic(`face${page.id}`) } } };
   if (page && b === "insights") {
     const metric = q.get("metric");
     // One name Meta no longer knows: the others must still come through.
@@ -252,7 +294,7 @@ function meta(path, q, token = "") {
   }
   if (page && b === "posts") {
     if ((q.get("fields") ?? "").includes("comments.summary")) return metaError("(#100) Tried accessing nonexisting field (comments)");
-    return { data: Array.from({ length: 24 }, (_, i) => { const r = hash(`${page.id}-p-${i}`); return { id: `${page.id}_7${i}`, message: `Publication ${i + 1}`, created_time: new Date(Date.now() - i * 3.3 * DAY).toISOString().replace(".000Z", "+0000"), permalink_url: `https://www.facebook.com/${page.id}/posts/${i}`, full_picture: "https://example.invalid/f.jpg", status_type: r < 0.4 ? "added_video" : "added_photos", shares: { count: Math.round(r * 9) }, attachments: { data: [{ media_type: r < 0.4 ? "video" : "photo", type: r < 0.4 ? "video_inline" : "photo" }] }, reactions: { data: [], summary: { total_count: Math.round(20 + r * 80) } } }; }) };
+    return { data: Array.from({ length: 24 }, (_, i) => { const r = hash(`${page.id}-p-${i}`); return { id: `${page.id}_7${i}`, message: `Publication ${i + 1}`, created_time: new Date(Date.now() - i * 3.3 * DAY).toISOString().replace(".000Z", "+0000"), permalink_url: `https://www.facebook.com/${page.id}/posts/${i}`, full_picture: pic(`${page.id}_7${i}`), status_type: r < 0.4 ? "added_video" : "added_photos", shares: { count: Math.round(r * 9) }, attachments: { data: [{ media_type: r < 0.4 ? "video" : "photo", type: r < 0.4 ? "video_inline" : "photo" }] }, reactions: { data: [], summary: { total_count: Math.round(20 + r * 80) } } }; }) };
   }
   // A media's or a post's numbers.
   if (b === "insights") {
@@ -265,12 +307,14 @@ function meta(path, q, token = "") {
     // The oldest posts date from before the account became a professional one: no numbers, ever.
     if (Number(a.slice(-3)) >= 60) return metaError("(#100) Incorrect request: media posted before business account conversion", 100, 2108006);
     const names = metric.split(",");
+    if (noExtra && names.some((n) => n === "reposts" || n === "reels_skip_rate")) return metaError(`(#100) metric[0] must be one of the following values: reach, views, likes`);
+    if (names.includes("reels_skip_rate") && m.media_product_type !== "REELS") return metaError("(#100) The Media Insights API does not support the reels_skip_rate metric for this media product type.");
     if (m.media_type === "CAROUSEL_ALBUM" && names.includes("follows")) return metaError("(#100) The Media Insights API does not support the follows metric for this media product type.");
     const r = hash(a);
     const reel = m.media_product_type === "REELS";
     const evening = new Date(m.timestamp.replace("+0000", "Z")).getUTCHours() === 23;
     const views = Math.round(owner.followers_count * (reel ? 1.6 : 0.4) * (0.5 + r) * (evening ? 1.7 : 1));
-    const values = { reach: Math.round(views * 0.8), views, likes: m.like_count, comments: m.comments_count, shares: Math.round(views * 0.006), saved: Math.round(views * (reel ? 0.004 : 0.02)), total_interactions: m.like_count + m.comments_count + Math.round(views * 0.02), follows: Math.round(views * 0.002), profile_visits: Math.round(views * 0.01), ig_reels_avg_watch_time: Math.round(3200 + r * 2500), ig_reels_video_view_total_time: Math.round(views * 4000) };
+    const values = { reach: Math.round(views * 0.8), views, likes: m.like_count, comments: m.comments_count, shares: Math.round(views * 0.006), saved: Math.round(views * (reel ? 0.004 : 0.02)), total_interactions: m.like_count + m.comments_count + Math.round(views * 0.02), follows: Math.round(views * 0.002), profile_visits: Math.round(views * 0.01), reposts: Math.round(views * 0.0015), reels_skip_rate: Math.round((22 + r * 30) * 10) / 10, ig_reels_avg_watch_time: Math.round(3200 + r * 2500), ig_reels_video_view_total_time: Math.round(views * 4000) };
     return { data: names.map((name) => ({ name, period: "lifetime", values: [{ value: values[name] ?? 0 }], title: name, id: `${a}/insights/${name}/lifetime` })) };
   }
   return metaError(`(#100) Unsupported get request: ${path}`);
@@ -572,6 +616,13 @@ http.createServer(async (req, res) => {
   }
   if (host === "__expire") { expire = q.get("on") === "1"; return json(res, { expire }); }
   if (host === "__small") { small = q.get("on") === "1"; return json(res, { small }); }
+  if (host === "__pic") {
+    if (path.startsWith("/ended-")) { res.writeHead(403); return res.end("URL signature expired"); }
+    const png = picture(path, ...(path.startsWith("/face") ? [320, 320] : []));
+    res.writeHead(200, { "content-type": "image/png", "content-length": String(png.length) });
+    return res.end(png);
+  }
+  if (host === "__noextra") { noExtra = q.get("on") === "1"; return json(res, { noExtra }); }
   if (host === "__useronly") { userOnly = q.get("on") === "1"; return json(res, { userOnly }); }
   if (host === "__trial") { trial = q.get("on") === "1"; return json(res, { trial }); }
   if (host === "__nonumber") { noNumber = q.get("on") === "1"; return json(res, { noNumber }); }

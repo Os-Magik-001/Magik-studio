@@ -75,7 +75,13 @@ export type PostMetrics = {
   avg_watch_seconds?: number;
   retention?: number;
   watch_minutes?: number;
+  // The share of views that left within three seconds (0 to 1), and reposts: Instagram only.
+  skip_rate?: number;
+  reposts?: number;
 };
+
+// How a post stood at the end of a day: its views, the people reached, its interactions so far.
+export type Standing = { d: string; v: number; r?: number; i?: number };
 
 // What a provider reports, before it is stored.
 export type Found = {
@@ -99,6 +105,8 @@ export type ReadPost = {
   postedAt: string;
   seconds?: number | null;
   metrics: PostMetrics;
+  // The example's posts come with their past days; a real one's are noted as they are read.
+  history?: Standing[];
 };
 
 export type Reading = {
@@ -154,6 +162,8 @@ export type PostRow = {
   caption: string | null;
   url: string | null;
   thumbnail_url: string | null;
+  // Our own copy of the picture (Meta's link above stops working after a few days).
+  picture_path: string | null;
   posted_at: string;
   seconds: number | null;
   metrics: PostMetrics;

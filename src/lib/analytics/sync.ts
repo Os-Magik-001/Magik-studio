@@ -5,12 +5,13 @@ import type { Database, Json } from "@/lib/database.types";
 import { appKeys, type AppKeys } from "./apps";
 import { ProviderError, inBatches } from "./http";
 import { googleAccess, readSearch, readWebsite, readYouTube, type GoogleKeys } from "./google";
-import { readFacebook, readInstagram, type MetaKeys } from "./meta";
+import { freshPictures, readFacebook, readInstagram, type MetaKeys } from "./meta";
+import { keepPictures } from "./pictures";
 import { sampleReading } from "./sample";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { unseal } from "./secrets";
-import { validZone } from "./time";
-import type { DayMetrics, Kind, Reading } from "./types";
+import { addDays, dayIn, today, validZone } from "./time";
+import type { DayMetrics, Kind, PostMetrics, Reading, Standing } from "./types";
 
 // Reading the numbers: for each page that is turned on, ask its provider, then store the days,
 // the posts and the lists. Runs right after pages are chosen, when someone opens Analytics and
@@ -36,6 +37,16 @@ async function claim(db: Db, id: string) {
   return !!data?.length;
 }
 
+// A post's numbers are its total so far: noting them each day gives how it grew. Only while it is
+// young (it barely moves after that), one entry a day.
+const GROWS_DAYS = 90;
+function grown(before: Standing[], day: string, m: PostMetrics): Standing[] {
+  const v = m.views ?? m.reach;
+  if (v === undefined) return before;
+  const now: Standing = { d: day, v, ...(m.reach !== undefined ? { r: m.reach } : {}), ...(m.interactions !== undefined ? { i: m.interactions } : {}) };
+  return [...before.filter((s) => s.d < day), now].slice(-GROWS_DAYS);
+}
+
 async function store(db: Db, account: Account, reading: Reading) {
   if (reading.days.length) {
     // A day's numbers arrive in parts (the followers today, yesterday's views tomorrow): merge
@@ -55,7 +66,13 @@ async function store(db: Db, account: Account, reading: Reading) {
   }
   if (reading.posts.length) {
     const now = new Date().toISOString();
+    const zone = validZone(account.timezone);
+    const day = today(zone);
+    const young = addDays(day, -GROWS_DAYS);
     for (const part of chunks(reading.posts, 100)) {
+      const { data: known, error: unread } = await db.from("analytics_posts").select("external_id, history").eq("account_id", account.id).in("external_id", part.map((p) => p.externalId));
+      if (unread) throw new Error(`posts: ${unread.message}`);
+      const past = new Map((known ?? []).map((k) => [k.external_id, Array.isArray(k.history) ? (k.history as Standing[]) : []]));
       const { error } = await db.from("analytics_posts").upsert(
         part.map((p) => ({
           account_id: account.id,
@@ -67,6 +84,7 @@ async function store(db: Db, account: Account, reading: Reading) {
           posted_at: p.postedAt,
           seconds: p.seconds ?? null,
           metrics: p.metrics as Json,
+          history: (p.history ?? (dayIn(p.postedAt, zone) >= young ? grown(past.get(p.externalId) ?? [], day, p.metrics) : (past.get(p.externalId) ?? []))) as Json,
           updated_at: now,
         })),
         { onConflict: "account_id,external_id" },
@@ -133,7 +151,16 @@ async function read(account: Account, connection: Connection, round: Round): Pro
 async function syncOne(db: Db, account: Account, connection: Connection, round: Round) {
   if (!(await claim(db, account.id))) return false;
   try {
-    await store(db, account, await read(account, connection, round));
+    const reading = await read(account, connection, round);
+    await store(db, account, reading);
+    if (connection.provider === "meta") {
+      const again = async (ids: string[]) => {
+        const keys = unseal<MetaKeys>(connection.secrets);
+        return keys?.user ? freshPictures(keys, account, ids) : new Map<string, string>();
+      };
+      // The numbers are in: a picture that can't be copied now is tried at the next reading.
+      await keepPictures(db, account, reading.profile?.picture ?? null, again).catch((e) => console.error("[analytics] pictures", account.id, e));
+    }
     if (connection.status !== "active") await db.from("analytics_connections").update({ status: "active", error: null }).eq("id", connection.id);
     return true;
   } catch (e) {

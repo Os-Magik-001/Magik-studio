@@ -41,12 +41,14 @@ export async function loadPages(scope: Scope): Promise<{ accounts: AccountRow[];
 // The scope's time zone: its social pages' (set when they were connected), else the website's.
 export const zoneOf = (accounts: AccountRow[]) => validZone((accounts.find((a) => KIND[a.kind].social && a.timezone !== "UTC") ?? accounts.find((a) => a.timezone !== "UTC"))?.timezone);
 
+export const POST_COLUMNS = "id, account_id, kind, caption, url, thumbnail_url, picture_path, posted_at, seconds, metrics";
+export type StoredPost = Omit<PostRow, "kind" | "seconds" | "metrics"> & { kind: string; seconds: number | null; metrics: unknown };
+export const asPost = (p: StoredPost): PostRow => ({ ...p, kind: p.kind as PostKind, seconds: p.seconds === null ? null : Number(p.seconds), metrics: (p.metrics ?? {}) as PostMetrics });
+
 export type Numbers = { days: DayRow[]; posts: PostRow[]; lists: Record<string, Record<string, unknown[]>> };
 
-// Everything stored for these pages from `from` on.
-export async function loadNumbers(accounts: AccountRow[], from: string): Promise<Numbers> {
-  const ids = accounts.map((a) => a.id);
-  if (!ids.length) return { days: [], posts: [], lists: {} };
+// These pages' numbers for each day from `from` on.
+export async function loadDays(ids: string[], from: string): Promise<DayRow[]> {
   const supabase = await createClient();
   const days: DayRow[] = [];
   // The API hands out a thousand rows at a time.
@@ -55,15 +57,24 @@ export async function loadNumbers(accounts: AccountRow[], from: string): Promise
     for (const row of data ?? []) days.push({ account_id: row.account_id, day: row.day, metrics: (row.metrics ?? {}) as DayMetrics });
     if ((data?.length ?? 0) < 1000) break;
   }
-  const [{ data: posts }, { data: lists }] = await Promise.all([
-    supabase.from("analytics_posts").select("id, account_id, kind, caption, url, thumbnail_url, posted_at, seconds, metrics").in("account_id", ids).gte("posted_at", `${from}T00:00:00Z`).order("posted_at", { ascending: false }).limit(1000),
+  return days;
+}
+
+// Everything stored for these pages from `from` on.
+export async function loadNumbers(accounts: AccountRow[], from: string): Promise<Numbers> {
+  const ids = accounts.map((a) => a.id);
+  if (!ids.length) return { days: [], posts: [], lists: {} };
+  const supabase = await createClient();
+  const [days, { data: posts }, { data: lists }] = await Promise.all([
+    loadDays(ids, from),
+    supabase.from("analytics_posts").select(POST_COLUMNS).in("account_id", ids).gte("posted_at", `${from}T00:00:00Z`).order("posted_at", { ascending: false }).limit(1000),
     supabase.from("analytics_breakdowns").select("account_id, key, rows").in("account_id", ids).limit(1000),
   ]);
   const byAccount: Numbers["lists"] = {};
   for (const row of lists ?? []) (byAccount[row.account_id] ??= {})[row.key] = Array.isArray(row.rows) ? (row.rows as unknown[]) : [];
   return {
     days,
-    posts: (posts ?? []).map((p) => ({ ...p, kind: p.kind as PostKind, seconds: p.seconds === null ? null : Number(p.seconds), metrics: (p.metrics ?? {}) as PostMetrics })),
+    posts: (posts ?? []).map(asPost),
     lists: byAccount,
   };
 }

@@ -1,6 +1,6 @@
 import "server-only";
-import { addDays, daysEnding, instantAt, today, weekdayOf } from "./time";
-import type { AgeRow, DayMetrics, Found, Kind, LabelRow, OnlineRow, PageRow, PostKind, QueryRow, ReadPost, Reading, SourceRow } from "./types";
+import { addDays, daysBetween, daysEnding, instantAt, today, weekdayOf } from "./time";
+import type { AgeRow, DayMetrics, Found, Kind, LabelRow, OnlineRow, PageRow, PostKind, QueryRow, ReadPost, Reading, SourceRow, Standing } from "./types";
 import { PERIODS } from "./types";
 
 // Example numbers, so a studio manager can see the Analytics app filled in before any real page
@@ -69,10 +69,22 @@ const CAPTIONS = [
 // How a post's views spread over the days after it goes out.
 const DECAY = [0.46, 0.24, 0.12, 0.07, 0.04, 0.03, 0.02, 0.02];
 
+// How a post stood each day since it went out, ending on its numbers of today.
+function standings(day: string, end: string, views: number, reach: number, interactions: number): Standing[] {
+  const age = Math.min(27, daysBetween(day, end));
+  const sofar = Array.from({ length: age + 1 }, (_, k) => DECAY.slice(0, k + 1).reduce((a, b) => a + b, 0) * (1 + 0.004 * k));
+  return sofar.map((part, k) => {
+    const share = part / sofar[age];
+    return { d: addDays(day, k), v: Math.round(views * share), r: Math.round(reach * share), i: Math.round(interactions * share) };
+  });
+}
+
 type Made = { posts: ReadPost[]; perDay: Map<string, { views: number; interactions: number; follows: number }> };
 
 function social(kind: "instagram" | "facebook" | "youtube", seed: string, zone: string, end: string, followersNow: number): Made {
   const r = rng(`${seed}:posts`);
+  // A second one for what was added later, so the numbers already shown stay the same.
+  const r2 = rng(`${seed}:more`);
   const posts: ReadPost[] = [];
   const perDay = new Map<string, { views: number; interactions: number; follows: number }>();
   const days = daysEnding(end, SPAN);
@@ -124,9 +136,12 @@ function social(kind: "instagram" | "facebook" | "youtube", seed: string, zone: 
         ...(kind === "youtube" ? {} : { saves }),
         interactions: kind === "youtube" ? likes + comments + shares : interactions,
         follows,
+        ...(type === "reel" ? { skip_rate: Math.round((0.26 + r2() * 0.24) * 100) / 100 } : {}),
+        ...(kind === "instagram" ? { reposts: Math.round(shares * 0.22) } : {}),
         ...(seconds && retention ? { avg_watch_seconds: Math.round(seconds * retention), retention: Math.round(retention * 100) / 100, watch_minutes: Math.round((views * seconds * retention) / 60) } : {}),
       },
     });
+    posts[posts.length - 1].history = standings(day, end, views, reach, interactions);
     DECAY.forEach((share, offset) => {
       const d = addDays(day, offset);
       if (d > end) return;

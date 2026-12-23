@@ -35,7 +35,7 @@ export function Delta({ change, lowerIsBetter, label }: { change: number | null;
   const good = flat ? null : change > 0 !== !!lowerIsBetter;
   const Icon = change >= 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <span className={cx("lg-delta", good === null ? "bg-white/[0.07] text-muted" : good ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
         {!flat && <Icon size={13} strokeWidth={2.4} aria-hidden />}
         {!flat && <span className="sr-only">{change >= 0 ? t("up", "en hausse") : t("down", "en baisse")}</span>}
@@ -77,7 +77,8 @@ function Spark({ values, color }: { values: (number | null)[]; color: string }) 
 }
 
 // A line the size of a word, for a table row: the shape of the period in the page's colour.
-export function TinySpark({ values, color }: { values: (number | null)[]; color: string }) {
+// `wide`: as wide as its place.
+export function TinySpark({ values, color, wide }: { values: (number | null)[]; color: string; wide?: boolean }) {
   const known = values.filter((v): v is number => v !== null);
   if (known.length < 3) return <span className="text-muted/60">·</span>;
   const max = Math.max(...known);
@@ -85,7 +86,7 @@ export function TinySpark({ values, color }: { values: (number | null)[]; color:
   const span = max - min || 1;
   const pts = values.map((v, i) => (v === null ? null : ([(i / (values.length - 1)) * 100, 21 - ((v - min) / span) * 18] as [number, number]))).filter((p): p is [number, number] => p !== null);
   return (
-    <svg aria-hidden viewBox="0 0 100 24" preserveAspectRatio="none" className="ml-auto block h-[24px] w-[84px] overflow-visible">
+    <svg aria-hidden viewBox="0 0 100 24" preserveAspectRatio="none" className={cx("block overflow-visible", wide ? "h-[30px] w-full" : "ml-auto h-[24px] w-[84px]")}>
       <path d={smoothPath(pts)} fill="none" style={{ stroke: color }} strokeOpacity={0.25} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <path d={smoothPath(pts)} fill="none" style={{ stroke: color }} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -135,7 +136,7 @@ export function StatTile({ label, value, change, lowerIsBetter, versus, hint, sp
     <div className="lg flex min-w-0 flex-col rounded-[22px] p-4" style={tint(tone ? TONE[tone] : kind ? KIND[kind].color : undefined)}>
       <div className="flex items-center gap-2.5">
         {icon ? <IconChip icon={icon} tone={color} size={30} /> : kind ? <PageGlyph kind={kind} size={30} /> : null}
-        <p className="min-w-0 truncate text-[13px] font-medium text-ink-2">{label}</p>
+        <p className="line-clamp-2 min-w-0 text-[13px] leading-tight font-medium text-ink-2">{label}</p>
       </div>
       <p className="mt-3 font-display text-[32px] leading-none font-semibold tracking-[-0.025em] text-ink tabular-nums">{value}</p>
       <div className="mt-2.5 flex min-h-[22px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] leading-snug text-muted">
@@ -213,7 +214,8 @@ export function NumberTable({ head, rows, empty }: { head: { label: string; titl
   const t = useT();
   if (!rows.length) return <p className="py-6 text-center text-[13px] text-muted">{empty ?? t("Nothing to show yet.", "Rien à afficher pour l'instant.")}</p>;
   return (
-    <div className="-mx-2 overflow-x-auto px-2">
+    // "relative" keeps the words only a screen reader hears inside the part that scrolls.
+    <div className="relative -mx-2 overflow-x-auto px-2">
       <table className="w-full border-separate border-spacing-y-1 text-left text-[13px]">
         <thead className="text-[11.5px] font-medium tracking-[0.02em] text-muted uppercase">
           <tr>

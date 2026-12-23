@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowDownRight, ArrowUpRight, CalendarClock, Check, FileText, Plus, Receipt } from "lucide-react";
-import type { ActivityRow, InvoiceRow, OnboardingRow, Overview, TodayItem, VideoRow } from "@/lib/home";
+import { CalendarClock, Check, CircleCheck, FileText, Handshake, Hourglass, Plus, Receipt, UserRound, Users, Wallet } from "lucide-react";
+import type { ActivityRow, InvoiceRow, Kpi, OnboardingRow, Overview, PhaseCount, TodayItem, VideoRow } from "@/lib/home";
 import { cx } from "@/components/ui";
 import { formatCalendarDate } from "@/lib/dates";
 import { Ago, TodayTime } from "@/components/home/time";
 import { PanelLights } from "@/components/home/widget";
 import { friendlyError } from "@/lib/errors";
 import { useT } from "@/components/i18n";
+import { Columns } from "@/components/analytics/charts";
+import { Delta, IconChip } from "@/components/analytics/figures";
+import { PHASE_COLOR } from "@/lib/pipeline";
+import type { Tone } from "@/lib/analytics/tones";
 
 // Home's panels: glass windows like the apps', each a summary that opens its app.
 
@@ -95,107 +99,95 @@ export function TodayPanel({ items, href }: { items: TodayItem[]; href: string }
 
 // ------------------------------------------------------------------ Overview
 
+const KPI: Record<Kpi["icon"], { icon: ReactNode; tone: Tone }> = {
+  clients: { icon: <Users />, tone: "blue" },
+  delivered: { icon: <CircleCheck />, tone: "green" },
+  team: { icon: <UserRound />, tone: "violet" },
+  welcome: { icon: <Handshake />, tone: "accent" },
+  waiting: { icon: <Hourglass />, tone: "orange" },
+  money: { icon: <Wallet />, tone: "aqua" },
+};
+
+// The studio at a glance: the money (or the deliveries) of the last eight weeks, the videos in
+// production by phase, and a few counts.
 export function OverviewPanel({ data, href }: { data: Overview; href?: string }) {
+  const t = useT();
   return (
-    <Panel id="overview" href={href} title={data.title}>
-      <div className="px-5 pt-4">
-        <p className="text-[12.5px] text-muted">{data.label}</p>
-        <div className="mt-1 flex items-baseline gap-2.5">
-          <span className="font-display text-[34px] leading-none font-bold tracking-tight text-ink tabular-nums">{data.value}</span>
-          {data.delta !== null && (
-            <span className={cx("flex items-center text-[13px] font-semibold", data.delta >= 0 ? "text-success" : "text-danger")}>
-              {data.delta >= 0 ? <ArrowUpRight size={14} aria-hidden /> : <ArrowDownRight size={14} aria-hidden />}
-              {Math.abs(data.delta)}%
-            </span>
-          )}
+    <Panel id="overview" href={href} title={data.title} className="h-full">
+      <div className="@container flex min-h-full flex-col gap-4 px-4 pt-4">
+        <div>
+          <p className="px-1 text-[13px] text-muted">{data.label}</p>
+          <div className="mt-1 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+            <span className="font-display text-[38px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">{data.value}</span>
+            {data.delta !== null && (
+              <span title={t("Against the same days last month", "Par rapport aux mêmes jours du mois dernier")}>
+                <Delta change={data.delta / 100} />
+              </span>
+            )}
+          </div>
+          <Columns
+            labels={data.chart.map((p) => p.label)}
+            values={data.chart.map((p) => p.value)}
+            notes={data.chart.map(() => (data.money ? t("Invoiced that week", "Facturé cette semaine-là") : t("Delivered that week", "Livrées cette semaine-là")))}
+            unit={data.money ? "money" : "number"}
+            height={150}
+            describe={t("The last 8 weeks. Use the arrow keys to read each week.", "Les 8 dernières semaines. Utilisez les flèches pour lire chaque semaine.")}
+          />
         </div>
-        <AreaChart points={data.chart} money={data.money} />
-      </div>
-      <div className="grid grid-cols-2 gap-2 px-4 pt-1 pb-4">
-        {data.kpis.map((k) => (
-          <Link
-            key={k.label}
-            href={k.href}
-            className="rounded-[14px] bg-white/[0.05] px-3.5 py-2.5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)] transition-colors hover:bg-white/[0.09]"
-          >
-            <span className={cx("block font-display text-[22px] leading-none font-bold tabular-nums", k.tone === "accent" ? "text-accent" : k.tone === "success" ? "text-success" : "text-ink")}>
-              {k.value}
-            </span>
-            <span className="mt-1 block truncate text-[12px] text-muted">{k.label}</span>
-          </Link>
-        ))}
+        {data.phases && <PhaseRing phases={data.phases} />}
+        {data.kpis.length > 0 && (
+          <div className={cx("mt-auto grid gap-2", data.kpis.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+            {data.kpis.map((k) => (
+              <Link key={k.label} href={k.href} className="lg-row min-w-0 rounded-[18px] p-3 transition-colors hover:bg-white/[0.1] focus-visible:outline-2 focus-visible:outline-accent">
+                <span className="flex items-center gap-2">
+                  <IconChip icon={KPI[k.icon].icon} tone={KPI[k.icon].tone} size={24} />
+                  <span className="truncate font-display text-[21px] leading-none font-semibold tracking-[-0.02em] text-ink tabular-nums">{k.value}</span>
+                </span>
+                <span className="mt-2 line-clamp-2 text-[12px] leading-tight text-muted">{k.label}</span>
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
     </Panel>
   );
 }
 
-// A smooth gold line over a soft fill: the last 8 weeks.
-function AreaChart({ points, money }: { points: { label: string; value: number }[]; money: boolean }) {
+// The videos in production as a ring, a part per phase, with each phase's own number beside it.
+function PhaseRing({ phases }: { phases: PhaseCount[] }) {
   const t = useT();
-  const W = 600;
-  const H = 150;
-  const pad = { l: 4, r: 44, t: 12, b: 22 };
-  const max = Math.max(1, ...points.map((p) => p.value));
-  const top = niceCeil(max);
-  const x = (i: number) => pad.l + (i / Math.max(1, points.length - 1)) * (W - pad.l - pad.r);
-  const y = (v: number) => pad.t + (1 - v / top) * (H - pad.t - pad.b);
-  const pts = points.map((p, i) => [x(i), y(p.value)] as const);
-  const line = smooth(pts);
-  const area = `${line} L${x(points.length - 1)},${H - pad.b} L${x(0)},${H - pad.b} Z`;
-  const last = pts[pts.length - 1];
-  const fmt = (v: number) =>
-    money ? (t.lang === "fr" ? (v >= 1000 ? `${Math.round(v / 1000)} k$` : `${Math.round(v)} $`) : v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`) : String(Math.round(v));
+  const total = phases.reduce((n, p) => n + p.count, 0);
+  const parts = phases.filter((p) => p.count > 0);
+  const r = 46;
+  const around = 2 * Math.PI * r;
+  // A gap between the parts, on top of the width of their round ends.
+  const gap = parts.length > 1 ? 5 : 0;
+  const starts = parts.map((_, i) => parts.slice(0, i).reduce((n, p) => n + p.count, 0));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={t("The last 8 weeks", "Les 8 dernières semaines")}>
-      <defs>
-        <linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {[0.5, 1].map((f) => (
-        <g key={f}>
-          <line x1={pad.l} x2={W - pad.r} y1={y(top * f)} y2={y(top * f)} stroke="rgba(255,255,255,0.07)" />
-          <text x={W - pad.r + 8} y={y(top * f) + 4} fill="rgba(235,235,245,0.45)" fontSize="11">
-            {fmt(top * f)}
-          </text>
-        </g>
-      ))}
-      <path d={area} fill="url(#chartFill)" />
-      <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={last[0]} cy={last[1]} r="9" fill="var(--accent)" opacity="0.18" />
-      <circle cx={last[0]} cy={last[1]} r="4.5" fill="var(--accent)" stroke="#1a1a1d" strokeWidth="2" />
-      {points.map((p, i) =>
-        i % 2 === 1 || i === points.length - 1 ? (
-          <text key={i} x={x(i)} y={H - 4} textAnchor="middle" fill="rgba(235,235,245,0.45)" fontSize="11">
-            {p.label}
-          </text>
-        ) : null,
-      )}
-    </svg>
+    <div className="lg-row flex items-center gap-5 rounded-[22px] p-4">
+      <Link href="/pipeline" aria-label={t(`${total} videos in production`, `${total} vidéos en production`)} className="relative h-[116px] w-[116px] shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-accent">
+        <svg viewBox="0 0 116 116" className="h-full w-full -rotate-90" aria-hidden>
+          <circle cx="58" cy="58" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="11" />
+          {parts.map((p, i) => (
+            <circle key={p.key} cx="58" cy="58" r={r} fill="none" stroke={PHASE_COLOR[p.key]} strokeWidth="11" strokeDasharray={`${Math.max(1, (p.count / total) * around - gap)} ${around}`} strokeDashoffset={-((starts[i] / total) * around + gap / 2)} />
+          ))}
+        </svg>
+        <span className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-display text-[32px] leading-none font-semibold tracking-[-0.03em] text-ink tabular-nums">{total}</span>
+          <span className="mt-1 text-[11px] leading-none text-muted">{t("in progress", "en cours")}</span>
+        </span>
+      </Link>
+      <ul className="min-w-0 flex-1">
+        {phases.map((p) => (
+          <li key={p.key} className="flex items-center gap-2.5 py-[5px] text-[13.5px]">
+            <span aria-hidden className="h-[10px] w-[10px] shrink-0 rounded-[3.5px]" style={{ background: PHASE_COLOR[p.key], opacity: p.count ? 1 : 0.35 }} />
+            <span className={cx("min-w-0 flex-1 truncate", p.count ? "text-ink-2" : "text-muted")}>{p.label}</span>
+            <span className={cx("font-semibold tabular-nums", p.count ? "text-ink" : "text-muted")}>{p.count}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
-}
-
-function niceCeil(v: number) {
-  const exp = Math.pow(10, Math.floor(Math.log10(v)));
-  const n = v / exp;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * exp;
-}
-
-// Catmull-Rom through the points, as cubic Béziers.
-function smooth(pts: readonly (readonly [number, number])[]) {
-  if (pts.length < 2) return pts.length ? `M${pts[0][0]},${pts[0][1]}` : "";
-  let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] ?? pts[i];
-    const p1 = pts[i];
-    const p2 = pts[i + 1];
-    const p3 = pts[i + 2] ?? p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ` C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${p2[0]},${p2[1]}`;
-  }
-  return d;
 }
 
 // ------------------------------------------------------------------ Production

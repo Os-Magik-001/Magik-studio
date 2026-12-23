@@ -11,6 +11,7 @@ import { checkGoogleApp, checkMetaApp, removeApp, saveGoogleApp, saveMetaApp } f
 import { loadBoard } from "@/lib/analytics/board";
 import { canManage, resolveScope, saveConnection, syncSoon } from "@/lib/analytics/connect";
 import { sampleAccounts } from "@/lib/analytics/sample";
+import { removePictures } from "@/lib/analytics/pictures";
 import { syncScope } from "@/lib/analytics/sync";
 import { addDays, clock, instantAt, today, validZone, weekdayName, weekdayOf } from "@/lib/analytics/time";
 import { KIND, POST_KIND } from "@/lib/analytics/types";
@@ -66,8 +67,10 @@ export async function disconnect(_: ActionResult, formData: FormData): Promise<A
   const id = text(formData, "connection");
   if (!ctx || !UUID.test(id)) return fail(t("You can't remove this.", "Vous ne pouvez pas retirer ceci."));
   const db = await agencyDb();
+  const { data: pages } = await inScope(db.from("analytics_accounts").select("id").eq("connection_id", id), ctx.scope.clientId);
   const { error, count } = await inScope(db.from("analytics_connections").delete({ count: "exact" }).eq("id", id), ctx.scope.clientId);
   if (error || !count) return fail(t("Couldn't remove it. Try again.", "Impossible de le retirer. Réessayez."));
+  await removePictures(db, ctx.viewer.agencyId, (pages ?? []).map((p) => p.id));
   refresh();
   return done(t("Removed.", "Retiré."));
 }

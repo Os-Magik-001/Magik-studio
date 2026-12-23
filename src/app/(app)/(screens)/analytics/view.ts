@@ -13,6 +13,9 @@ export type Ctx = {
   // "studio" or a client's id, as the address carries it.
   scope: string;
   canManage: boolean;
+  // The one page picked in Overview and Content, if any; and each page's own picture.
+  page?: string;
+  faces: Map<string, string>;
   // The same screen with some of its address changed.
   link: (patch: Record<string, string | undefined>) => string;
   // The person's language.

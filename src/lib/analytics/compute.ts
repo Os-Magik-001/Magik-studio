@@ -32,6 +32,20 @@ export function series(index: DayIndex, accountIds: string[], metric: MetricKey,
   });
 }
 
+// The same, without the last days that some of the pages don't have yet: their numbers come a day
+// or two late, and a sum of the others alone would read as a fall.
+export function settledSeries(index: DayIndex, accountIds: string[], metric: MetricKey, days: string[]): (number | null)[] {
+  const values = series(index, accountIds, metric, days);
+  const there = (id: string, day: string) => typeof index.get(id)?.get(day)?.[metric] === "number";
+  const counted = accountIds.filter((id) => days.some((day) => there(id, day)));
+  for (let i = days.length - 1; i >= Math.max(0, days.length - LATE_DAYS); i--) {
+    if (counted.every((id) => there(id, days[i]))) break;
+    values[i] = null;
+  }
+  return values;
+}
+const LATE_DAYS = 4;
+
 export const sumOf = (values: (number | null)[]) => values.reduce<number>((t, v) => t + (v ?? 0), 0);
 export const has = (values: (number | null)[]) => values.some((v) => v !== null);
 // The share of days that have a number.
@@ -69,10 +83,20 @@ export type Total = { now: number; before: number | null; change: number | null;
 // A metric over the period for some pages. `before` is only given when the earlier period is
 // mostly there: half a period compared with a full one would look like growth.
 export function total(index: DayIndex, accountIds: string[], metric: MetricKey, endDay: string, n: number): Total {
+  // Several pages: each over its own last days, since one's numbers can come later than another's.
+  if (accountIds.length > 1) {
+    const each = accountIds.map((id) => total(index, [id], metric, endDay, n)).filter((x) => has(x.series));
+    if (each.length !== 1) {
+      const now = each.reduce((sum, x) => sum + x.now, 0);
+      const before = each.length && each.every((x) => x.before !== null) ? each.reduce((sum, x) => sum + x.before!, 0) : null;
+      return { now, before, change: change(now, before), series: settledSeries(index, accountIds, metric, periods(endDay, n).now) };
+    }
+    return each[0];
+  }
   // Some numbers arrive two or three days late (Google Search, Instagram): the period then ends
   // on the last day that has them, so a late day never reads as a drop.
   let end = endDay;
-  for (let back = 0; back <= 4; back++) {
+  for (let back = 0; back <= LATE_DAYS; back++) {
     const day = addDays(endDay, -back);
     if (accountIds.some((id) => typeof index.get(id)?.get(day)?.[metric] === "number")) {
       end = day;

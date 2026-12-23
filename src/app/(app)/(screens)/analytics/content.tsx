@@ -1,30 +1,30 @@
-import Link from "next/link";
-import { cx } from "@/components/ui";
-import { ChartCard, Columns, HeatGrid, PostsTable, type PostLine } from "@/components/analytics/charts";
+import { ChartCard, Columns, HeatGrid } from "@/components/analytics/charts";
+import { PostWall } from "@/components/analytics/posts";
 import { CalendarDays, Clock, Eye, Flame, LayoutGrid, MessageCircleHeart, PlayCircle, Shapes, Trophy, Wifi } from "lucide-react";
-import { BarList, PageGlyph, Panel, StatTile } from "@/components/analytics/figures";
+import { BarList, Panel, StatTile } from "@/components/analytics/figures";
+import { postCards } from "@/lib/analytics/cards";
 import { DAYPARTS, engagement, formats, median, perWeek, periods, score, timing, within } from "@/lib/analytics/compute";
-import { excerpt, numbers } from "@/lib/analytics/format";
+import { numbers } from "@/lib/analytics/format";
 import { clock, daysEnding, shortDay, weekdayName, weekdayShort, zoneName } from "@/lib/analytics/time";
-import { KIND, POST_KIND, type Kind, type OnlineRow } from "@/lib/analytics/types";
+import { KIND, POST_KIND, type OnlineRow } from "@/lib/analytics/types";
 import { l, plural } from "@/lib/i18n";
-import { seriesName, versus, type Ctx } from "./view";
+import { PageChips } from "./page-chips";
+import { versus, type Ctx } from "./view";
 
 // Monday first, as a working week reads.
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const POST = l("post", "publication");
 const POSTS = l("posts", "publications");
 
-// What was published and how each post did: by format, by week, by day and hour, then post by
-// post.
-export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
+// What was published and how each post did: post by post, then by format, by week, by day and hour.
+export async function Content({ ctx }: { ctx: Ctx }) {
   const { board, days, t } = ctx;
   const { compact, duration, full, pct } = numbers(t.lang);
   const lang = t.lang;
   const fr = lang === "fr";
   const posts = (n: number) => `${n} ${plural(lang, n, POST, POSTS)}`;
   const social = board.active.filter((a) => KIND[a.kind].social);
-  const chosen = social.find((a) => a.id === pageId);
+  const chosen = social.find((a) => a.id === ctx.page);
   const shown = chosen ? [chosen] : social;
   const ids = new Set(shown.map((a) => a.id));
   const all = board.placed.filter((p) => ids.has(p.account_id));
@@ -44,51 +44,15 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
   const bestDay = best.reduce((top, s, i) => (s.count >= 2 && s.lift > (best[top]?.count >= 2 ? best[top].lift : 0) ? i : top), 0);
   const insta = shown.find((a) => a.kind === "instagram" && Array.isArray(board.numbers.lists[a.id]?.online));
   const online = insta ? (board.numbers.lists[insta.id].online as OnlineRow[]) : [];
-  const byAccount = new Map(social.map((a) => [a.id, a]));
   const zone = zoneName(board.zone, lang);
   // An hour as a column label: "3a", "6p" / "3 h", "18 h".
   const hourLabel = (h: number) => (fr ? clock(h, 0, lang) : clock(h).replace(" am", "a").replace(" pm", "p"));
 
-  const lines: PostLine[] = now.map((x) => {
-    const a = byAccount.get(x.account_id)!;
-    return {
-      id: x.id,
-      caption: excerpt(x.caption, 90),
-      url: x.url,
-      thumb: x.thumbnail_url,
-      format: t(POST_KIND[x.kind].one),
-      page: t(KIND[a.kind].name),
-      color: KIND[a.kind].color,
-      when: `${shortDay(x.day, lang)}, ${clock(x.hour, 0, lang)}`,
-      posted: Date.parse(x.posted_at),
-      views: x.metrics.views ?? null,
-      reach: x.metrics.reach ?? null,
-      likes: x.metrics.likes ?? null,
-      comments: x.metrics.comments ?? null,
-      shares: x.metrics.shares ?? null,
-      saves: x.metrics.saves ?? null,
-      rate: engagement(x),
-      watch: x.metrics.avg_watch_seconds ?? null,
-    };
-  });
+  const cards = await postCards(now, p90, new Map(social.map((a) => [a.id, a])), t);
 
   return (
     <div className="flex flex-col gap-5">
-      {social.length > 1 && (
-        <nav aria-label={t("Page", "Page")} className="flex flex-wrap gap-2">
-          {[{ id: undefined as string | undefined, label: t("All pages", "Toutes les pages"), kind: null as Kind | null }, ...social.map((a) => ({ id: a.id as string | undefined, label: seriesName(a, social, t), kind: a.kind as Kind | null }))].map((c) => (
-            <Link
-              key={c.id ?? "all"}
-              href={ctx.link({ p: c.id })}
-              aria-current={(chosen?.id ?? undefined) === c.id ? "page" : undefined}
-              className={cx("inline-flex h-9 items-center gap-2 rounded-full text-[13px] font-medium transition-colors", c.kind ? "pr-4 pl-1.5" : "px-4", (chosen?.id ?? undefined) === c.id ? "bg-white/[0.17] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "lg-row text-ink-2 hover:bg-white/[0.09]")}
-            >
-              {c.kind && <PageGlyph kind={c.kind} size={24} />}
-              {c.label}
-            </Link>
-          ))}
-        </nav>
-      )}
+      {social.length > 1 && <PageChips ctx={ctx} pages={social} chosen={chosen?.id} />}
 
       <div className="grid grid-cols-2 gap-3 @min-[60rem]:grid-cols-4">
         <StatTile icon={<LayoutGrid />} tone="orange" label={t("Posts published", "Publications")} value={full(now.length)} change={before.length ? (now.length - before.length) / before.length : null} versus={versus(days, t)} />
@@ -96,6 +60,10 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
         <StatTile icon={<MessageCircleHeart />} tone="pink" label={t("Reactions per 100 views", "Réactions pour 100 vues")} value={rates.length ? pct(median(rates), 1) : "·"} hint={t("Likes, comments, shares, saves", "J'aime, commentaires, partages, enregistrements")} />
         {watched.length ? <StatTile icon={<PlayCircle />} tone="violet" label={t("Watched on average", "Visionnage moyen")} value={duration(median(watched))} hint={t("Short videos", "Vidéos courtes")} /> : <StatTile icon={<Trophy />} tone="yellow" label={t("Best format", "Meilleur format")} value={byFormat[0] ? t(POST_KIND[byFormat[0].kind].many) : "·"} hint={byFormat[0] ? t(`${compact(byFormat[0].views)} views each`, `${compact(byFormat[0].views)} vues par publication`) : undefined} />}
       </div>
+
+      <Panel icon={<LayoutGrid />} tone="blue" title={t("Your posts", "Vos publications")}>
+        {cards.length ? <PostWall posts={cards} showPage={shown.length > 1} /> : <p className="py-8 text-center text-[13px] text-muted">{t("No post in this period.", "Aucune publication sur cette période.")}</p>}
+      </Panel>
 
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
         <Panel icon={<Shapes />} tone="aqua" title={t("What each format brings", "Ce que rapporte chaque format")} note={t("Typical views per post.", "Vues habituelles par publication.")}>
@@ -168,10 +136,6 @@ export function Content({ ctx, pageId }: { ctx: Ctx; pageId?: string }) {
           />
         </ChartCard>
       )}
-
-      <Panel icon={<LayoutGrid />} tone="blue" title={t("Every post", "Toutes les publications")}>
-        {lines.length ? <PostsTable posts={lines} showPage={shown.length > 1} /> : <p className="py-8 text-center text-[13px] text-muted">{t("No post in this period.", "Aucune publication sur cette période.")}</p>}
-      </Panel>
     </div>
   );
 }

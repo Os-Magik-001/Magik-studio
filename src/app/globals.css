@@ -349,6 +349,26 @@ input::-webkit-calendar-picker-indicator {
       inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
+  /* The number whose curve is shown: a pane lit in its colour, with a line of it on top. */
+  .metric-on {
+    background-color: rgba(255, 255, 255, 0.075);
+    background-image: radial-gradient(130% 120% at 0% 0%, color-mix(in srgb, var(--tint) 30%, transparent), transparent 68%);
+    box-shadow:
+      inset 0 0 0 0.5px color-mix(in srgb, var(--tint) 60%, rgba(255, 255, 255, 0.35)),
+      inset 0 2px 0 var(--tint),
+      0 14px 30px -20px var(--tint);
+  }
+
+  /* A stop of a client's pipeline that has videos: a lit bead in its phase's colour. */
+  .stop-on {
+    background-color: var(--tint);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 60%);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.35),
+      0 0 0 4px #29292d,
+      0 6px 18px -6px var(--tint);
+  }
+
   /* A coloured glass bead holding an icon: --tint is its colour. */
   .lg-chip {
     display: inline-flex;

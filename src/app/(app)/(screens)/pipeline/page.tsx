@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { LayoutGrid, List } from "lucide-react";
-import { getViewer, requireRole, displayName } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { videoStatusLabel, type VersionStatus } from "@/lib/workflow";
-import { PHASES, nextStep, type PipelineFacts } from "@/lib/pipeline";
+import { getViewer, requireRole } from "@/lib/auth";
+import { videoStatusLabel } from "@/lib/workflow";
+import { PHASES } from "@/lib/pipeline";
+import { byUrgency, daysFrom, pipelineCards, pipelineToday } from "@/lib/pipeline-cards";
 import { Avatar, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
 import { WhoDot } from "@/components/pipeline";
 import { BoardCard, Chip, Due, Stat, type BoardCardData } from "@/components/pipeline-board";
@@ -21,12 +21,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Filters = { client?: string; who?: string; view?: string; mine?: string; done?: string };
 
-const nowIso = () => new Date().toISOString();
-const today = () => nowIso().slice(0, 10);
-const daysFrom = (iso: string, days: number) => new Date(Date.parse(iso) + days * 86_400_000).toISOString().slice(0, 10);
-
-type Card = BoardCardData;
-
 // Clients see their own videos' journey; the studio sees the board.
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<Filters> }) {
   const viewer = await getViewer();
@@ -38,72 +32,8 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
   const [t, { crew }] = await Promise.all([getT(), getBrand()]);
   const viewer = await requireRole("admin", "editor");
   const filters = await searchParams;
-  const supabase = await createClient();
-  const now = nowIso();
-  const [{ data: videos }, { data: scripts }, { data: footage }, { data: jobs }, { data: versions }, { data: shoots }, { data: references }] = await Promise.all([
-    supabase
-      .from("videos")
-      .select("id, title, status, format, due_on, updated_at, brief, footage_complete_at, editor_id, client:clients(id, name), editor:profiles!videos_editor_id_fkey(full_name, email)")
-      // Videos made in Make a video skip these phases; they live in that app.
-      .eq("internal", false)
-      .order("updated_at", { ascending: false }),
-    supabase.from("scripts").select("video_id, status, body, edit_prompt"),
-    supabase.from("footage").select("video_id"),
-    supabase.from("edit_jobs").select("video_id, status, progress, created_at").order("created_at", { ascending: false }).limit(1000),
-    supabase.from("versions").select("video_id, number, status").order("number", { ascending: false }),
-    supabase.from("shoots").select("video_id, starts_at").gte("starts_at", now).order("starts_at"),
-    supabase.from("reference_videos").select("video_id, client_id"),
-  ]);
-
-  // What each video is waiting on, read the same way as on its own page.
-  const by = <T extends { video_id: string | null }>(rows: T[] | null) => {
-    const map = new Map<string, T[]>();
-    for (const r of rows ?? []) if (r.video_id) map.set(r.video_id, [...(map.get(r.video_id) ?? []), r]);
-    return map;
-  };
-  const scriptOf = new Map((scripts ?? []).map((s) => [s.video_id, s]));
-  const footageOf = by(footage);
-  const jobsOf = by(jobs);
-  const versionsOf = by(versions);
-  const shootsOf = by(shoots);
-  const refsOf = by(references);
-  const clientRefs = new Map<string, number>();
-  for (const r of references ?? []) if (!r.video_id) clientRefs.set(r.client_id, (clientRefs.get(r.client_id) ?? 0) + 1);
-  const day = today();
-
-  const all: Card[] = (videos ?? []).map((v) => {
-    const s = scriptOf.get(v.id);
-    const job = jobsOf.get(v.id)?.[0];
-    const version = versionsOf.get(v.id)?.[0] as { number: number; status: VersionStatus } | undefined;
-    const facts: PipelineFacts = {
-      crew,
-      status: v.status,
-      hasBrief: !!v.brief?.trim(),
-      script: s ? { status: s.status, hasBody: !!s.body.trim(), hasPrompt: !!s.edit_prompt?.trim() } : null,
-      nextShoot: shootsOf.get(v.id)?.[0]?.starts_at ?? null,
-      footage: footageOf.get(v.id)?.length ?? 0,
-      footageComplete: !!v.footage_complete_at,
-      job: job && (job.status === "queued" || job.status === "running" || job.status === "failed") ? { status: job.status, progress: job.progress } : null,
-      version: version ? { number: version.number, status: version.status } : null,
-    };
-    const open = v.status !== "delivered";
-    return {
-      id: v.id,
-      title: v.title,
-      status: v.status,
-      format: v.format,
-      due: v.due_on,
-      updated: v.updated_at,
-      client: v.client,
-      editor: v.editor ? displayName(v.editor) : null,
-      editorId: v.editor_id,
-      next: nextStep(facts),
-      overdue: open && !!v.due_on && v.due_on < day,
-      soon: open && !!v.due_on && v.due_on >= day && v.due_on <= daysFrom(day, 3),
-      references: (refsOf.get(v.id)?.length ?? 0) + (v.client ? clientRefs.get(v.client.id) ?? 0 : 0),
-      version: version?.number ?? null,
-    };
-  });
+  const all = await pipelineCards(crew);
+  const day = pipelineToday();
 
   // Filters live in the address, so a view can be shared and the back button works.
   const clients = [...new Map(all.flatMap((c) => (c.client ? [[c.client.id, c.client] as const] : []))).values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -119,8 +49,7 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
   const shown = open.filter((c) => (filters.who === "overdue" ? c.overdue : !filters.who || c.next.who === filters.who));
   const recentCut = daysFrom(day, -30);
   const delivered = scoped.filter((c) => c.status === "delivered" && (filters.done === "all" || c.updated.slice(0, 10) >= recentCut));
-  const sorted = (cards: Card[]) =>
-    [...cards].sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999").localeCompare(b.due ?? "9999") || b.updated.localeCompare(a.updated));
+  const sorted = (cards: BoardCardData[]) => [...cards].sort(byUrgency);
   const href = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };
     const q = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => !!e[1]));

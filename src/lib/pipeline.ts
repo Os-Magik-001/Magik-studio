@@ -24,6 +24,10 @@ export const PHASES: { key: string; label: L; hint: L; statuses: VideoStatus[] }
   { key: "done", label: l("Delivered", "Livrées"), hint: l("Finished videos", "Vidéos terminées"), statuses: ["delivered"] },
 ];
 
+// Each phase's colour, for the counts and the ring of the studio's desktop: checked together, so
+// they stay apart for colour-blind people too. "welcome": before the first video.
+export const PHASE_COLOR: Record<string, string> = { welcome: "var(--accent)", plan: "#9887ef", shoot: "#e76624", edit: "#338ced", review: "#e24d8b", done: "#0aac23" };
+
 export const phaseOf = (status: VideoStatus) => PHASES.find((p) => p.statuses.includes(status))!;
 
 // What the board and the video page know about a video.

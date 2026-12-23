@@ -10,6 +10,7 @@ import { loadBoard } from "@/lib/analytics/board";
 import { canManage, resolveScope, syncSoon } from "@/lib/analytics/connect";
 import { freshness, loadScopes } from "@/lib/analytics/data";
 import { readingNote } from "@/lib/analytics/http";
+import { pagePictures } from "@/lib/analytics/pictures";
 import { STALE_MS } from "@/lib/analytics/sync";
 import { KIND, PERIODS, isPeriod, scopeParam, type Period } from "@/lib/analytics/types";
 import { getT } from "@/lib/i18n-server";
@@ -57,10 +58,11 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const tab: Tab = tabs.find((x) => x.key === q.tab)?.key ?? "overview";
   const link = (patch: Record<string, string | undefined>) => {
     const next = { for: at, tab, days: String(days), p: q.p, ...patch };
-    const query = Object.entries(next).filter(([k, v]) => v !== undefined && !(k === "p" && next.tab !== "content"));
+    const query = Object.entries(next).filter(([k, v]) => v !== undefined && !(k === "p" && next.tab !== "content" && next.tab !== "overview"));
     return `/analytics?${new URLSearchParams(query as [string, string][])}`;
   };
-  const ctx: Ctx = { board, days, role: viewer.role, scope: at, canManage: manage, link, t };
+  const faces = await pagePictures(viewer.agencyId, board.active);
+  const ctx: Ctx = { board, days, role: viewer.role, scope: at, canManage: manage, page: q.p, faces, link, t };
 
   // Numbers a few hours old are read again while the person looks at them.
   const fresh = freshness(board.accounts, board.connections);
@@ -157,7 +159,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </div>
           {fresh.busy && <AutoRefresh seconds={5} />}
           {tab === "overview" && <Overview ctx={ctx} />}
-          {tab === "content" && <Content ctx={ctx} pageId={q.p} />}
+          {tab === "content" && <Content ctx={ctx} />}
           {tab === "audience" && <Audience ctx={ctx} />}
           {tab === "website" && <Website ctx={ctx} />}
           {tab === "plan" && <Plan ctx={ctx} />}

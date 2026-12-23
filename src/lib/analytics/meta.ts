@@ -310,6 +310,9 @@ const DAY_NAMES = ["reach", "views", "total_interactions", "likes", "comments", 
 // whole read for one name it doesn't give for that kind of post.
 const REEL = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions", "ig_reels_avg_watch_time", "ig_reels_video_view_total_time"];
 const FEED = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions", "follows", "profile_visits"];
+// Asked apart, so an account Meta doesn't give them for loses nothing else (both since December
+// 2025; the skip rate is Meta's estimate).
+const EXTRA = { reel: ["reels_skip_rate", "reposts"], feed: ["reposts"] };
 // The numbers every post has.
 const COMMON = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions"];
 
@@ -518,8 +521,23 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
     if (known.length && others.length) (await batch<Insights>(token, others.map((i) => numbersOf(i, known)))).forEach((answer, k) => (numbers[others[k]] = answer));
   }
 
+  // The extra numbers: tried on the first posts of a kind, then asked for the rest if one came.
+  const extra: (Insights | null)[] = media.map(() => null);
+  if (!shut)
+    for (const reels of [true, false]) {
+      const mine = media.map((_, i) => i).filter((i) => isReel(media[i]) === reels && numbers[i]);
+      const list = reels ? EXTRA.reel : EXTRA.feed;
+      const tries = mine.slice(0, 2).flatMap((i) => list.map((name) => ({ i, name })));
+      if (!tries.length) continue;
+      const known = new Set((await batch<Insights>(token, tries.map((x) => numbersOf(x.i, [x.name])))).flatMap((answer, k) => (answer ? [tries[k].name] : [])));
+      if (known.size) (await batch<Insights>(token, mine.map((i) => numbersOf(i, [...known])))).forEach((answer, k) => (extra[mine[k]] = answer));
+    }
+
   const posts: ReadPost[] = media.map((m, i) => {
     const n = byName(numbers[i]);
+    const more = byName(extra[i]);
+    // "The percentage of views from people who skipped during the first 3 seconds": 38 or 0.38.
+    const skipped = more.has("reels_skip_rate") ? valueOf(more.get("reels_skip_rate")) : 0;
     const get = (name: string) => (n.has(name) ? valueOf(n.get(name)) : undefined);
     const likes = get("likes") ?? m.like_count;
     const comments = get("comments") ?? m.comments_count;
@@ -536,6 +554,8 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
       // Meta gives watch times in milliseconds.
       ...(n.has("ig_reels_avg_watch_time") ? { avg_watch_seconds: Math.round(valueOf(n.get("ig_reels_avg_watch_time")) / 100) / 10 } : {}),
       ...(n.has("ig_reels_video_view_total_time") ? { watch_minutes: Math.round(valueOf(n.get("ig_reels_video_view_total_time")) / 60_000) } : {}),
+      ...(skipped > 0 && skipped <= 100 ? { skip_rate: skipped > 1 ? skipped / 100 : skipped } : {}),
+      ...(more.has("reposts") ? { reposts: Math.max(0, valueOf(more.get("reposts"))) } : {}),
     };
     return {
       externalId: m.id!,
@@ -556,6 +576,21 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
     breakdowns,
     warning,
   };
+}
+
+// New links to the pictures of these posts, by their id at Meta: the ones stored with a post stop
+// working after a few days.
+export async function freshPictures(keys: MetaKeys, account: Account & { kind: string }, ids: string[]): Promise<Map<string, string>> {
+  const instagram = account.kind === "instagram";
+  const token = keys.pages[instagram ? ((account.details as { page?: string } | null)?.page ?? "") : account.external_id] ?? keys.user;
+  const found = await readEach<{ media_type?: string; thumbnail_url?: string; media_url?: string; full_picture?: string }>(token, ids, instagram ? "id,media_type,thumbnail_url,media_url" : "id,full_picture");
+  const out = new Map<string, string>();
+  ids.forEach((id, i) => {
+    const p = found[i];
+    const url = p?.full_picture ?? p?.thumbnail_url ?? (p?.media_type === "VIDEO" ? null : p?.media_url);
+    if (url) out.set(id, url);
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------- a Facebook Page

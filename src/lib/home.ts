@@ -13,8 +13,10 @@ import { localeOf } from "@/lib/i18n";
 // goes through RLS, except where noted.
 
 export type TodayItem = { at: string; allDay: boolean; title: string; detail: string; href: string; tone: "accent" | "info" | "danger" | "neutral" };
-export type Kpi = { label: string; value: string; href: string; tone?: "accent" | "success" };
-export type Overview = { title: string; label: string; value: string; delta: number | null; chart: { label: string; value: number }[]; kpis: Kpi[]; money: boolean };
+export type Kpi = { icon: "clients" | "delivered" | "team" | "welcome" | "waiting" | "money"; label: string; value: string; href: string };
+// The videos in production, by phase.
+export type PhaseCount = { key: string; label: string; count: number };
+export type Overview = { title: string; label: string; value: string; delta: number | null; chart: { label: string; value: number }[]; kpis: Kpi[]; phases: PhaseCount[] | null; money: boolean };
 export type VideoRow = { id: string; title: string; client: string; status: VideoStatus; statusLabel: string; progress: number; due: string | null; href: string };
 export type OnboardingRow = { id: string; name: string; contact: string; label: string; waiting: "seller" | "client" | "done"; done: number; href: string };
 export type ActivityRow = { id: string; title: string; body: string | null; at: string; href: string | null; unread: boolean };
@@ -156,11 +158,14 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
   const lastMonthStart = localDay(new Date(new Date(monthStart + "T12:00:00").getTime() - 20 * DAY)).slice(0, 8) + "01";
   const sum = (rows: typeof allInvoices) => rows.reduce((s, i) => s + i.total_cents, 0);
   const thisMonth = sum(allInvoices.filter((i) => i.issued_on >= monthStart));
-  const lastMonth = sum(allInvoices.filter((i) => i.issued_on >= lastMonthStart && i.issued_on < monthStart));
+  // Against the same days of the month before: a month under way isn't compared with a whole one.
+  const lastMonth = sum(allInvoices.filter((i) => i.issued_on >= lastMonthStart && i.issued_on < monthStart && i.issued_on.slice(8) <= today.slice(8)));
   const weekly = weeks(8).map((w) => ({
     label: w.start.toLocaleDateString(locale, { month: "short", day: "numeric" }),
     value: sum(allInvoices.filter((i) => i.issued_on >= localDay(w.start) && i.issued_on < localDay(w.end))) / 100,
   }));
+
+  const phaseCounts = PHASES.filter((p) => p.key !== "done").map((p) => ({ key: p.key, label: t(p.label), count: open.filter((v) => phaseOf(v.status).key === p.key).length }));
 
   // ------------------------------------------------------------ per role
   let overview: Overview | null = null;
@@ -215,19 +220,19 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
       delta,
       chart: weekly,
       money: true,
+      phases: role === "admin" ? phaseCounts : null,
       kpis:
         role === "admin"
           ? [
-              { label: t("Clients", "Clients"), value: String(clients ?? 0), href: "/clients" },
-              { label: t("In production", "En production"), value: String(open.length), href: "/pipeline", tone: "accent" },
-              { label: t("Delivered · 30 days", "Livrées · 30 jours"), value: String(delivered30), href: "/pipeline", tone: "success" },
-              { label: t("Team", "Équipe"), value: String(team ?? 0), href: "/team" },
+              { icon: "clients", label: t("Clients", "Clients"), value: String(clients ?? 0), href: "/clients" },
+              { icon: "delivered", label: t("Delivered · 30 days", "Livrées · 30 jours"), value: String(delivered30), href: "/pipeline" },
+              { icon: "team", label: t("Team", "Équipe"), value: String(team ?? 0), href: "/team" },
             ]
           : [
-              { label: t("Onboarding", "Accueil client"), value: String(onboarding?.open ?? 0), href: "/onboarding", tone: "accent" },
-              { label: t("Waiting on clients", "En attente des clients"), value: String(onboarding?.waiting ?? 0), href: "/onboarding" },
-              { label: t("Outstanding", "À recevoir"), value: money(invoicePanel?.outstanding ?? 0, currency), href: "/onboarding/invoices" },
-              { label: t("Clients", "Clients"), value: String(clients ?? 0), href: "/onboarding?show=done" },
+              { icon: "welcome", label: t("Onboarding", "Accueil client"), value: String(onboarding?.open ?? 0), href: "/onboarding" },
+              { icon: "waiting", label: t("Waiting on clients", "En attente des clients"), value: String(onboarding?.waiting ?? 0), href: "/onboarding" },
+              { icon: "money", label: t("Outstanding", "À recevoir"), value: money(invoicePanel?.outstanding ?? 0, currency), href: "/onboarding/invoices" },
+              { icon: "clients", label: t("Clients", "Clients"), value: String(clients ?? 0), href: "/onboarding?show=done" },
             ],
     };
   } else if (role === "editor") {
@@ -235,16 +240,15 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
       label: w.start.toLocaleDateString(locale, { month: "short", day: "numeric" }),
       value: allVideos.filter((v) => v.status === "delivered" && v.updated_at >= iso(w.start) && v.updated_at < iso(w.end)).length,
     }));
-    const counts = new Map<string, number>();
-    for (const v of open) counts.set(phaseOf(v.status).key, (counts.get(phaseOf(v.status).key) ?? 0) + 1);
     overview = {
       title: t("Studio overview", "Aperçu du studio"),
-      label: t("Videos in production", "Vidéos en production"),
-      value: String(open.length),
+      label: t("Delivered in 8 weeks", "Livrées en 8 semaines"),
+      value: String(deliveries.reduce((n, w) => n + w.value, 0)),
       delta: null,
       chart: deliveries,
       money: false,
-      kpis: PHASES.filter((p) => p.key !== "done").map((p) => ({ label: t(p.label), value: String(counts.get(p.key) ?? 0), href: "/pipeline", tone: p.key === "edit" ? ("accent" as const) : undefined })),
+      phases: phaseCounts,
+      kpis: [],
     };
   }
 

@@ -57,7 +57,7 @@ export class ProviderError extends Error {
 }
 
 // Local tests point the providers at a stand-in server. Never on the live site.
-const standIn = () => (process.env.VERCEL ? null : process.env.ANALYTICS_STAND_IN || null);
+export const standIn = () => (process.env.VERCEL ? null : process.env.ANALYTICS_STAND_IN || null);
 
 export function providerUrl(host: string, path: string) {
   const base = standIn();

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { Clapperboard } from "lucide-react";
 import { displayName, type Role, type Viewer } from "@/lib/auth";
 import { MAGIK } from "@/lib/brand";
@@ -5,8 +6,13 @@ import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { l, type L } from "@/lib/i18n";
 import { homeData } from "@/lib/home";
+import { clientPipelines } from "@/lib/home-pipelines";
+import { socialHome } from "@/lib/home-social";
 import { ensureWebsiteNotice } from "@/lib/website";
+import { cx } from "@/components/ui";
 import { Greeting } from "@/components/home/greeting";
+import { PipelinesPanel } from "@/components/home/pipelines";
+import { SocialPanel } from "@/components/home/social";
 import { HiddenWidgets, Widget } from "@/components/home/widget";
 import {
   ActivityPanel,
@@ -31,7 +37,9 @@ const LINE: Record<Role, [L, L]> = {
 
 const NAMES: Record<string, L> = {
   today: l("Today", "Aujourd'hui"),
+  social: l("Instagram & Facebook", "Instagram et Facebook"),
   overview: l("Studio overview", "Aperçu du studio"),
+  pipelines: l("Each client's pipeline", "Production par client"),
   production: l("Production", "Production"),
   onboarding: l("Onboarding", "Accueil client"),
   invoices: l("Invoices", "Factures"),
@@ -50,7 +58,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
   // get a plain one.
   const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
 
-  const panels: { id: string; node: React.ReactNode }[] = [];
+  const panels: { id: string; wide?: boolean; tall?: boolean; node: React.ReactNode }[] = [];
   if (data.client) {
     panels.push(
       {
@@ -65,8 +73,30 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} /> },
     );
   } else {
-    if (data.overview) panels.push({ id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
-    if (data.production && role !== "seller")
+    // The managers' desktop: every client's pages and pipeline, around the studio's own numbers.
+    if (role === "admin" && !brand.hiddenApps.includes("analytics"))
+      panels.push({
+        id: "social",
+        wide: true,
+        tall: true,
+        node: (
+          <Suspense fallback={<Loading id="social" title={t(NAMES.social)} />}>
+            <Social viewer={viewer} />
+          </Suspense>
+        ),
+      });
+    if (data.overview) panels.push({ tall: role === "admin", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
+    if (role === "admin")
+      panels.push({
+        id: "pipelines",
+        wide: true,
+        node: (
+          <Suspense fallback={<Loading id="pipelines" title={t(NAMES.pipelines)} />}>
+            <Pipelines viewer={viewer} />
+          </Suspense>
+        ),
+      });
+    else if (data.production && role !== "seller")
       panels.push({ id: "production", node: <ProductionPanel rows={data.production.rows} deadlines={data.production.deadlines} href={role === "videographer" ? "/shoots" : "/pipeline"} /> });
     if (data.onboarding) panels.push({ id: "onboarding", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> });
     if (role === "seller" && data.invoices) panels.push({ id: "invoices", node: <InvoicesPanel rows={data.invoices.rows} outstanding={data.invoices.outstanding} currency={data.invoices.currency} /> });
@@ -83,12 +113,37 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       </div>
       <div className="mt-7 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {panels.map((p, i) => (
-          <Widget key={p.id} id={p.id} className="animate-rise-in xl:h-[max(400px,calc(100dvh-520px))] [&>section]:h-full" style={{ animationDelay: `${140 + i * 70}ms` }}>
+          <Widget key={p.id} id={p.id} className={cx("animate-rise-in [&>section]:h-full", p.wide && "md:col-span-2", p.tall ? "xl:h-[580px]" : "xl:h-[max(420px,calc(100dvh-520px))]")} style={{ animationDelay: `${140 + i * 70}ms` }}>
             {p.node}
           </Widget>
         ))}
       </div>
       <HiddenWidgets names={NAMES} />
     </div>
+  );
+}
+
+async function Social({ viewer }: { viewer: Viewer }) {
+  return <SocialPanel data={await socialHome(viewer)} />;
+}
+
+async function Pipelines({ viewer }: { viewer: Viewer }) {
+  return <PipelinesPanel rows={await clientPipelines(viewer)} />;
+}
+
+// A panel whose numbers are on their way.
+function Loading({ id, title }: { id: string; title: string }) {
+  return (
+    <Panel id={id} title={title} className="h-full">
+      <div aria-hidden className="flex animate-pulse flex-col gap-3 p-4">
+        <div className="flex gap-3">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="h-[56px] w-[56px] rounded-full bg-white/[0.07]" />
+          ))}
+        </div>
+        <span className="h-[96px] rounded-[18px] bg-white/[0.05]" />
+        <span className="h-[180px] rounded-[18px] bg-white/[0.04]" />
+      </div>
+    </Panel>
   );
 }

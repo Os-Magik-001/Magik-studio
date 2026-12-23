@@ -1,5 +1,6 @@
 import "server-only";
 import type { Db } from "@/lib/supabase/admin";
+import { removePictures } from "@/lib/analytics/pictures";
 import type { ClientHolds } from "@/lib/delete-words";
 
 // Deleting a client or a video for good. The database drops everything that hangs off the row
@@ -98,10 +99,11 @@ export async function removeVideo(db: Db, videoId: string): Promise<boolean> {
 // people's sign-ins. Leads, referrals and the usage counts stay, no longer tied to a client.
 // Gives back what went, so the windows showing it can close.
 export async function removeClient(db: Db, clientId: string): Promise<{ gone: string[] } | { stuck: "person" | "client" }> {
-  const [{ data: people }, { data: videos }, { data: films }] = await Promise.all([
+  const [{ data: people }, { data: videos }, { data: films }, { data: pages }] = await Promise.all([
     db.from("profiles").select("id").eq("client_id", clientId),
     db.from("videos").select("id").eq("client_id", clientId),
     db.from("film_sessions").select("id").eq("client_id", clientId),
+    db.from("analytics_accounts").select("id, agency_id").eq("client_id", clientId),
   ]);
   if (!people || !videos || !films) return { stuck: "client" };
   const clips = await directorClips(db, videos.map((v) => v.id));
@@ -127,6 +129,7 @@ export async function removeClient(db: Db, clientId: string): Promise<{ gone: st
     ["contracts", clientId],
   ]);
   await removeLooseClips(db, clips);
+  if (pages?.length) await removePictures(db, pages[0].agency_id, pages.map((p) => p.id));
   return { gone };
 }
 
