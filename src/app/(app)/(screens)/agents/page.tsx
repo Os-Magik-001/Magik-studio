@@ -13,6 +13,8 @@ import { PLATFORM_LABEL, type ReferencePlatform } from "@/lib/reference-links";
 import { parseShotList } from "@/lib/workflow";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { AgentHud, type HudEvent, type HudLink, type HudNode, type NodeId, type NodeState } from "@/components/agents/hud";
 import { DesignBriefView, FindingsView, ShootPlanView, SoundView, StrategyView } from "@/components/agents/views";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -67,7 +69,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
   const madeBy = (m: string) => (m === "claude" ? t("edit engine", "moteur de montage") : t("editor", "monteur"));
   const { client: clientParam, video: videoParam } = await searchParams;
   const supabase = await createClient();
-  const { data: clients } = await supabase.from("clients").select("id, name").order("name");
+  const [{ data: clients }, faces] = await Promise.all([supabase.from("clients").select("id, name").order("name"), clientFaces()]);
   if (!clients?.length) {
     return (
       <WindowPage>
@@ -635,7 +637,8 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       {live && <AutoRefresh seconds={5} />}
       <nav aria-label={t("Client", "Client")} className="mb-3 flex flex-wrap gap-2">
         {clients.map((c) => (
-          <Link key={c.id} href={`/agents?client=${c.id}`} className={cx("rounded-full px-3 py-1 text-[13px]", c.id === client.id ? "bg-accent text-accent-ink" : "bg-white/8 text-ink-2 hover:text-ink")}>
+          <Link key={c.id} href={`/agents?client=${c.id}`} className={cx("flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-[13px]", c.id === client.id ? "bg-accent text-accent-ink" : "bg-white/8 text-ink-2 hover:text-ink")}>
+            <PageFace src={faces.get(c.id) ?? null} name={c.name} size={22} />
             {c.name}
           </Link>
         ))}

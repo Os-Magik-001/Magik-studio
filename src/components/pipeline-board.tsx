@@ -7,6 +7,7 @@ import { FORMAT_LABEL, videoStatusLabel, type VideoFormat, type VideoStatus } fr
 import { WHO, type NextStep, type Who } from "@/lib/pipeline";
 import { formatCalendarDate } from "@/lib/dates";
 import { Avatar, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
 import { WhoDot } from "@/components/pipeline";
 import { useT } from "@/components/i18n";
 
@@ -50,7 +51,7 @@ export function Stat({ href, active, label, value, who, danger }: { href: string
 
 export function Chip({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
-    <Link href={href} aria-current={active ? "page" : undefined} className={cx("rounded-full px-3 py-1 text-[13px] transition-colors", active ? "bg-accent text-accent-ink" : "bg-white/8 text-ink-2 hover:text-ink")}>
+    <Link href={href} aria-current={active ? "page" : undefined} className={cx("rounded-full px-3 py-1 text-[13px] whitespace-nowrap transition-colors", active ? "bg-accent text-accent-ink" : "bg-white/8 text-ink-2 hover:text-ink")}>
       {children}
     </Link>
   );
@@ -68,7 +69,7 @@ export function Due({ card }: { card: BoardCardData }) {
   );
 }
 
-export function BoardCard({ card: c }: { card: BoardCardData }) {
+export function BoardCard({ card: c, face }: { card: BoardCardData; face: string | null }) {
   const t = useT();
   return (
     <Link
@@ -76,9 +77,12 @@ export function BoardCard({ card: c }: { card: BoardCardData }) {
       className="frost flex flex-col gap-2.5 rounded-[14px] p-3.5"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="truncate text-xs text-muted">{c.client?.name}</div>
-          <div className="text-sm leading-snug font-medium text-ink">{c.title}</div>
+        <div className="flex min-w-0 items-start gap-2.5">
+          {c.client && <PageFace src={face} name={c.client.name} size={32} />}
+          <div className="min-w-0">
+            <div className="truncate text-xs text-muted">{c.client?.name}</div>
+            <div className="text-sm leading-snug font-medium text-ink">{c.title}</div>
+          </div>
         </div>
         {c.editor && (
           <span title={t(`Editor: ${c.editor}`, `Monteur : ${c.editor}`)} className="shrink-0">

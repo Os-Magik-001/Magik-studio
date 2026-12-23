@@ -92,6 +92,12 @@ export function parseCreatorQuery(input: string): CreatorQuery {
   return { kind: "name", name: s, candidates };
 }
 
+// One Instagram account, typed as a handle, an @handle or a profile link. Null: not one.
+export function instagramHandle(input: string): string | null {
+  const q = parseCreatorQuery(input);
+  return q.kind === "handle" && q.platform === "instagram" ? q.handle : null;
+}
+
 export type VideoLink =
   | { platform: "instagram"; url: string; code: string; type: "p" | "reel"; handle: string | null }
   | { platform: "tiktok"; url: string; id: string; handle: string }

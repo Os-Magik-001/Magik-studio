@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { appsFor } from "@/lib/apps";
 import { displayName, getViewer } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
+import { clientFaces } from "@/lib/client-pictures";
 import { setupPending } from "@/lib/setup";
 import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABEL } from "@/lib/workflow";
@@ -21,12 +22,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // A client uses Magik OS once their onboarding is finished; until then, the setup assistant.
   if (viewer.role === "client" && (await setupPending(viewer))) redirect("/setup");
   const supabase = await createClient();
-  const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  const [{ count }, face] = await Promise.all([
+    supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
+    viewer.role === "client" && viewer.clientId ? clientFaces().then((f) => f.get(viewer.clientId!) ?? null) : null,
+  ]);
   return (
     <>
       <Wallpaper />
       <Desktop
-        viewer={{ id: viewer.id, name: displayName(viewer), email: viewer.email, role: viewer.role, roleLabel: t(ROLE_LABEL[viewer.role]) }}
+        viewer={{ id: viewer.id, name: displayName(viewer), email: viewer.email, role: viewer.role, roleLabel: t(ROLE_LABEL[viewer.role]), face }}
         apps={appsFor(viewer.role, brand.hiddenApps)}
         unread={count ?? 0}
         preferences={viewer.preferences}

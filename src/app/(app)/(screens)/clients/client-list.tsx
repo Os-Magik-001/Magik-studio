@@ -3,8 +3,9 @@
 import { useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, FolderOpen, ListChecks, Trash2, X } from "lucide-react";
+import { Check, ListChecks, Trash2, X } from "lucide-react";
 import { deleteClient } from "@/app/actions/studio";
+import { PageFace } from "@/components/analytics/page-face";
 import { DeleteButton } from "@/components/delete-button";
 import { useDesktop } from "@/components/desktop/context";
 import { useT } from "@/components/i18n";
@@ -15,7 +16,7 @@ import { clientAsk, sameName, type ClientHolds } from "@/lib/delete-words";
 // together. Together or not, each one goes through the same delete, one after the other, so a
 // long list never runs out of time and one that is refused doesn't stop the rest.
 
-export type ClientRow = { id: string; name: string; open: number; review: number; holds: ClientHolds | null };
+export type ClientRow = { id: string; name: string; face: string | null; open: number; review: number; holds: ClientHolds | null };
 
 export function ClientList({ clients, manager }: { clients: ClientRow[]; manager: boolean }) {
   const t = useT();
@@ -117,28 +118,30 @@ export function ClientList({ clients, manager }: { clients: ClientRow[]; manager
         {shown.map((c) => {
           const on = picked.has(c.id);
           const line = (
-            <div className="min-w-0">
-              <div className="truncate font-medium text-ink">{c.name}</div>
-              <div className="mt-0.5 text-[13px] text-muted">
-                {t(`${c.open} in progress`, `${c.open} en cours`)}
-                {c.review > 0 && ` · ${t(`${c.review} with client`, `${c.review} chez le client`)}`}
-              </div>
-            </div>
+            <>
+              <PageFace src={c.face} name={c.name} size={44} />
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-ink">{c.name}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  {t(`${c.open} in progress`, `${c.open} en cours`)}
+                  {c.review > 0 && ` · ${t(`${c.review} with client`, `${c.review} chez le client`)}`}
+                </span>
+              </span>
+            </>
           );
           return (
-            <li key={c.id} className={cx("flex flex-wrap items-start gap-2 rounded-xl frost p-2 transition-[border-color,box-shadow] hover:border-line-strong", selecting && on && "shadow-[0_0_0_2px_var(--accent)]!")}>
+            <li key={c.id} className={cx("flex flex-wrap items-center gap-2 rounded-xl frost p-2 transition-[border-color,box-shadow] hover:border-line-strong", selecting && on && "shadow-[0_0_0_2px_var(--accent)]!")}>
               {selecting ? (
-                <button type="button" role="checkbox" aria-checked={on} aria-label={c.name} disabled={deleting} onClick={() => toggle(c.id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2 text-left">
-                  <span className={cx("mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors", on ? "border-accent bg-accent text-accent-ink" : "border-white/45")}>{on && <Check size={12} strokeWidth={3} aria-hidden />}</span>
+                <button type="button" role="checkbox" aria-checked={on} aria-label={c.name} disabled={deleting} onClick={() => toggle(c.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2 text-left">
+                  <span className={cx("grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors", on ? "border-accent bg-accent text-accent-ink" : "border-white/45")}>{on && <Check size={12} strokeWidth={3} aria-hidden />}</span>
                   {line}
                 </button>
               ) : (
                 <>
-                  <Link href={`/clients/${c.id}`} className="flex min-w-0 flex-1 items-start gap-3 rounded-lg p-2">
-                    <FolderOpen size={18} strokeWidth={1.5} className="mt-0.5 text-muted" aria-hidden />
+                  <Link href={`/clients/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-2">
                     {line}
                   </Link>
-                  {manager && <DeleteButton action={deleteClient} field="clientId" id={c.id} bin className="mt-1" typed={c.name} label={t(`Delete ${c.name}`, `Supprimer ${c.name}`)} ask={clientAsk(t, c.holds ?? undefined)} />}
+                  {manager && <DeleteButton action={deleteClient} field="clientId" id={c.id} bin typed={c.name} label={t(`Delete ${c.name}`, `Supprimer ${c.name}`)} ask={clientAsk(t, c.holds ?? undefined)} />}
                 </>
               )}
             </li>

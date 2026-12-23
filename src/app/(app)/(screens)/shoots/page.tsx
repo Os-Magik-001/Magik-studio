@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { clientFaces } from "@/lib/client-pictures";
 import { ShootList, type ShootRow } from "./shoot-list";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
@@ -19,15 +20,16 @@ export default async function ShootsPage() {
   const viewer = await requireRole("videographer", "admin");
   const supabase = await createClient();
   const since = startOfYesterday();
-  const [{ data: shoots }, { data: unscheduled }] = await Promise.all([
+  const [{ data: shoots }, { data: unscheduled }, faces] = await Promise.all([
     supabase
       .from("shoots")
       .select(
-        "id, starts_at, ends_at, location, needs, booked_by, client_note, video:videos(id, title, status, client:clients(name), videographer:profiles!videos_videographer_id_fkey(full_name, email), scripts(status))",
+        "id, starts_at, ends_at, location, needs, booked_by, client_note, video:videos(id, title, status, client:clients(id, name), videographer:profiles!videos_videographer_id_fkey(full_name, email), scripts(status))",
       )
       .gte("starts_at", since)
       .order("starts_at"),
     supabase.from("videos").select("id, title, client:clients(name), shoots(id)").eq("status", "shoot"),
+    clientFaces(),
   ]);
 
   const waiting = (unscheduled ?? []).filter((v) => v.shoots.length === 0);
@@ -46,6 +48,7 @@ export default async function ShootsPage() {
             videoId: s.video.id,
             videoTitle: s.video.title,
             clientName: s.video.client?.name ?? "",
+            face: (s.video.client && faces.get(s.video.client.id)) ?? null,
             scriptApproved: s.video.scripts?.status === "approved",
             videographer: viewer.role === "admin" && s.video.videographer ? displayName(s.video.videographer) : null,
           },

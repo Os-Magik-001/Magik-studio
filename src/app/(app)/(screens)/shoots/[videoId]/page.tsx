@@ -11,6 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { driveServiceEmail } from "@/lib/drive";
 import { formatBytes, parseShotList, FORMAT_LABEL } from "@/lib/workflow";
 import { Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { toggleShot } from "@/app/actions/workflow";
 import { LocalDate } from "@/components/local-date";
 import { FootageCompleteForm, FootageDrop } from "@/app/(app)/(screens)/videos/[videoId]/forms";
@@ -58,6 +60,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
             {t("Shoot calendar", "Calendrier des tournages")}
           </Link>
         }
+        lead={<PageFace src={(await clientFaces()).get(video.client_id) ?? null} name={client?.name ?? "?"} size={52} />}
         title={video.title}
         description={`${client?.name} · ${t(FORMAT_LABEL[video.format])} · ${video.aspect}`}
         actions={director && script ? <FilmItButton videoId={video.id} /> : undefined}

@@ -197,6 +197,9 @@ function meta(path, q, token = "") {
 
   const ig = igOf(a);
   const page = PAGES.find((p) => p.id === a);
+  // Another account looked up by its handle: business accounts answer, "perso" ones don't.
+  const asked = ig && !b && /^business_discovery\.username\(([a-z0-9._]+)\)/.exec(q.get("fields") ?? "")?.[1];
+  if (asked) return asked.includes("perso") ? { error: { message: "Invalid user id", type: "OAuthException", code: 110, error_subcode: 2207013 } } : { id: ig.id, business_discovery: { id: `17${asked.length}`, username: asked, name: asked, followers_count: 1200, profile_picture_url: pic(`face${asked}`) } };
   if (ig && !b) return { id: ig.id, username: ig.username, name: ig.name, profile_picture_url: pic(`face${ig.id}`), followers_count: ig.followers_count };
   // One post, asked again for its picture.
   const again = !b && PAGES.map((p) => p.ig).find((g) => g && a?.startsWith(`${g.id}9`));

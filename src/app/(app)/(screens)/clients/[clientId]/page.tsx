@@ -6,7 +6,10 @@ import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
 import { FORMAT_LABEL } from "@/lib/workflow";
-import { Avatar, Card, CardHeader, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { Avatar, Card, CardHeader, EmptyState, LinkButton } from "@/components/ui";
+import { ClientHeader } from "@/components/clients/client-header";
+import { clientFaces, pictureState } from "@/lib/client-pictures";
+import { PageFace } from "@/components/analytics/page-face";
 import { VideoStatusBadge } from "@/components/status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ReferenceList } from "@/components/references/list";
@@ -46,12 +49,12 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
   const supabase = await createClient();
   const { data: client } = await supabase
     .from("clients")
-    .select("id, name, revision_limit, site_status, site_url, site_admin_url")
+    .select("id, name, revision_limit, site_status, site_url, site_admin_url, instagram, picture_handle, picture_at, picture_asked_at")
     .eq("id", clientId)
     .maybeSingle();
   if (!client) notFound();
 
-  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration, holds] = await Promise.all([
+  const [{ data: videos }, { data: kit }, { data: people }, { data: team }, { data: references }, { data: onboarding }, inspiration, holds, faces] = await Promise.all([
     supabase
       .from("videos")
       .select("id, title, status, format, due_on, editor:profiles!videos_editor_id_fkey(full_name, email)")
@@ -71,6 +74,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
     supabase.from("onboardings").select("completed_at").eq("client_id", clientId).maybeSingle(),
     loadInspiration(clientId),
     viewer.role === "admin" ? agencyDb().then((db) => clientHolds(db, clientId)) : null,
+    clientFaces(),
   ]);
 
   const editors = (people ?? []).filter((p) => p.role === "editor");
@@ -83,14 +87,17 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
   return (
     <WindowPage>
-      <PageHeader
+      <ClientHeader
+        client={{ id: client.id, name: client.name, instagram: client.instagram }}
+        face={faces.get(client.id) ?? null}
+        state={pictureState(client)}
+        canEdit={viewer.role === "admin"}
         eyebrow={
           <Link href="/clients" className="hover:text-ink">
             {t("Clients", "Clients")}
           </Link>
         }
-        title={client.name}
-        description={t(
+        summary={t(
           `${videos?.length ?? 0} videos · ${client.revision_limit} revision rounds per video`,
           `${videos?.length ?? 0} ${(videos?.length ?? 0) <= 1 ? "vidéo" : "vidéos"} · ${client.revision_limit} ${client.revision_limit <= 1 ? "tour" : "tours"} de révision par vidéo`,
         )}
@@ -250,7 +257,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
                 {clientUsers.map((u) => (
                   <li key={u.id} className="flex flex-col gap-2 px-5 py-3">
                     <div className="flex items-center gap-3">
-                      <Avatar name={displayName(u)} />
+                      <PageFace src={faces.get(client.id) ?? null} name={displayName(u)} size={28} />
                       <div className="min-w-0">
                         <div className="truncate text-sm text-ink">{displayName(u)}</div>
                         <div className="truncate text-xs text-muted">{u.email}</div>

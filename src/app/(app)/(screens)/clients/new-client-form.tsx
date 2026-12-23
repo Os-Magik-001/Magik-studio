@@ -13,6 +13,9 @@ export function NewClientForm() {
       <Field label={t("Client name", "Nom du client")}>
         <Input name="name" required placeholder="Acme Coffee" />
       </Field>
+      <Field label="Instagram" hint={t("Gives them their picture.", "Pour avoir sa photo.")}>
+        <Input name="instagram" placeholder="@acmecoffee" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-no-dictation />
+      </Field>
       <SubmitButton pendingText={t("Creating…", "Création…")}>{t("Create client", "Créer le client")}</SubmitButton>
     </ActionForm>
   );

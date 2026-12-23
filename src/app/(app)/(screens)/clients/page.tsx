@@ -5,6 +5,7 @@ import { Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import { ClientList } from "./client-list";
 import { NewClientForm } from "./new-client-form";
 import { clientHolds } from "@/lib/remove";
+import { clientFaces } from "@/lib/client-pictures";
 import { agencyDb } from "@/lib/supabase/agency";
 import { WindowPage } from "@/components/desktop/window-page";
 import { getT } from "@/lib/i18n-server";
@@ -19,9 +20,10 @@ export default async function ClientsPage() {
   const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
   const manager = viewer.role === "admin";
-  const [{ data: clients }, holds] = await Promise.all([
+  const [{ data: clients }, holds, faces] = await Promise.all([
     supabase.from("clients").select("id, name, videos(id, status)").order("name"),
     manager ? agencyDb().then((db) => clientHolds(db)) : null,
+    clientFaces(),
   ]);
 
   return (
@@ -42,6 +44,7 @@ export default async function ClientsPage() {
               clients={clients.map((c) => ({
                 id: c.id,
                 name: c.name,
+                face: faces.get(c.id) ?? null,
                 open: c.videos.filter((v) => v.status !== "delivered").length,
                 review: c.videos.filter((v) => v.status === "client_review").length,
                 holds: holds?.get(c.id) ?? null,

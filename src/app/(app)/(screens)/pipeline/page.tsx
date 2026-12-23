@@ -6,6 +6,8 @@ import { videoStatusLabel } from "@/lib/workflow";
 import { PHASES } from "@/lib/pipeline";
 import { byUrgency, daysFrom, pipelineCards, pipelineToday } from "@/lib/pipeline-cards";
 import { Avatar, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { WhoDot } from "@/components/pipeline";
 import { BoardCard, Chip, Due, Stat, type BoardCardData } from "@/components/pipeline-board";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -32,7 +34,8 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
   const [t, { crew }] = await Promise.all([getT(), getBrand()]);
   const viewer = await requireRole("admin", "editor");
   const filters = await searchParams;
-  const all = await pipelineCards(crew);
+  const [all, faces] = await Promise.all([pipelineCards(crew), clientFaces()]);
+  const faceOf = (c: { id: string; name: string } | null, size: number) => (c ? <PageFace src={faces.get(c.id) ?? null} name={c.name} size={size} /> : null);
   const day = pipelineToday();
 
   // Filters live in the address, so a view can be shared and the back button works.
@@ -92,13 +95,16 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
           </div>
 
           <div className="mb-5 flex flex-wrap items-center gap-2">
-            <nav aria-label={t("Client", "Client")} className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+            <nav aria-label={t("Client", "Client")} className="flex min-w-0 grow basis-full flex-wrap gap-1.5 @min-[48rem]:basis-0">
               <Chip href={href({ client: undefined })} active={!filters.client}>
                 {t("All clients", "Tous les clients")}
               </Chip>
               {clients.map((c) => (
                 <Chip key={c.id} href={href({ client: c.id })} active={filters.client === c.id}>
-                  {c.name}
+                  <span className="flex items-center gap-1.5">
+                    {faceOf(c, 20)}
+                    {c.name}
+                  </span>
                 </Chip>
               ))}
             </nav>
@@ -130,9 +136,12 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                       {items.map((c) => (
                         <li key={c.id}>
                           <Link href={`/videos/${c.id}`} className="grid grid-cols-1 gap-x-4 gap-y-1 px-5 py-3 hover:bg-white/[0.03] @min-[48rem]:grid-cols-[minmax(0,1.4fr)_120px_minmax(0,1.6fr)_90px_28px] @min-[48rem]:items-center">
-                            <span className="min-w-0">
-                              <span className="block truncate text-xs text-muted">{c.client?.name}</span>
-                              <span className="block truncate text-sm font-medium text-ink">{c.title}</span>
+                            <span className="flex min-w-0 items-center gap-3">
+                              {faceOf(c.client, 34)}
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs text-muted">{c.client?.name}</span>
+                                <span className="block truncate text-sm font-medium text-ink">{c.title}</span>
+                              </span>
                             </span>
                             <span className="text-xs text-ink-2">{videoStatusLabel(c.status, t.lang)}</span>
                             <span className="flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
@@ -166,7 +175,7 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                       </div>
                       <div className="flex min-h-28 flex-col gap-2 rounded-[20px] bg-white/[0.03] p-2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]">
                         {items.map((c) => (
-                          <BoardCard key={c.id} card={c} />
+                          <BoardCard key={c.id} card={c} face={(c.client && faces.get(c.client.id)) ?? null} />
                         ))}
                         {items.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted">{t("Nothing here", "Rien ici")}</p>}
                       </div>
@@ -191,7 +200,7 @@ async function StudioPipeline({ searchParams }: { searchParams: Promise<Filters>
                 {delivered.map((c) => (
                   <li key={c.id}>
                     <Link href={`/videos/${c.id}`} className="frost inline-flex items-center gap-2 rounded-xl px-3 py-2 text-[13px] hover:border-line-strong">
-                      <WhoDot who="done" />
+                      {faceOf(c.client, 20) ?? <WhoDot who="done" />}
                       <span className="text-muted">{c.client?.name}</span>
                       <span className="text-ink">{c.title}</span>
                     </Link>

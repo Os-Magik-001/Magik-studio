@@ -128,7 +128,7 @@ async function Social({ viewer }: { viewer: Viewer }) {
 }
 
 async function Pipelines({ viewer }: { viewer: Viewer }) {
-  return <PipelinesPanel rows={await clientPipelines(viewer)} />;
+  return <PipelinesPanel rows={await clientPipelines()} />;
 }
 
 // A panel whose numbers are on their way.

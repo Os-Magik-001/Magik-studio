@@ -64,7 +64,7 @@ export function SocialPanel({ data }: { data: SocialHome }) {
           {missing.map((c) => (
             <Link key={c.id} href={`/analytics?for=${c.id}`} title={t(`Connect ${c.name}`, `Connecter ${c.name}`)} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-[16px] py-1 text-center opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100">
               <span className="relative">
-                <PageFace src={null} name={c.name} size={56} ring="off" />
+                <PageFace src={c.face} name={c.name} size={56} ring="off" />
                 <span className="absolute -right-0.5 -bottom-0.5 flex h-[20px] w-[20px] items-center justify-center rounded-full bg-accent text-accent-ink ring-2 ring-[#26262a]">
                   <Plus size={12} strokeWidth={3} aria-hidden />
                 </span>

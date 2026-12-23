@@ -5,7 +5,8 @@ import { Avatar } from "@/components/ui";
 import { PageGlyph } from "@/components/analytics/figures";
 import type { Kind } from "@/lib/analytics/types";
 
-// A page's own picture, with the mark of where it is; its initials when there is no picture.
+// A client's or a page's own picture, with the mark of where it is (`kind`); initials when there
+// is no picture.
 // `ring`: circled the way Instagram circles an account. `mark`: drawn instead of the initials.
 export function PageFace({ src, name, kind, size = 32, ring, mark }: { src: string | null; name: string; kind?: Kind; size?: number; ring?: "live" | "off"; mark?: ReactNode }) {
   const [failed, setFailed] = useState<string | null>(null);

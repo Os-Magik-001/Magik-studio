@@ -7,6 +7,8 @@ import { formatMoney } from "@/lib/onboarding";
 import { readTaxes } from "@/lib/invoices";
 import { formatCalendarDate } from "@/lib/dates";
 import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
+import { clientFaces } from "@/lib/client-pictures";
+import { PageFace } from "@/components/analytics/page-face";
 import { StudioSettingsForm } from "../forms";
 import { OnboardingTabs } from "../progress";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -30,9 +32,10 @@ export default async function InvoicesPage() {
   const t = await getT();
   const viewer = await requireRole("admin", "seller");
   const admin = await agencyDb();
-  const [{ data: invoices }, { data: settings }] = await Promise.all([
+  const [{ data: invoices }, { data: settings }, faces] = await Promise.all([
     admin.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, clients(id, name)").order("created_at", { ascending: false }).limit(200),
     admin.from("studio_settings").select("*").maybeSingle(),
+    clientFaces(),
   ]);
   const outstanding = (invoices ?? []).filter((i) => i.status === "issued" || i.status === "sent");
   const currency = settings?.currency ?? "CAD";
@@ -54,6 +57,7 @@ export default async function InvoicesPage() {
             <ul className="divide-y divide-white/[0.07]">
               {invoices.map((i) => (
                 <li key={i.id} className="flex items-center gap-4 px-5 py-3.5">
+                  <PageFace src={(i.clients && faces.get(i.clients.id)) ?? null} name={i.clients?.name ?? "?"} size={34} />
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-medium text-ink">
                       {i.clients ? (

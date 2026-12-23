@@ -270,6 +270,17 @@ for (const [bucket, id, what] of [["brand", aClient.id, "client"], ["footage", a
   check(!((await asSecond.storage.from("posts").list(`${first}/walls-test`)).data ?? []).length, "second agency's admin lists the first agency's pictures");
   await service.storage.from("posts").remove([path]);
 }
+{
+  // A client's profile picture, in the same bucket: a studio can't put one on, or read, another's.
+  const path = `${first}/clients/${aClient.id}-walls-test`;
+  check(!!(await asSecond.storage.from("posts").upload(path, file)).error, "second agency's admin uploads a client's picture under the first agency");
+  await must(service.storage.from("posts").upload(path, file), "a client's picture");
+  check(!!(await asSecond.storage.from("posts").createSignedUrl(path, 60)).error, "second agency's admin signs a link to a client's picture of the first agency");
+  check(!!(await asFirst.storage.from("posts").createSignedUrl(path, 60)).error, "a signed-in person signs a link to a client's picture without the server");
+  await service.storage.from("posts").remove([path]);
+  await asSecond.from("clients").update({ picture_handle: "taken.over", picture_asked_at: new Date().toISOString() }).eq("id", aClient.id);
+  check((await must(service.from("clients").select("picture_handle").eq("id", aClient.id).single(), "reread")).picture_handle !== "taken.over", "second agency's admin changes the picture of a client of the first");
+}
 
 // ---------------------------------------------------------------- numbering
 

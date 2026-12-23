@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
@@ -14,6 +15,8 @@ import { getBrand } from "@/lib/brand-server";
 import { getAgency } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import type { T } from "@/lib/i18n";
+import { askPicture, fetchClientPicture } from "@/lib/client-pictures";
+import { instagramHandle } from "@/lib/inspiration/links";
 
 // The seller's lane of onboarding: client details -> pack -> invoice -> contract -> link.
 // Sellers and studio managers only. Writes go through the secret key after the role check.
@@ -33,7 +36,7 @@ function clientFields(formData: FormData) {
     phone: optionalText(formData, "phone"),
     address: optionalText(formData, "address"),
     website: optionalText(formData, "website"),
-    instagram: optionalText(formData, "instagram")?.replace(/^@+/, "") ?? null,
+    instagram: instagramHandle(text(formData, "instagram")) ?? optionalText(formData, "instagram")?.replace(/^@+/, "").slice(0, 120) ?? null,
     language: text(formData, "language") === "en" ? "en" : "fr",
     notes: optionalText(formData, "notes"),
   };
@@ -44,6 +47,12 @@ function clientProblem(f: ReturnType<typeof clientFields>, t: T) {
   if (!f.contact_name) return t("Add the name of the person you deal with.", "Ajoutez le nom de votre personne-ressource.");
   if (!f.email || !EMAIL.test(f.email)) return t("Enter the client's email address: the link goes there.", "Entrez le courriel du client : le lien y sera envoyé.");
   return null;
+}
+
+// Their Instagram gives the client their picture, fetched once the page has answered.
+async function pictureFrom(agencyId: string, clientId: string, instagram: string | null) {
+  const handle = instagramHandle(instagram ?? "");
+  if (await askPicture(await agencyDb(), clientId, handle)) after(() => fetchClientPicture(agencyId, clientId, handle!));
 }
 
 // ---------------------------------------------------------------- 1. client infos
@@ -61,6 +70,7 @@ export async function createOnboardingClient(_: ActionResult, formData: FormData
   // Started from a lead in the Sales app: the lead becomes this client.
   const leadId = text(formData, "leadId");
   if (UUID.test(leadId)) await admin.from("leads").update({ client_id: data.id, status: "won" }).eq("id", leadId).is("client_id", null);
+  await pictureFrom(viewer.agencyId, data.id, f.instagram);
   redirect(`/onboarding/${data.id}?step=pack`);
 }
 
@@ -74,7 +84,7 @@ export async function startOnboarding(formData: FormData) {
 }
 
 export async function saveClientInfos(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  await requireRole("admin", "seller");
+  const viewer = await requireRole("admin", "seller");
   const t = await getT();
   const clientId = text(formData, "clientId");
   if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
@@ -83,6 +93,7 @@ export async function saveClientInfos(_: ActionResult, formData: FormData): Prom
   if (problem) return fail(problem);
   const { error } = await (await agencyDb()).from("clients").update(f).eq("id", clientId);
   if (error) return fail(t("Couldn't save the details.", "Impossible d'enregistrer les coordonnées."));
+  await pictureFrom(viewer.agencyId, clientId, f.instagram);
   refresh();
   return done(t("Saved.", "Enregistré."));
 }

@@ -5,7 +5,9 @@ import { requireRole } from "@/lib/auth";
 import { onboardingFacts } from "@/lib/home";
 import { stepByKey } from "@/lib/onboarding";
 import { agencyDb } from "@/lib/supabase/agency";
-import { Avatar, Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader, Select, cx } from "@/components/ui";
+import { Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader, Select, cx } from "@/components/ui";
+import { clientFaces } from "@/lib/client-pictures";
+import { PageFace } from "@/components/analytics/page-face";
 import { LocalDate } from "@/components/local-date";
 import { SegmentedNav } from "@/components/segmented";
 import { startOnboarding } from "@/app/actions/onboarding";
@@ -23,11 +25,12 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   await requireRole("admin", "seller");
   const { show } = await searchParams;
   const admin = await agencyDb();
-  const [all, { data: packs }, { data: sellers }, { data: clients }] = await Promise.all([
+  const [all, { data: packs }, { data: sellers }, { data: clients }, faces] = await Promise.all([
     onboardingFacts(),
     admin.from("packs").select("id, name"),
     admin.from("profiles").select("id, full_name, email").in("role", ["admin", "seller"]),
     admin.from("clients").select("id, name, onboardings(client_id)").order("name"),
+    clientFaces(),
   ]);
   const finished = all.filter((o) => o.step === "done");
   const open = all.filter((o) => o.step !== "done");
@@ -79,7 +82,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
                   href={`/onboarding/${o.client.id}`}
                   className="frost group flex items-center gap-4 rounded-[18px] px-5 py-4 transition-colors hover:bg-white/[0.07]"
                 >
-                  <Avatar name={o.client.name} size={40} />
+                  <PageFace src={faces.get(o.client.id) ?? null} name={o.client.name} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-[15px] font-semibold text-ink">{o.client.name}</span>

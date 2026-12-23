@@ -26,7 +26,7 @@ function known(url: string) {
   }
 }
 
-async function fetchPicture(url: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+export async function fetchPicture(url: string): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   if (!known(url)) return null;
   try {
     const res = await fetch(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12_000) });
@@ -91,7 +91,7 @@ const LIFE_S = 24 * 3600;
 const REUSE_MS = 12 * 3_600_000;
 const signed = new Map<string, { url: string | null; until: number }>();
 
-async function links(paths: string[]): Promise<Map<string, string>> {
+export async function links(paths: string[]): Promise<Map<string, string>> {
   const now = Date.now();
   const wanted = [...new Set(paths)].filter((p) => !((signed.get(p)?.until ?? 0) > now));
   if (wanted.length) {

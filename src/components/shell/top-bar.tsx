@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Bell, CheckCheck, CircleHelp, LayoutGrid, LogOut, Search, Settings } from "lucide-react";
 import { appById } from "@/lib/apps";
-import { Avatar, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { BrandMark, useBrand } from "@/components/brand";
 import { useNow } from "@/components/use-now";
+import { useDismiss } from "@/components/use-dismiss";
+import { PageFace } from "@/components/analytics/page-face";
 import { useDesktop } from "@/components/desktop/context";
 import type { Win } from "@/components/desktop/windows";
 import { markRead, notificationFeed, type FeedItem } from "@/app/actions/desktop";
@@ -55,7 +57,7 @@ export function TopBar({ current }: { current: Win | null }) {
         <LanguageSwitch size="sm" className="hidden sm:inline-flex" />
         <NotificationCenter />
         <Clock />
-        <PersonMenu name={d.viewer.name} detail={`${d.viewer.email} · ${d.viewer.roleLabel}`} />
+        <PersonMenu name={d.viewer.name} face={d.viewer.face} detail={`${d.viewer.email} · ${d.viewer.roleLabel}`} />
       </div>
     </header>
   );
@@ -86,25 +88,6 @@ function Clock() {
       {now.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
     </span>
   );
-}
-
-// Closes a menu when the pointer goes down outside it, or on Escape.
-function useDismiss(open: boolean, close: () => void) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", onDown, true);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, close]);
-  return root;
 }
 
 // The notification center: drops down from the bell, newest first.
@@ -234,7 +217,7 @@ function NotificationCenter() {
   );
 }
 
-function PersonMenu({ name, detail }: { name: string; detail: string }) {
+function PersonMenu({ name, face, detail }: { name: string; face: string | null; detail: string }) {
   const d = useDesktop();
   const [open, setOpen] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -256,12 +239,12 @@ function PersonMenu({ name, detail }: { name: string; detail: string }) {
         onClick={() => setOpen((o) => !o)}
         className={cx("flex items-center rounded-full p-0.5 transition-colors", open ? "bg-white/15" : "hover:bg-white/10")}
       >
-        <Avatar name={name} size={30} />
+        <PageFace src={face} name={name} size={30} />
       </button>
       {open && (
         <div role="menu" className="glass-pop animate-pop-in absolute top-[40px] right-0 w-[250px] rounded-[16px] p-1.5 text-[13px] text-ink">
           <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2.5">
-            <Avatar name={name} size={36} />
+            <PageFace src={face} name={name} size={36} />
             <div className="min-w-0">
               <p className="truncate font-semibold">{name}</p>
               <p className="truncate text-[11.5px] text-muted">{detail}</p>

@@ -1,7 +1,6 @@
 import "server-only";
-import type { Viewer } from "@/lib/auth";
 import { onboardingFacts } from "@/lib/home";
-import { clientFaces } from "@/lib/home-social";
+import { clientFaces } from "@/lib/client-pictures";
 import { getBrand } from "@/lib/brand-server";
 import { createClient } from "@/lib/supabase/server";
 import { stepByKey, stepsDone, STEPS } from "@/lib/onboarding";
@@ -27,14 +26,14 @@ export type ClientPipeline = {
   videos: PipelineVideo[];
 };
 
-export async function clientPipelines(viewer: Viewer): Promise<ClientPipeline[]> {
+export async function clientPipelines(): Promise<ClientPipeline[]> {
   const { crew } = await getBrand();
   const supabase = await createClient();
   const [{ data: clients }, cards, welcomes, faces] = await Promise.all([
     supabase.from("clients").select("id, name, created_at").order("created_at", { ascending: false }).limit(300),
     pipelineCards(crew, 30),
     onboardingFacts(),
-    clientFaces(viewer.agencyId),
+    clientFaces(),
   ]);
   const rows = (clients ?? []).map((c): { rank: number; row: ClientPipeline } => {
     const mine = cards.filter((v) => v.client?.id === c.id).sort(byUrgency);

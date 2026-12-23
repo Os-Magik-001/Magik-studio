@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Clock, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
 import { useHydrated } from "@/components/local-date";
 import { formatDate } from "@/lib/dates";
 import { useT } from "@/components/i18n";
@@ -19,6 +20,7 @@ export type ShootRow = {
   videoId: string;
   videoTitle: string;
   clientName: string;
+  face: string | null;
   scriptApproved: boolean;
   videographer: string | null;
 };
@@ -50,6 +52,7 @@ export function ShootList({ shoots }: { shoots: ShootRow[] }) {
                     {formatDate(s.startsAt, "time", local, t.lang)}
                     {s.endsAt && `–${formatDate(s.endsAt, "time", local, t.lang)}`}
                   </div>
+                  <PageFace src={s.face} name={s.clientName} size={40} />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-muted">{s.clientName}</div>
                     <div className="font-medium text-ink">{s.videoTitle}</div>

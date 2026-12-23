@@ -1095,6 +1095,9 @@ export type Database = {
           notes: string | null
           pack_id: string | null
           phone: string | null
+          picture_asked_at: string | null
+          picture_at: string | null
+          picture_handle: string | null
           revision_limit: number
           seller_id: string | null
           site_admin_url: string | null
@@ -1115,6 +1118,9 @@ export type Database = {
           notes?: string | null
           pack_id?: string | null
           phone?: string | null
+          picture_asked_at?: string | null
+          picture_at?: string | null
+          picture_handle?: string | null
           revision_limit?: number
           seller_id?: string | null
           site_admin_url?: string | null
@@ -1135,6 +1141,9 @@ export type Database = {
           notes?: string | null
           pack_id?: string | null
           phone?: string | null
+          picture_asked_at?: string | null
+          picture_at?: string | null
+          picture_handle?: string | null
           revision_limit?: number
           seller_id?: string | null
           site_admin_url?: string | null

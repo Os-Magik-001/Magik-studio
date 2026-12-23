@@ -127,12 +127,15 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
+// `lead`: drawn before the title, such as a client's face.
 export function PageHeader({
+  lead,
   eyebrow,
   title,
   description,
   actions,
 }: {
+  lead?: ReactNode;
   eyebrow?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
@@ -141,13 +144,16 @@ export function PageHeader({
   return (
     <header className="mb-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          {eyebrow && <div className="kicker mb-1.5 [&_a:hover]:text-ink">{eyebrow}</div>}
-          <h1 className="page-title font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">
-            {title}
-            {explains(description, 48) && <InfoDot text={description} />}
-          </h1>
-          {description && <p className={cx("mt-2 max-w-2xl text-[14px] leading-relaxed text-muted", explains(description, 48) && "explain")}>{description}</p>}
+        <div className={cx("min-w-0", !!lead && "flex items-center gap-4")}>
+          {lead}
+          <div className="min-w-0">
+            {eyebrow && <div className="kicker mb-1.5 [&_a:hover]:text-ink">{eyebrow}</div>}
+            <h1 className="page-title font-display text-[30px] leading-[1.1] font-bold tracking-[-0.026em] text-ink">
+              {title}
+              {explains(description, 48) && <InfoDot text={description} />}
+            </h1>
+            {description && <p className={cx("mt-2 max-w-2xl text-[14px] leading-relaxed text-muted", explains(description, 48) && "explain")}>{description}</p>}
+          </div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>

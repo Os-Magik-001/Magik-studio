@@ -8,7 +8,10 @@ import { signedUrls } from "@/lib/storage";
 import { QUESTIONS, readAnswers } from "@/lib/questionnaire";
 import { STEPS, currentStep, formatMoney, isSkippable, linkState, stepByKey, stepsDone, stepsSkipped, type OnboardingFacts, type SkippableStep, type StepKey } from "@/lib/onboarding";
 import { PLATFORM_LABEL, type ReferencePlatform } from "@/lib/reference-links";
-import { Avatar, Badge, Button, Card, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { clientFaces, pictureState } from "@/lib/client-pictures";
 import { LocalDate } from "@/components/local-date";
 import { markContractSigned, removeContract, setInvoiceStatus, skipOnboardingStep } from "@/app/actions/onboarding";
 import { ClientInfosForm, ContractUploadForm, GenerateInvoiceForm, LinkPanel, PackChooser } from "../forms";
@@ -42,7 +45,7 @@ export default async function ClientOnboardingPage({
   const admin = await agencyDb();
   const [{ data: client }, { data: progress }, { data: packs }, { data: settings }, { data: invoices }, { data: contracts }, { data: invites }, { data: accounts }, { data: form }, { data: refs }, { data: kit }] =
     await Promise.all([
-      admin.from("clients").select("id, name, contact_name, email, phone, address, website, instagram, language, notes, pack_id, seller_id, created_at").eq("id", clientId).maybeSingle(),
+      admin.from("clients").select("id, name, contact_name, email, phone, address, website, instagram, language, notes, pack_id, seller_id, created_at, picture_handle, picture_at, picture_asked_at").eq("id", clientId).maybeSingle(),
       admin.from("onboardings").select("*").eq("client_id", clientId).maybeSingle(),
       admin.from("packs").select("*").order("sort").order("price_cents"),
       admin.from("studio_settings").select("currency").maybeSingle(),
@@ -82,10 +85,13 @@ export default async function ClientOnboardingPage({
   const contractUrl = contract ? (await (await agencyDb()).storage.from("contracts").createSignedUrl(contract.storage_path, 60 * 60)).data?.signedUrl : null;
   const answers = readAnswers(form?.answers);
   const link = linkState(invite);
+  const face = (await clientFaces()).get(client.id) ?? null;
 
   return (
     <WindowPage>
+      {pictureState(client) === "looking" && <AutoRefresh seconds={4} />}
       <PageHeader
+        lead={<PageFace src={face} name={client.name} size={60} />}
         eyebrow={<Link href="/onboarding">{t("Onboarding", "Accueil client")}</Link>}
         title={client.name}
         description={[client.contact_name, client.email, client.phone].filter(Boolean).join(" · ") || t("No contact details yet", "Aucune coordonnée pour l'instant")}
@@ -313,7 +319,7 @@ export default async function ClientOnboardingPage({
               <ul className="flex flex-col gap-2">
                 {accounts.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 rounded-[14px] bg-white/[0.05] px-4 py-3">
-                    <Avatar name={a.full_name ?? a.email} size={34} />
+                    <PageFace src={face} name={a.full_name ?? a.email} size={34} />
                     <div>
                       <p className="text-[14px] font-medium text-ink">{a.full_name ?? a.email}</p>
                       <p className="text-[12.5px] text-muted">

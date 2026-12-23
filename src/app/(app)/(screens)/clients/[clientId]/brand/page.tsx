@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { answeredCount, QUESTIONS, readAnswers } from "@/lib/questionnaire";
 import { asCharte, asFindings, asPillars, asReels, asTrendAudio } from "@/lib/agent-types";
 import { Badge, Card, CardHeader, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { LocalDate } from "@/components/local-date";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { QuestionnaireForm, ResearchForm, StrategistButton } from "@/components/agents/forms";
@@ -62,6 +64,7 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
             <Link href="/clients">Clients</Link> / <Link href={`/clients/${client.id}`}>{client.name}</Link>
           </>
         }
+        lead={<PageFace src={(await clientFaces()).get(client.id) ?? null} name={client.name} size={56} />}
         title={t("Brand & strategy", "Marque et stratégie")}
         description={t("The answers become the brand: colors, fonts, voice and the videos to make.", "Les réponses deviennent la marque : couleurs, polices, ton et les vidéos à faire.")}
         actions={<LinkButton href={`/agents?client=${client.id}`}>{t("Open the agents", "Ouvrir les agents")}</LinkButton>}

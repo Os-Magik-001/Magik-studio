@@ -3,7 +3,9 @@ import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { ROLE_LABEL } from "@/lib/workflow";
-import { Avatar, Badge, Card, CardHeader, PageHeader, cx } from "@/components/ui";
+import { Badge, Card, CardHeader, PageHeader, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { SegmentedNav } from "@/components/segmented";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -26,7 +28,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const show: Show = asked === "studio" || asked === "clients" || asked === "paused" ? asked : "all";
   const supabase = await createClient();
   const [{ data: people }, { data: clients }, { data: auth }] = await Promise.all([
-    supabase.from("profiles").select("id, full_name, email, role, paused_at, client:clients!profiles_client_id_fkey(name)").order("role").order("full_name"),
+    supabase.from("profiles").select("id, full_name, email, role, paused_at, client_id, client:clients!profiles_client_id_fkey(name)").order("role").order("full_name"),
     supabase.from("clients").select("id, name").order("name"),
     // When each person last signed in (the studio is small: one page is everyone).
     (await agencyDb()).auth.admin.listUsers({ perPage: 1000 }),
@@ -35,7 +37,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const all = people ?? [];
   const list = all.filter((p) => (show === "studio" ? p.role !== "client" : show === "clients" ? p.role === "client" : show === "paused" ? !!p.paused_at : true));
   const paused = all.filter((p) => p.paused_at).length;
-  const { product } = await getBrand();
+  const [{ product }, faces] = await Promise.all([getBrand(), clientFaces()]);
 
   return (
     <WindowPage>
@@ -65,7 +67,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                 return (
                   <li key={p.id} className={cx("flex flex-col gap-3 px-5 py-3.5 @min-[40rem]:flex-row @min-[40rem]:items-start", p.paused_at && "opacity-75")}>
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={displayName(p)} size={34} />
+                      <PageFace src={(p.client_id && faces.get(p.client_id)) || null} name={displayName(p)} size={34} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium text-ink">{displayName(p)}</span>

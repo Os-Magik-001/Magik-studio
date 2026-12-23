@@ -8,6 +8,7 @@ import { mkdir } from "node:fs/promises";
 import os from "node:os";
 import { config, db } from "./config.ts";
 import { runFor } from "./agency.ts";
+import { fetchClientPictures } from "./client-pictures.ts";
 import { claim, log, processJob, recoverStale } from "./job.ts";
 import { claimLibrarySync, recoverStaleLibraries, registerBuiltins, syncLibrary } from "./libraries.ts";
 import { claimReference, recoverStaleReferences, runReference } from "./references.ts";
@@ -67,6 +68,15 @@ await recoverStaleLibraries().catch((err) => log(null, `library recovery failed:
 // The app's Sound page lists the libraries this engine ships with.
 await registerBuiltins().catch((err) => log(null, `couldn't list the built-in sound libraries: ${err.message}`));
 let lastRecovery = Date.now();
+
+// The clients' profile pictures, beside the queue.
+async function pictures() {
+  while (!stopping) {
+    await fetchClientPictures().catch((err) => log(null, `client pictures: ${err.message}`));
+    await new Promise((r) => setTimeout(r, config.pollMs));
+  }
+}
+if (!once) void pictures();
 
 while (!stopping) {
   if (Date.now() - lastRecovery > 10 * 60_000) {

@@ -4,7 +4,8 @@ import { ChevronRight } from "lucide-react";
 import { displayName, getViewer } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ROLE_LABEL } from "@/lib/workflow";
-import { Avatar } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { LanguageSwitch } from "@/components/i18n";
@@ -28,11 +29,12 @@ export default async function AccountPage() {
   ]);
   const name = displayName(viewer);
   const product = (await getBrand()).product;
+  const face = viewer.clientId ? ((await clientFaces()).get(viewer.clientId) ?? null) : null;
   return (
     <WindowPage>
       <SettingsShell role={viewer.role} platform={viewer.platformAdmin} active="general" title={t("General", "Général")} description={t(`Your name and your account in ${product}.`, `Votre nom et votre compte dans ${product}.`)}>
         <div className="frost flex items-center gap-4 rounded-[18px] p-5">
-          <Avatar name={name} size={64} />
+          <PageFace src={face} name={name} size={64} />
           <div className="min-w-0">
             <p className="truncate text-[19px] font-semibold text-ink">{name}</p>
             <p className="truncate text-[13.5px] text-muted">{viewer.email}</p>

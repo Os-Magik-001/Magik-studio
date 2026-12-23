@@ -6,7 +6,8 @@ import type { Database } from "@/lib/database.types";
 import type { Area, Rect, State, Zoom } from "@/components/desktop/windows";
 
 export type Role = Database["public"]["Enums"]["user_role"];
-export type ShellViewer = { id: string; name: string; email: string; role: Role; roleLabel: string };
+// `face`: a client's picture; the studio's people have their initials.
+export type ShellViewer = { id: string; name: string; email: string; role: Role; roleLabel: string; face: string | null };
 
 export type OpenOptions = { newWindow?: boolean };
 

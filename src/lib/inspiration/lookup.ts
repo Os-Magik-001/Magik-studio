@@ -1,7 +1,7 @@
 import "server-only";
 import { agencyDb } from "@/lib/supabase/agency";
 import { appKeys } from "@/lib/analytics/apps";
-import { call, providerUrl } from "@/lib/analytics/http";
+import { call, providerUrl, standIn } from "@/lib/analytics/http";
 import type { MetaKeys } from "@/lib/analytics/meta";
 import { unseal } from "@/lib/analytics/secrets";
 import { parseVideoLink, type CreatorHit, type VideoLink } from "./links";
@@ -12,7 +12,9 @@ import { parseVideoLink, type CreatorHit, type VideoLink } from "./links";
 
 const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 const QUICK = 5_000;
-const https = (v: unknown) => (typeof v === "string" && /^https:\/\/[^\s"'<>]+$/.test(v) ? v.slice(0, 2000) : null);
+// (or the test stand-in's own address)
+const ours = (v: string) => !!standIn() && v.startsWith(`${standIn()}/`);
+const https = (v: unknown) => (typeof v === "string" && (/^https:\/\/[^\s"'<>]+$/.test(v) || ours(v)) ? v.slice(0, 2000) : null);
 const text = (v: unknown, max = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
 
 // A short TikTok link, followed (at most three hops, only inside tiktok.com) to the video's own.
@@ -78,8 +80,8 @@ export async function instagramDetails(agencyId: string, url: string): Promise<V
 
 // An Instagram account that can look others up (Meta's business discovery): one connected in
 // Analytics, the client's own first, then the studio's.
-async function lookupKey(clientId: string | null): Promise<{ igId: string; token: string } | null> {
-  const db = await agencyDb();
+async function lookupKey(clientId: string | null, agencyId?: string): Promise<{ igId: string; token: string } | null> {
+  const db = await agencyDb(agencyId);
   const { data } = await db
     .from("analytics_accounts")
     .select("external_id, client_id, details, analytics_connections(secrets, status, provider)")
@@ -99,9 +101,10 @@ async function lookupKey(clientId: string | null): Promise<{ igId: string; token
 }
 
 // Instagram accounts by exact handle, when the studio or the client has connected an Instagram
-// account in Analytics. Null: nothing to look them up with.
-export async function findInstagram(clientId: string | null, handles: string[]): Promise<CreatorHit[] | null> {
-  const key = await lookupKey(clientId).catch(() => null);
+// account in Analytics. Null: nothing to look them up with. `agencyId`: for work done outside
+// that agency's own address.
+export async function findInstagram(clientId: string | null, handles: string[], agencyId?: string): Promise<CreatorHit[] | null> {
+  const key = await lookupKey(clientId, agencyId).catch(() => null);
   if (!key) return null;
   const hits = await Promise.all(
     handles.slice(0, 3).map(async (handle): Promise<CreatorHit | null> => {

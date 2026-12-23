@@ -11,6 +11,7 @@ import { syncSoon } from "@/lib/analytics/connect";
 import { asPost, freshness, lastDay, loadDays, POST_COLUMNS, zoneOf, type Connection } from "@/lib/analytics/data";
 import { headlines, type Headline } from "@/lib/analytics/headline";
 import { pagePictures } from "@/lib/analytics/pictures";
+import { clientFaces } from "@/lib/client-pictures";
 import { STALE_MS } from "@/lib/analytics/sync";
 import { addDays, daysEnding, shortDay } from "@/lib/analytics/time";
 import { isKind, KIND, type AccountRow, type Kind, type Provider } from "@/lib/analytics/types";
@@ -37,7 +38,7 @@ export type SocialScope = {
   views: SocialView[];
 };
 export type SocialView = { page: string | null; name: string; kind: Kind | null; face: string | null; headlines: Headline[]; posts: PostCard[] };
-export type SocialHome = { scopes: SocialScope[]; missing: { id: string; name: string }[]; meta: boolean };
+export type SocialHome = { scopes: SocialScope[]; missing: { id: string; name: string; face: string | null }[]; meta: boolean };
 
 // The social pages the studio follows, with their pictures.
 const socialPages = cache(async (agencyId: string) => {
@@ -55,19 +56,8 @@ const socialPages = cache(async (agencyId: string) => {
 const order = Object.keys(KIND);
 const faceOf = (pages: AccountRow[], faces: Map<string, string>) => [...pages].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((p) => faces.get(p.id)).find(Boolean) ?? null;
 
-// Each client's face: the picture of their page.
-export async function clientFaces(agencyId: string) {
-  const { pages, faces } = await socialPages(agencyId);
-  const out = new Map<string, string>();
-  for (const id of new Set(pages.map((p) => p.client_id))) {
-    const face = id && faceOf(pages.filter((p) => p.client_id === id), faces);
-    if (id && face) out.set(id, face);
-  }
-  return out;
-}
-
 export async function socialHome(viewer: Viewer): Promise<SocialHome> {
-  const [t, supabase, { pages, faces }] = await Promise.all([getT(), createClient(), socialPages(viewer.agencyId)]);
+  const [t, supabase, { pages, faces }, pictures] = await Promise.all([getT(), createClient(), socialPages(viewer.agencyId), clientFaces()]);
   const [{ data: clients }, { data: signIns }] = await Promise.all([
     supabase.from("clients").select("id, name").order("name").limit(500),
     pages.length ? (await agencyDb()).from("analytics_connections").select("id, provider, label, status, error, created_at").in("id", [...new Set(pages.map((p) => p.connection_id))]) : Promise.resolve({ data: [] }),
@@ -77,7 +67,7 @@ export async function socialHome(viewer: Viewer): Promise<SocialHome> {
   const groups = [{ id: null as string | null, name: t("The studio", "Le studio") }, ...(clients ?? [])]
     .map((c) => ({ ...c, accounts: pages.filter((p) => p.client_id === c.id).map((p) => ({ ...p, sample: signIn.get(p.connection_id)?.provider === "sample" })) }));
   const connected = groups.filter((g) => g.accounts.length);
-  const missing = groups.filter((g) => g.id && !g.accounts.length).map((g) => ({ id: g.id!, name: g.name }));
+  const missing = groups.filter((g) => g.id && !g.accounts.length).map((g) => ({ id: g.id!, name: g.name, face: pictures.get(g.id!) ?? null }));
   if (!connected.length) return { scopes: [], missing, meta: true };
 
   const ends = new Map(connected.map((g) => [g.id, lastDay(zoneOf(g.accounts))]));
@@ -110,7 +100,7 @@ export async function socialHome(viewer: Viewer): Promise<SocialHome> {
       return {
         id: g.id ?? "studio",
         name: g.name,
-        face: faceOf(g.accounts, faces),
+        face: (g.id && pictures.get(g.id)) || faceOf(g.accounts, faces),
         kinds: order.filter((k) => g.accounts.some((a) => a.kind === k)) as Kind[],
         sample: g.accounts.some((a) => a.sample),
         ended: g.accounts.some((a) => signIn.get(a.connection_id)?.status === "expired"),

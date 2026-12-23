@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { schedulePush } from "@/lib/google-calendar";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
@@ -15,8 +16,11 @@ import type { Role } from "@/lib/auth";
 import type { Database } from "@/lib/database.types";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
+import type { T } from "@/lib/i18n";
 import { sameName } from "@/lib/delete-words";
 import { removeClient, removeVideo } from "@/lib/remove";
+import { askPicture, fetchClientPicture } from "@/lib/client-pictures";
+import { instagramHandle } from "@/lib/inspiration/links";
 
 const list = (v: string) =>
   v
@@ -26,20 +30,43 @@ const list = (v: string) =>
 
 // ---------------------------------------------------------------- clients
 
+const notAnAccount = (t: T) => fail(t("That isn't an Instagram account. Type it like @name.", "Ce n'est pas un compte Instagram. Écrivez-le comme @nom."));
+
 export async function createClientAccount(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  await requireRole("admin");
+  const viewer = await requireRole("admin");
   const t = await getT();
   const name = text(formData, "name");
   if (!name) return fail(t("Give the client a name.", "Donnez un nom au client."));
+  const typed = text(formData, "instagram");
+  const handle = instagramHandle(typed);
+  if (typed && !handle) return notAnAccount(t);
 
   // Written with the server's key after the role check, as onboarding does: since the agency walls,
   // the clients read policy looks the row up again (private.can_access_client), which can't see a
   // row inserted by the same statement, so a signed-in insert ... returning was always refused.
   const admin = await agencyDb();
-  const { data, error } = await admin.from("clients").insert({ name: name.slice(0, 120) }).select("id").single();
+  const { data, error } = await admin.from("clients").insert({ name: name.slice(0, 120), instagram: handle }).select("id").single();
   if (error) return fail(t("Couldn't create the client.", "Impossible de créer le client."));
   await admin.from("brand_kits").insert({ client_id: data.id });
+  if (handle && (await askPicture(admin, data.id, handle))) after(() => fetchClientPicture(viewer.agencyId, data.id, handle));
   redirect(`/clients/${data.id}`);
+}
+
+// The client's Instagram: its profile picture becomes the client's. Saved again unchanged, the
+// picture is fetched again. Empty: no Instagram, no picture.
+export async function saveClientInstagram(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const viewer = await requireRole("admin");
+  const t = await getT();
+  const clientId = text(formData, "clientId");
+  const typed = text(formData, "instagram");
+  const handle = instagramHandle(typed);
+  if (typed && !handle) return notAnAccount(t);
+  const admin = await agencyDb();
+  const { data, error } = await admin.from("clients").update({ instagram: handle }).eq("id", clientId).select("id").maybeSingle();
+  if (error || !data) return fail(t("Couldn't save the client.", "Impossible d'enregistrer le client."));
+  if ((await askPicture(admin, data.id, handle, true)) && handle) await fetchClientPicture(viewer.agencyId, data.id, handle);
+  refresh();
+  return done();
 }
 
 export async function updateClientSettings(_: ActionResult, formData: FormData): Promise<ActionResult> {

@@ -14,6 +14,8 @@ import { claudeConfigured } from "@/lib/claude";
 import { FORMAT_LABEL, formatBytes, parseShotList, type RevisionKind } from "@/lib/workflow";
 import { nextStep, stepStates, type PipelineFacts } from "@/lib/pipeline";
 import { Badge, EmptyState, LinkButton, PageHeader, buttonClass, cx } from "@/components/ui";
+import { PageFace } from "@/components/analytics/page-face";
+import { clientFaces } from "@/lib/client-pictures";
 import { ScriptStatusBadge, VersionStatusBadge, VideoStatusBadge } from "@/components/status";
 import { NextStepBanner, StepCard, StepNav } from "@/components/pipeline";
 import { deleteFootage, cancelEditJob, restoreScriptRevision, retryEditJob } from "@/app/actions/workflow";
@@ -196,6 +198,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             · {t(FORMAT_LABEL[video.format])} · {video.aspect}
           </span>
         }
+        lead={client && <PageFace src={(await clientFaces()).get(client.id) ?? null} name={client.name} size={56} />}
         title={video.title}
         actions={
           <>
