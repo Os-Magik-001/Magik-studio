@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GlobalFonts, type SKRSContext2D } from "@napi-rs/canvas";
 import type { EditPlan } from "./plan.ts";
-import { canvasFont, type Typography } from "./typefaces.ts";
+import { canvasFont, gradientFill, type Gradient, type Typography } from "./typefaces.ts";
 
 const FONTS_DIR = fileURLToPath(new URL("../assets/fonts", import.meta.url));
 // Static cuts: the canvas can't pick a weight inside a variable font.
@@ -214,7 +214,8 @@ export function shiftHue(hex: string, deg: number) {
   return toHex([r1 + m, g1 + m, b1 + m].map((v) => v * 255));
 }
 
-export type Palette = { ink: string; hi: string; second: string };
+// `shine`: the editor's gradients for key words, in place of the ones made from the colours.
+export type Palette = { ink: string; hi: string; second: string; shine?: { title?: Gradient; accent?: Gradient } };
 
 // The lockups' colours: the highlight colour, a partner for two-hue gradients (the brand's other
 // colour, else a neighbour on the colour wheel: never a rainbow), and the ink of small words.
@@ -224,12 +225,15 @@ export function lockupPalette(c: Captions, brand: { colors: string[]; typography
   const ink = type?.colors.text ?? (HEX.test(c.color) ? c.color : "#FFFFFF");
   const near = (x: string) => rgb(x).reduce((n, v, i) => n + Math.abs(v - rgb(hi)[i]), 0) < 60;
   const brandSecond = (type ? [type.colors.accent] : brand.colors).find((x) => HEX.test(x) && !near(x) && x.toUpperCase() !== ink.toUpperCase() && !/^#(?:F{6}|0{6})$/i.test(x));
-  return { ink, hi, second: brandSecond ?? shiftHue(hi, -40) };
+  const g = type?.gradients;
+  const shine = g ? { title: g.highlight ?? g.title, accent: g.accent ?? g.highlight ?? g.title } : undefined;
+  return { ink, hi, second: brandSecond ?? shiftHue(hi, -40), ...(shine?.title || shine?.accent ? { shine } : {}) };
 }
 
 // ---------------------------------------------------------------- layout
 
-type Fill = { stops: string[]; x0: number; x1: number };
+// Colours from x0 to x1; or, with a box, a gradient at an angle across it.
+type Fill = { stops: string[]; x0: number; x1: number; angled?: { angle: number; y0: number; y1: number } };
 export type Piece = { text: string; font: string; size: number; x: number; y: number; w: number; at: number; hero: boolean; fill: Fill };
 export type Layout = { pieces: Piece[]; cx: number; cy: number; box: { x: number; y: number; w: number; h: number } | null };
 
@@ -321,7 +325,9 @@ export function layoutLockup(ctx: Ctx, l: Lockup, o: LockupOptions): Layout {
   const heroBottom = heroBase + m.desc;
   const gradient =
     look === "wide" ? [pal.hi] : look === "serif" ? [pal.second, pal.hi] : [mix(pal.hi, "#FFFFFF", 0.5), pal.hi];
-  const pieces: Piece[] = row(ctx, heroWords, heroFace(S), S, heroX, heroBase, (x0, x1) => ({ stops: gradient, x0, x1 }), l.start, true, heroText);
+  const shine = look === "serif" ? pal.shine?.accent : pal.shine?.title;
+  const heroFill = (x0: number, x1: number): Fill => (shine ? { stops: shine.stops, x0, x1, angled: { angle: shine.angle, y0: heroTop, y1: heroBottom } } : { stops: gradient, x0, x1 });
+  const pieces: Piece[] = row(ctx, heroWords, heroFace(S), S, heroX, heroBase, heroFill, l.start, true, heroText);
 
   // The lead-in: thin and small, left-aligned just inside the key word, tucked onto its cap line.
   if (lead.length) {
@@ -359,7 +365,8 @@ export function layoutLockup(ctx: Ctx, l: Lockup, o: LockupOptions): Layout {
   for (const p of pieces) {
     p.x += dx;
     p.y += dy;
-    p.fill = { ...p.fill, x0: p.fill.x0 + dx, x1: p.fill.x1 + dx };
+    const a = p.fill.angled;
+    p.fill = { ...p.fill, x0: p.fill.x0 + dx, x1: p.fill.x1 + dx, ...(a ? { angled: { ...a, y0: a.y0 + dy, y1: a.y1 + dy } } : {}) };
   }
   return { pieces, cx: W / 2 + dx, cy: cyHero + dy, box: { x: heroX + dx, y: heroTop + dy, w: heroW, h: heroBottom - heroTop } };
 }
@@ -397,7 +404,9 @@ export function drawLockup(ctx: Ctx, l: Lockup, layout: Layout, t: number, part:
     ctx.scale(scale, scale);
     ctx.translate(-mx, -my);
     ctx.font = p.font;
-    if (p.fill.stops.length > 1) {
+    const { angled, x0, x1 } = p.fill;
+    if (angled) ctx.fillStyle = gradientFill(ctx, { stops: p.fill.stops, angle: angled.angle }, { x: x0, y: angled.y0, w: x1 - x0, h: angled.y1 - angled.y0 });
+    else if (p.fill.stops.length > 1) {
       const g = ctx.createLinearGradient(p.fill.x0, 0, p.fill.x1, 0);
       p.fill.stops.forEach((s, i) => g.addColorStop(i / (p.fill.stops.length - 1), s));
       ctx.fillStyle = g;

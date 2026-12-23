@@ -34,6 +34,9 @@ export type ClientVideo = {
   version: { id: string; number: number; status: VersionStatus; createdAt: string } | null;
   preview: string | null;
   download: string | null;
+  // The cover the studio picked, to look at and to post with the video.
+  cover: string | null;
+  coverDownload: string | null;
   shootAt: string | null;
   postAt: string | null;
   platforms: string[];
@@ -49,7 +52,7 @@ export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<
   const [{ data: videos }, { data: client }, { data: shoots }] = await Promise.all([
     supabase
       .from("videos")
-      .select("id, title, status, format, aspect, post_at, post_platforms, updated_at, scripts(status), versions(id, number, status, storage_path, created_at, sent_at)")
+      .select("id, title, status, format, aspect, post_at, post_platforms, updated_at, scripts(status), versions(id, number, status, storage_path, created_at, sent_at), thumbnails(storage_path, picked)")
       .order("updated_at", { ascending: false }),
     viewer.clientId ? supabase.from("clients").select("name").eq("id", viewer.clientId).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("shoots").select("video_id, starts_at").gte("starts_at", now).order("starts_at"),
@@ -58,16 +61,16 @@ export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<
   for (const s of shoots ?? []) if (!nextShoot.has(s.video_id)) nextShoot.set(s.video_id, s.starts_at);
 
   const latest = (vs: { id: string; number: number; status: VersionStatus; storage_path: string; created_at: string; sent_at: string | null }[]) => [...vs].sort((a, b) => b.number - a.number)[0] ?? null;
-  const rows = (videos ?? []).map((v) => ({ v, last: latest(v.versions ?? []) }));
-  const paths = rows.map((r) => r.last?.storage_path).filter((p): p is string => !!p);
+  const rows = (videos ?? []).map((v) => ({ v, last: latest(v.versions ?? []), cover: v.thumbnails?.find((x) => x.picked)?.storage_path ?? null }));
+  const paths = rows.flatMap((r) => [r.last?.storage_path, r.cover]).filter((p): p is string => !!p);
   const [previews, downloads] = withMedia
-    ? await Promise.all([signedUrls("versions", paths), downloadUrls("versions", rows.filter((r) => r.last).map((r) => ({ path: r.last!.storage_path, name: `${r.v.title} v${r.last!.number}` })))])
+    ? await Promise.all([signedUrls("versions", paths), downloadUrls("versions", rows.flatMap((r) => [...(r.last ? [{ path: r.last.storage_path, name: `${r.v.title} v${r.last.number}` }] : []), ...(r.cover ? [{ path: r.cover, name: `${r.v.title} cover` }] : [])]))])
     : [new Map<string, string>(), new Map<string, string>()];
 
   const fmt = (iso: string) => new Date(iso).toLocaleDateString(localeOf(t.lang), { timeZone: "America/Toronto", month: "short", day: "numeric" });
   return {
     client: client?.name ?? null,
-    videos: rows.map(({ v, last }) => {
+    videos: rows.map(({ v, last, cover }) => {
       const script = v.scripts?.status ?? null;
       const stage = stageOf(v.status);
       const shootAt = nextShoot.get(v.id) ?? null;
@@ -104,6 +107,8 @@ export async function clientVideos(viewer: Viewer, withMedia: boolean): Promise<
         version: last ? { id: last.id, number: last.number, status: last.status, createdAt: last.sent_at ?? last.created_at } : null,
         preview: last ? (previews.get(last.storage_path) ?? null) : null,
         download: last ? (downloads.get(last.storage_path) ?? null) : null,
+        cover: cover ? (previews.get(cover) ?? null) : null,
+        coverDownload: cover ? (downloads.get(cover) ?? null) : null,
         shootAt,
         postAt: v.post_at,
         platforms: v.post_platforms ?? [],

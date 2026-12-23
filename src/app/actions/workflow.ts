@@ -18,10 +18,12 @@ import { motionLibrary } from "@/lib/motion-prompts";
 import { describeReferences, loadReferences } from "@/lib/references";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
-import { formatTimecode, parseShotList, videoStatusIndex, type VideoStatus } from "@/lib/workflow";
-import { parseTypography } from "@/lib/typography";
+import { parseShotList, videoStatusIndex, type VideoStatus } from "@/lib/workflow";
+import { postedLook, queueEdit, saveLook, wornLook } from "@/lib/video-style";
+import { describeNotes } from "@/lib/notes";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { friendlyError } from "@/lib/errors";
+import type { Json } from "@/lib/database.types";
 import { getT } from "@/lib/i18n-server";
 
 // Moves a video forward, never backwards (e.g. a late footage upload doesn't undo "editing").
@@ -356,7 +358,7 @@ export async function fastTrackScript(_: ActionResult, formData: FormData): Prom
 
   let started = false;
   if (startEdit && footageCount && !openJobs) {
-    const { error: jobError } = await admin.from("edit_jobs").insert({ video_id: videoId, source: "launch", instructions: editPrompt, requested_by: viewer.id });
+    const { error: jobError } = await queueEdit(admin, { video_id: videoId, source: "launch", instructions: editPrompt, requested_by: viewer.id });
     if (jobError) return fail(t("The script is saved, but the edit couldn't start.", "Le script est enregistré, mais le montage n'a pas pu démarrer."));
     await admin.from("videos").update({ footage_complete_at: new Date().toISOString() }).eq("id", videoId);
     await advance(videoId, "editing");
@@ -594,20 +596,15 @@ export async function launchEdit(_: ActionResult, formData: FormData): Promise<A
   const { count: footageCount } = await admin.from("footage").select("id", { count: "exact", head: true }).eq("video_id", videoId);
   if (!footageCount) return fail(t("Add the raw footage first.", "Ajoutez d'abord les images brutes."));
 
-  // The fonts and colors the editor picked: saved on the video, so fixes and client changes
-  // keep them too.
+  // The style the editor picked (or the client's brand): saved on the video, so fixes and client
+  // changes keep it too.
   if (formData.has("typography")) {
-    let posted: unknown = null;
-    try {
-      posted = JSON.parse(text(formData, "typography"));
-    } catch {}
-    const typography = parseTypography(posted);
-    if (!typography) return fail(t("Pick the fonts and colors again.", "Choisissez de nouveau les polices et les couleurs."));
-    const { error: typeError } = await admin.from("videos").update({ typography }).eq("id", videoId);
-    if (typeError) return fail(t("Couldn't save the fonts and colors.", "Impossible d'enregistrer les polices et les couleurs."));
+    const posted = postedLook(formData);
+    if (!posted) return fail(t("Pick the style again.", "Choisissez de nouveau le style."));
+    if (!(await saveLook(admin, video, posted))) return fail(t("Couldn't save the style.", "Impossible d'enregistrer le style."));
   }
 
-  const { error } = await admin.from("edit_jobs").insert({
+  const { error } = await queueEdit(admin, {
     video_id: videoId,
     source: "launch",
     instructions: optionalText(formData, "notes"),
@@ -638,7 +635,7 @@ export async function markFootageComplete(_: ActionResult, formData: FormData): 
 
   await admin.from("videos").update({ footage_complete_at: new Date().toISOString() }).eq("id", videoId);
   if (!openJobs) {
-    const { error } = await admin.from("edit_jobs").insert({
+    const { error } = await queueEdit(admin, {
       video_id: videoId,
       source: "launch",
       instructions: script?.edit_prompt ?? null,
@@ -660,15 +657,22 @@ export async function cancelEditJob(formData: FormData) {
   const supabase = await createClient();
   const { data: job } = await supabase
     .from("edit_jobs")
-    .select("id")
+    .select("id, video_id, base_version_id")
     .eq("id", text(formData, "jobId"))
     .in("status", ["queued", "running"])
     .maybeSingle();
   if (!job) return;
-  await (await agencyDb())
+  const admin = await agencyDb();
+  await admin
     .from("edit_jobs")
     .update({ status: "cancelled", finished_at: new Date().toISOString() })
     .eq("id", job.id);
+  // A new style that never got drawn is dropped with it: the video keeps the one it wears.
+  if (job.base_version_id) {
+    const { data: base } = await admin.from("versions").select("preview").eq("id", job.base_version_id).maybeSingle();
+    const worn = wornLook(base?.preview);
+    if (worn) await admin.from("videos").update({ typography: worn as unknown as Json }).eq("id", job.video_id);
+  }
   refresh();
 }
 
@@ -742,6 +746,9 @@ export async function registerDraftVersion(input: {
     .update({ status: "done", finished_at: new Date().toISOString(), result_version_id: version.id })
     .eq("video_id", input.videoId)
     .in("status", ["queued", "running"]);
+  // The engine makes the video's covers (and the editor's timeline) from the first version.
+  const { count: covers } = await admin.from("thumbnails").select("id", { count: "exact", head: true }).eq("video_id", input.videoId);
+  if (!covers) await admin.from("thumbnail_jobs").insert({ video_id: input.videoId, version_id: version.id, requested_by: viewer.id });
   await setStatus(input.videoId, "editor_check");
   await notify(
     { videoId: input.videoId, editor: true, admins: true, exclude: viewer.id },
@@ -762,11 +769,11 @@ export async function requestFixes(_: ActionResult, formData: FormData): Promise
 
   const admin = await agencyDb();
   await admin.from("versions").update({ status: "fixes_requested", decided_at: new Date().toISOString() }).eq("id", version.id);
-  await admin.from("edit_jobs").insert({
+  await queueEdit(admin, {
     video_id: version.video_id,
     base_version_id: version.id,
     source: "editor_fix",
-    instructions: await withTimecodedComments(version.id, instructions),
+    instructions: await describeNotes(admin, version.id, instructions),
     requested_by: viewer.id,
   });
   await setStatus(version.video_id, "editing");
@@ -864,23 +871,6 @@ export async function setCommentResolved(formData: FormData) {
   refresh();
 }
 
-async function withTimecodedComments(versionId: string, extra: string | null) {
-  const admin = await agencyDb();
-  const { data: comments } = await admin
-    .from("comments")
-    .select("body, timecode_ms, resolved, drawing")
-    .eq("version_id", versionId)
-    .eq("resolved", false)
-    .order("timecode_ms", { ascending: true, nullsFirst: true });
-  const lines = (comments ?? []).map(
-    (c) =>
-      `- ${c.timecode_ms === null ? "General" : `At ${formatTimecode(c.timecode_ms)}`}: ${c.body}${c.drawing ? " (marked on frame)" : ""}`,
-  );
-  return [extra, lines.length ? `Comments on this version:\n${lines.join("\n")}` : null]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
 export async function decideVersion(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole("client", "admin");
   const t = await getT();
@@ -916,11 +906,11 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
 
   await admin.from("versions").update({ status: "changes_requested", decided_at: now }).eq("id", version.id);
   // Client comments go straight back to Claude; the editor checks the next version.
-  await admin.from("edit_jobs").insert({
+  await queueEdit(admin, {
     video_id: version.video_id,
     base_version_id: version.id,
     source: "client_changes",
-    instructions: await withTimecodedComments(version.id, note ? `Client note: ${note}` : null),
+    instructions: await describeNotes(admin, version.id, note ? `Client note: ${note}` : null),
     requested_by: viewer.id,
   });
   await setStatus(version.video_id, "editing");

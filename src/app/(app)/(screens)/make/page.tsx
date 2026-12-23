@@ -1,7 +1,7 @@
-import { requireApp } from "@/lib/brand-server";
+import { getBrand, requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Clapperboard } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { FORMAT_LABEL } from "@/lib/workflow";
@@ -12,6 +12,9 @@ import { DeleteButton } from "@/components/delete-button";
 import { deleteVideo } from "@/app/actions/studio";
 import { videoAsk } from "@/lib/delete-words";
 import { WindowPage } from "@/components/desktop/window-page";
+import { agencyDb } from "@/lib/supabase/agency";
+import { signedUrls } from "@/lib/storage";
+import { brandChoices } from "@/lib/video-style";
 import { madeStatus } from "./status";
 import { NewVideoForm } from "./forms";
 import { getT } from "@/lib/i18n-server";
@@ -26,15 +29,23 @@ export default async function MakePage() {
   await requireApp("make");
   const viewer = await requireRole("admin", "editor");
   const supabase = await createClient();
-  const [{ data: videos }, { data: clients }] = await Promise.all([
+  const [{ data: videos }, { data: clients }, brands, brand] = await Promise.all([
     supabase
       .from("videos")
-      .select("id, title, format, aspect, updated_at, client:clients(name), versions(number, created_at), edit_jobs(status, progress, created_at), footage(id)")
+      .select("id, title, format, aspect, updated_at, client:clients(name), versions(number, created_at), edit_jobs(status, progress, created_at), footage(id), thumbnails(storage_path, picked)")
       .eq("internal", true)
       .order("updated_at", { ascending: false }),
     supabase.from("clients").select("id, name").order("name"),
+    brandChoices(await agencyDb()),
+    getBrand(),
   ]);
-  const rows = (videos ?? []).map((v) => ({ ...v, state: madeStatus(v) }));
+  const rows = (videos ?? []).map((v) => ({ ...v, state: madeStatus(v), cover: v.thumbnails.find((x) => x.picked)?.storage_path }));
+  const covers = await signedUrls("versions", rows.flatMap((r) => (r.cover ? [r.cover] : [])));
+  const looks = new Map(brands.map((b) => [b.id, b.look.colors]));
+  const tiles = (clients ?? []).map((c) => {
+    const look = looks.get(c.id);
+    return { id: c.id, name: c.name, colors: look ? [...new Set([look.background, look.highlight, look.title])] : [] };
+  });
 
   return (
     <WindowPage>
@@ -45,9 +56,9 @@ export default async function MakePage() {
       {rows.some((r) => r.state.busy) && <AutoRefresh seconds={10} />}
       <div className="grid items-start gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="@min-[64rem]:order-2">
-          <CardHeader title={t("New video", "Nouvelle vidéo")} description={t("Name it, then add the footage on its page.", "Nommez-la, puis ajoutez les images sur sa page.")} />
+          <CardHeader title={t("New video", "Nouvelle vidéo")} />
           <div className="p-5">
-            <NewVideoForm clients={clients ?? []} />
+            <NewVideoForm clients={tiles} studio={brand.studio} />
           </div>
         </Card>
         <Card className="min-w-0">
@@ -62,7 +73,15 @@ export default async function MakePage() {
             <ul className="divide-y divide-line">
               {rows.map((v) => (
                 <li key={v.id} className="flex flex-wrap items-center px-3 transition-colors hover:bg-white/[0.04] has-[[role=group]]:pb-3">
-                  <Link href={`/make/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-3.5">
+                  <Link href={`/make/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-2 py-3">
+                    <span className="grid h-14 w-10 shrink-0 place-items-center overflow-hidden rounded-[9px] bg-white/[0.06] text-muted shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.14)]" aria-hidden>
+                      {v.cover && covers.get(v.cover) ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- a signed link to the studio's own file
+                        <img src={covers.get(v.cover)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      ) : (
+                        <Clapperboard size={16} />
+                      )}
+                    </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-ink">{v.title}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-muted">

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Clapperboard, Download, Play, X } from "lucide-react";
+import { Check, Clapperboard, Download, ImageDown, Play, X } from "lucide-react";
 import type { ClientVideo } from "@/lib/client-videos";
 import { FORMAT_LABEL } from "@/lib/workflow";
 import { cx } from "@/components/ui";
@@ -118,6 +118,8 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
     const el = video.current;
     if (!el) return;
     el.pause();
+    // Back to the cover, or to the still frame.
+    if (v.cover) return el.load();
     try {
       el.currentTime = 0.5;
     } catch {}
@@ -130,7 +132,8 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
           {v.preview && near ? (
             <video
               ref={video}
-              src={`${v.preview}#t=0.5`}
+              src={v.cover ? v.preview : `${v.preview}#t=0.5`}
+              poster={v.cover ?? undefined}
               preload="metadata"
               muted
               playsInline
@@ -184,6 +187,11 @@ function VideoCard({ v, client, picked, onPick }: { v: ClientVideo; client: stri
               <Download size={15} aria-hidden />
             </a>
           ) : null}
+          {v.coverDownload && (
+            <a href={v.coverDownload} download aria-label={t(`Download the cover of ${v.title}`, `Télécharger la miniature de ${v.title}`)} title={t("Cover", "Miniature")} className="-ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+              <ImageDown size={15} aria-hidden />
+            </a>
+          )}
         </div>
         <Link href={href} className={cx("mt-auto flex h-7 items-center justify-center rounded-[8px] text-[12px] font-semibold", TONE[v.needsYou ? "review" : v.stage] ?? "bg-white/10 text-ink-2")}>
           {t(statusLabel(v))}

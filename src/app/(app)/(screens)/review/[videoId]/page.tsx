@@ -9,7 +9,8 @@ import { signedUrls } from "@/lib/storage";
 import { parseShotList } from "@/lib/workflow";
 import { asShootPlan } from "@/lib/agent-types";
 import { readBeats } from "@/lib/script-view";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { SlidersHorizontal } from "lucide-react";
+import { EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { VideoStatusBadge } from "@/components/status";
 import { ReviewRoom, type ReviewComment, type ReviewVersion } from "@/components/review/review-room";
 import { ScriptReview } from "@/components/review/script-review";
@@ -108,7 +109,16 @@ export default async function ReviewPage({
           )
         }
         title={video.title}
-        actions={<VideoStatusBadge status={video.status} />}
+        actions={
+          <>
+            {isStaffEditor && !!list.length && (
+              <LinkButton size="sm" variant="secondary" href={`/videos/${video.id}/editor`}>
+                <SlidersHorizontal size={14} aria-hidden /> {t("Open the editor", "Ouvrir l'éditeur")}
+              </LinkButton>
+            )}
+            <VideoStatusBadge status={video.status} />
+          </>
+        }
       />
 
       {scriptCard && scriptFirst && <div className="mb-6">{scriptCard}</div>}

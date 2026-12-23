@@ -8,7 +8,10 @@ import { after, before, test } from "node:test";
 import { db } from "../src/config.ts";
 import { processJob, type Job } from "../src/job.ts";
 import type { scoreSound } from "../src/sound.ts";
-import type { EditPlan, PlanInput } from "../src/plan.ts";
+import { timelineOf, type EditPlan, type PlanInput } from "../src/plan.ts";
+import { runThumbnails, type ThumbnailRow } from "../src/thumbnails.ts";
+import type { Preview } from "../src/preview.ts";
+import type { Typography } from "../src/typefaces.ts";
 import { CUT, EXTRAS, makeClip, makeLogo, shot, txt } from "./fixtures.ts";
 
 const enabled = process.env.ENGINE_INTEGRATION === "1";
@@ -18,11 +21,19 @@ let clientId: string;
 let videoId: string;
 let editorId: string;
 
+// A look the studio picked: nothing the engine would choose by itself.
+const LOOK: Typography = {
+  fonts: { title: "bebas", accent: "caveat", text: "inter" },
+  colors: { title: "#FFFFFF", accent: "#FF5C8A", text: "#FFFFFF", highlight: "#FF5C8A", background: "#101018" },
+  writing: "classic",
+  source: "video",
+};
+
 async function queue(fields: Partial<Job> & { source: Job["source"] }) {
   const { data, error } = await db
     .from("edit_jobs")
-    .insert({ video_id: videoId, source: fields.source, instructions: fields.instructions ?? null, base_version_id: fields.base_version_id ?? null, status: "running", attempts: 1, started_at: new Date().toISOString() })
-    .select("id, video_id, source, instructions, base_version_id, attempts")
+    .insert({ video_id: videoId, source: fields.source, instructions: fields.instructions ?? null, base_version_id: fields.base_version_id ?? null, restyle: fields.restyle ?? false, status: "running", attempts: 1, started_at: new Date().toISOString() })
+    .select("id, video_id, source, instructions, base_version_id, attempts, restyle")
     .single();
   if (error) throw error;
   return data as Job;
@@ -60,9 +71,9 @@ before(async () => {
 
 after(async () => {
   if (!enabled) return;
-  for (const bucket of ["footage", "versions"]) {
-    const { data } = await db.storage.from(bucket).list(videoId);
-    if (data?.length) await db.storage.from(bucket).remove(data.map((o) => `${videoId}/${o.name}`));
+  for (const [bucket, folder] of [["footage", videoId], ["versions", videoId], ["versions", `${videoId}/preview`], ["versions", `${videoId}/thumbs`]]) {
+    const { data } = await db.storage.from(bucket).list(folder);
+    if (data?.length) await db.storage.from(bucket).remove(data.map((o) => `${folder}/${o.name}`));
   }
   await db.storage.from("brand").remove([`${clientId}/logo.png`]);
   await db.from("clients").delete().eq("id", clientId);
@@ -97,7 +108,7 @@ test("first edit: Claude's inputs, the rendered draft and the hand-off", { skip:
   await processJob(
     job,
     async (input) => {
-      seen = input;
+      seen ??= input; // the first pass; the self-review comes after
       return { plan: firstCut, usage: "stub" };
     },
     quiet,
@@ -124,6 +135,13 @@ test("first edit: Claude's inputs, the rendered draft and the hand-off", { skip:
   assert.equal((version?.edit_plan as EditPlan).segments.length, 2);
   const { data: obj } = await db.storage.from("versions").list(videoId);
   assert.ok(obj?.some((o) => version!.storage_path.endsWith(o.name)), "render uploaded");
+  // What the editor walks through: a strip of frames, and the picture without its words.
+  const { data: seenBy } = await db.from("versions").select("preview").eq("id", j!.result_version_id!).single();
+  const preview = seenBy?.preview as Preview | null;
+  assert.ok(preview?.strip && preview.clean && preview.duration > 5, JSON.stringify(preview)?.slice(0, 300));
+  assert.ok(preview.peaks.length > 20, "the sound's peaks");
+  const { count: asked } = await db.from("thumbnail_jobs").select("id", { count: "exact", head: true }).eq("video_id", videoId).eq("status", "queued");
+  assert.equal(asked, 1, "covers are asked for with the first version");
   const { data: v } = await db.from("videos").select("status").eq("id", videoId).single();
   assert.equal(v?.status, "editor_check");
   const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", editorId).ilike("title", "%v1 is ready%");
@@ -134,7 +152,7 @@ test("client changes: Claude gets the previous cut and comments mapped to shots"
   const { data: v1 } = await db.from("versions").select("id").eq("video_id", videoId).eq("number", 1).single();
   const { data: clientUser } = await db.auth.admin.createUser({ email: `${tag}-client@example.com`, email_confirm: true });
   await db.from("profiles").insert({ id: clientUser.user!.id, email: `${tag}-client@example.com`, role: "client", client_id: clientId });
-  await db.from("comments").insert({ version_id: v1!.id, author_id: clientUser.user!.id, body: "Longer barista shot please", timecode_ms: 2500 });
+  await db.from("comments").insert({ version_id: v1!.id, author_id: clientUser.user!.id, body: "Longer barista shot please", timecode_ms: 2500, drawing: { strokes: [[[0.2, 0.3], [0.6, 0.5]]] } });
   await db.from("versions").update({ status: "changes_requested" }).eq("id", v1!.id);
 
   const job = await queue({ source: "client_changes", base_version_id: v1!.id, instructions: "Client note: warmer" });
@@ -142,7 +160,7 @@ test("client changes: Claude gets the previous cut and comments mapped to shots"
   await processJob(
     job,
     async (input) => {
-      seen = input;
+      seen ??= input; // the first pass; the self-review comes after
       return { plan: { ...firstCut, segments: [firstCut.segments[0], shot("C2", 0, 3, "barista, longer")] }, usage: "stub" };
     },
     null,
@@ -154,10 +172,79 @@ test("client changes: Claude gets the previous cut and comments mapped to shots"
   assert.equal(prev?.comments.length, 1);
   assert.equal(prev?.comments[0].fromClient, true);
   assert.equal(prev?.comments[0].timecodeMs, 2500);
+  const pointed = (seen as PlanInput | null)?.noteFrames;
+  assert.equal(pointed?.length, 1, "Claude sees the frame the note points at");
+  assert.match(pointed![0].label, /2\.50s.*Longer barista.*drawn/);
   const { data: j } = await db.from("edit_jobs").select("status, error").eq("id", job.id).single();
   assert.equal(j?.status, "done", j?.error ?? "");
   const { data: v2 } = await db.from("versions").select("number").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
   assert.equal(v2?.number, 2);
+});
+
+const planned = async (): Promise<never> => {
+  throw new Error("nothing should be planned here");
+};
+
+test("a change of look draws the same cut again and plans nothing", { skip: !enabled }, async () => {
+  const { data: base } = await db.from("versions").select("id, number, edit_plan, sound").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
+  await db.from("videos").update({ typography: LOOK }).eq("id", videoId);
+  const job = await queue({ source: "editor_fix", base_version_id: base!.id, restyle: true });
+  await processJob(job, planned, planned, planned);
+  const { data: j } = await db.from("edit_jobs").select("status, error, result_version_id").eq("id", job.id).single();
+  assert.equal(j?.status, "done", j?.error ?? "");
+  const { data: next } = await db.from("versions").select("number, edit_plan, sound").eq("id", j!.result_version_id!).single();
+  assert.equal(next!.number, base!.number + 1);
+  const [was, is] = [base!.edit_plan as EditPlan, next!.edit_plan as EditPlan];
+  assert.deepEqual(is.segments, was.segments);
+  assert.deepEqual(is.on_screen_text, was.on_screen_text);
+  assert.equal(timelineOf(is).length, timelineOf(was).length);
+  assert.equal(is.captions.preset, "classic", "the look's way of writing captions");
+  assert.deepEqual(next!.sound, base!.sound);
+  const { data: v } = await db.from("videos").select("typography").eq("id", videoId).single();
+  assert.deepEqual(v?.typography, LOOK, "the look stays the one the studio picked");
+  const { data: worn } = await db.from("versions").select("preview").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
+  assert.deepEqual((worn?.preview as Preview).look, LOOK, "the version remembers the look it wears");
+});
+
+test("a look asked for in the notes stays on the video", { skip: !enabled }, async () => {
+  const { data: base } = await db.from("versions").select("id").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
+  const job = await queue({ source: "editor_fix", base_version_id: base!.id, instructions: "Titles in yellow" });
+  let calls = 0;
+  await processJob(job, async () => (calls++, { plan: { ...firstCut, restyle: { title_color: "#FFD60A" } } as EditPlan, usage: "stub" }), null);
+  const { data: j } = await db.from("edit_jobs").select("status, error").eq("id", job.id).single();
+  assert.equal(j?.status, "done", j?.error ?? "");
+  assert.equal(calls, 1, "notes on a version change what they ask for: no second pass over the cut");
+  const { data: v } = await db.from("videos").select("typography").eq("id", videoId).single();
+  const look = v?.typography as Typography;
+  assert.equal(look.colors.title, "#FFD60A");
+  assert.deepEqual(look.fonts, LOOK.fonts);
+});
+
+test("covers: drawn from the clean picture, one picked, reworded in place", { skip: !enabled }, async () => {
+  const { data: rows } = await db.from("thumbnail_jobs").select("id, video_id, version_id, instructions, at_ms, base_id, headline, attempts, agency_id").eq("video_id", videoId).order("created_at", { ascending: false });
+  const row = rows![0] as ThumbnailRow;
+  await db.from("thumbnail_jobs").update({ status: "running" }).eq("id", row.id);
+  await runThumbnails(row, async (brief) => {
+    assert.match(brief.said, /Pumpkin latte is back/);
+    assert.equal(brief.look.colors.title, "#FFD60A", "the video's own look");
+    assert.ok(brief.frames.every((f) => !f.seen.text.some((x) => /pumpkin/i.test(x.text))), "no title burnt into the frames");
+    return [
+      { frame: 0, layout: "plain", lead: "The", main: "Pumpkin latte", accent: "latte", why: "It names the drink." },
+      { frame: brief.frames.length - 1, layout: "band", lead: "", main: "Is back", accent: "", why: "" },
+    ];
+  });
+  const { data: j } = await db.from("thumbnail_jobs").select("status, error").eq("id", row.id).single();
+  assert.equal(j?.status, "done", j?.error ?? "");
+  const { data: covers } = await db.from("thumbnails").select("id, headline, picked, storage_path, spec").eq("video_id", videoId).order("created_at");
+  assert.deepEqual(covers!.map((c) => [c.headline, c.picked]), [["The Pumpkin latte", true], ["Is back", false]]);
+
+  const { data: again } = await db.from("thumbnail_jobs").insert({ video_id: videoId, version_id: row.version_id, base_id: covers![0].id, headline: "The Maple latte", status: "running" }).select("id, video_id, version_id, instructions, at_ms, base_id, headline, attempts, agency_id").single();
+  await runThumbnails(again as ThumbnailRow, planned);
+  const { data: after } = await db.from("thumbnails").select("headline, picked, storage_path, spec").eq("id", covers![0].id).single();
+  assert.equal(after?.headline, "The Maple latte");
+  assert.equal(after?.picked, true);
+  assert.notEqual(after?.storage_path, covers![0].storage_path);
+  assert.equal((after?.spec as { main?: string }).main, "Maple latte");
 });
 
 test("a planner failure marks the job failed and tells the editor", { skip: !enabled }, async () => {

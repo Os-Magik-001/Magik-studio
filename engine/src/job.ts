@@ -24,13 +24,15 @@ import { checkCut } from "./qc.ts";
 import { pictureCuts } from "./splits.ts";
 import { anchorMotion, tighten } from "./tighten.ts";
 import { transcribe, transcriptionAvailable } from "./transcribe.ts";
-import { describeTypography, pageTypography, parseTypography } from "./typefaces.ts";
+import { applyRestyle, describeTypography, pageTypography, parseTypography, type Typography } from "./typefaces.ts";
 import { friendlyError } from "./errors.ts";
+import { framesOfNotes, type NoteFrame } from "./notes.ts";
+import { savePreview } from "./preview.ts";
 
 export const log = (job: string | null, msg: string) =>
   console.log(`${new Date().toISOString()} ${job ? `[${job.slice(0, 8)}] ` : ""}${msg}`);
 
-export type Job = { id: string; video_id: string; source: "launch" | "editor_fix" | "client_changes"; instructions: string | null; base_version_id: string | null; attempts: number; agency_id?: string };
+export type Job = { id: string; video_id: string; source: "launch" | "editor_fix" | "client_changes"; instructions: string | null; base_version_id: string | null; attempts: number; agency_id?: string; restyle?: boolean };
 
 // ---------------------------------------------------------------- queue
 
@@ -83,7 +85,7 @@ export async function claim(): Promise<Job | null> {
       })
       .eq("id", candidate.id)
       .eq("status", "queued")
-      .select("id, video_id, source, instructions, base_version_id, attempts, agency_id")
+      .select("id, video_id, source, instructions, base_version_id, attempts, agency_id, restyle")
       .maybeSingle();
     if (claimed) return claimed as Job;
   }
@@ -155,13 +157,14 @@ export async function prepareClips(sources: Source[], dir: string, step: Step, n
 
 // How Claude watches and listens: contact sheets sampled so the whole shoot fits in
 // one look, and transcripts primed with the names it would otherwise mishear.
-export async function watchClips(clips: Clip[], dir: string, hint: string, step: Step) {
+// `look: false` only listens: the cut is already made.
+export async function watchClips(clips: Clip[], dir: string, hint: string, step: Step, look = true) {
   const total = clips.reduce((s, c) => s + c.duration, 0);
   const interval = Math.max(0.5, Math.ceil((total / config.maxFrames) * 2) / 2);
-  await step("Watching the footage");
+  if (look) await step("Watching the footage");
   for (const clip of clips) {
     clip.interval = interval;
-    clip.sheets = await contactSheets(clip.preview, path.join(dir, "sheets", clip.id), interval);
+    if (look) clip.sheets = await contactSheets(clip.preview, path.join(dir, "sheets", clip.id), interval);
     if (clip.hasAudio && (await transcriptionAvailable())) {
       await step(`Transcribing ${clip.id}`);
       clip.transcript = await transcribe(clip.preview, dir, hint);
@@ -185,7 +188,12 @@ export type EditRequest = Omit<PlanInput, "skills" | "clips" | "music" | "refere
   previousSound?: SoundReport | null;
   // Designed graphics: the motion designer draws every graphic over the cut (see DesignRequest).
   design?: DesignRequest | null;
+  // A change of look only: this cut, drawn again in the brand's look. Nothing is planned.
+  exact?: EditPlan | null;
 };
+
+// Whether a plan still fits the footage: a file taken off the video since moves the clips' names.
+export const fitsFootage = (plan: EditPlan, clips: Clip[]) => plan.segments.every((s) => clips.some((c) => c.id === s.clip && s.end <= c.duration + 0.5));
 
 export type DesignRequest = {
   // The motion director's brief from the script; without one, the designer works from the
@@ -225,35 +233,33 @@ export async function planAndRender(
   sounder: typeof scoreSound | null = scoreSound,
   designer: typeof designPass = designPass,
 ) {
-  const { formatKey, brand, clean, trend, soundMemory, previousSound, design, bare: _bare, ...rest } = req;
+  const { formatKey, brand: asked, clean, trend, soundMemory, previousSound, design, exact, bare: _bare, ...rest } = req;
+  // The look follows the brand; the plan changes it only where the notes ask for it.
+  let brand = asked;
+  let look: Typography | null = null;
+  const restyled = (plan: EditPlan): EditPlan => {
+    const { restyle, ...kept } = plan;
+    const next = brand.typography && applyRestyle(brand.typography, restyle, note);
+    if (next) {
+      look = next;
+      brand = { ...brand, typography: next };
+      rest.typography = describeTypography(next);
+      note(`look changed as asked: ${JSON.stringify(restyle)}`);
+    }
+    // The chosen way of writing captions wins over the plan's.
+    const writing = brand.typography?.writing;
+    return writing && !clean ? { ...kept, captions: { ...kept.captions, preset: writing } } : kept;
+  };
   // Designed: the cut renders without graphics, then the motion designer draws them over it.
   const bare = !!req.bare || !!design;
   const cutFile = design ? output.replace(/\.mp4$/, "-bare.mp4") : output;
   const shown = (plan: EditPlan) => (bare ? bareOf(plan) : plan);
-  const skills = await loadSkills(formatKey, undefined, note, clean ? "clean" : "dynamic", [rest.brief, rest.instructions, rest.title].filter(Boolean).join(" "));
-  // The clean style is stated up front, so the plan is built for it rather than stripped after.
-  const input = { ...rest, instructions: [clean && CLEAN, bare && DESIGNED, rest.instructions].filter(Boolean).join("\n\n") || null };
-  note(`skills: ${skills.map((s) => s.name).join(", ") || "none"}`);
-  await step("Claude is planning the cut");
-  const library = currentAgency().soundSets.includes("studio") ? await loadLibrary().catch(() => []) : [];
+  // The picture of the last render, before its text and graphics: covers are made from it.
+  let picture: string | null = null;
   // The editor picks from the studio's picks; a revision may keep a track the sound designer
   // chose from any library.
   const catalogs = await soundCatalogs(note);
   const known = catalogs.music.map((t) => t.id);
-  const { plan: raw, usage } = await planner({ ...input, skills, clips, music: library.length ? describeLibrary(library) : undefined });
-  note(usage);
-  let checked;
-  try {
-    checked = validatePlan(raw, clips, known, { clean });
-  } catch (err) {
-    // Keep what Claude sent, so a rejected plan can be looked at afterwards.
-    const keep = path.join(config.workDir, "rejected", `${path.basename(dir)}.json`);
-    await mkdir(path.dirname(keep), { recursive: true });
-    await writeFile(keep, JSON.stringify(raw, null, 1));
-    note(`rejected plan (saved to ${keep}): ${raw.segments.map((s) => `${s.clip} ${s.start}-${s.end}`).join(", ") || "no shots"}`);
-    throw err;
-  }
-  const first = await finish(checked, clips, note);
 
   const track = (plan: EditPlan) => catalogs.music.find((t) => t.id === plan.music.track);
   // A music download that fails shouldn't sink the edit: it goes out without music.
@@ -263,51 +269,11 @@ export async function planAndRender(
   };
   const sound = { sfxCatalog: catalogs.sfx, warn: note };
 
-  // The sound designer scores the locked cut. If it can't, the editor's music stays.
-  const score = async (cut: Awaited<ReturnType<typeof finish>>): Promise<Awaited<ReturnType<typeof finish>> & { sound: SoundReport | null }> => {
-    if (!sounder) return { ...cut, sound: null };
-    try {
-      await step("The sound designer is scoring the cut");
-      const soundSkills = await loadSkills(formatKey, undefined, note, clean ? "clean" : "dynamic", [rest.brief, rest.instructions, rest.title].filter(Boolean).join(" "), "sound");
-      const scored = await sounder(
-        {
-          clientName: rest.clientName,
-          title: rest.title,
-          format: rest.format,
-          aspect: rest.aspect,
-          brief: rest.brief,
-          instructions: rest.instructions,
-          source: rest.source,
-          clean: !!clean,
-          musicMood: rest.brandKit?.musicMood ?? null,
-          styleRules: rest.brandKit?.styleRules ?? null,
-          trend: trend ?? null,
-          memory: soundMemory ?? null,
-          previous: previousSound ?? null,
-          references: rest.references?.flatMap((r) => (r.sound ? [r.sound] : [])).join("\n\n") || null,
-          skills: soundSkills,
-          catalog: catalogs.music,
-          sfx: catalogs.sfx,
-        },
-        cut.plan,
-        timelineWords(cut.plan, clips),
-      );
-      note(`${scored.usage}; sound skills: ${soundSkills.map((s) => s.name).join(", ") || "none"}`);
-      scored.problems.forEach((p) => note(`sound: ${p}`));
-      const r = scored.report;
-      note(`sound: ${r.track ? `"${r.track.title}" (${r.track.library}) ${r.align}-aligned` : "no music"}, ${r.sfx.length} effects${r.trend ? `, post with "${r.trend.title}"` : ""}`);
-      return { ...cut, plan: scored.plan, sound: r };
-    } catch (err) {
-      note(`sound designer skipped: ${err instanceof Error ? err.message : err}`);
-      return { ...cut, sound: null };
-    }
-  };
-
   // The motion designer draws the graphics over the finished cut. If it can't, the engine's own
   // graphics (the editor's suggestions) go out instead.
   type Final = Awaited<ReturnType<typeof finish>> & { sound: SoundReport | null };
   const designOver = async (cut: Final) => {
-    if (!design) return { ...cut, design: null };
+    if (!design) return { ...cut, look, picture, design: null };
     try {
       const { plan } = cut;
       // Screen recordings the editor put on a phone or a browser go to the designer as assets.
@@ -358,17 +324,88 @@ export async function planAndRender(
         references: rest.references?.flatMap((r) => (r.design && r.sheet ? [{ label: r.label, sheet: r.sheet }] : [])),
       });
       designed.log.forEach((l) => note(`design ${l}`));
-      return { ...cut, design: { ...designed.comp, log: designed.log } };
+      return { ...cut, look, picture, design: { ...designed.comp, log: designed.log } };
     } catch (err) {
       note(`design pass skipped: ${err instanceof Error ? err.message : err}; the engine's own graphics go out instead`);
       await step("Rendering with the engine's graphics");
       await render({ plan: cut.plan, clips, aspect: req.aspect, brand, workDir: path.join(dir, "graphics"), output, words: timelineWords(cut.plan, clips), musicFile: await music(cut.plan), ...sound });
-      return { ...cut, design: null };
+      return { ...cut, look, picture, design: null };
     }
   };
 
-  const renderCut = async (plan: EditPlan, workDir: string) =>
-    render({ plan: shown(plan), clips, aspect: req.aspect, brand, workDir, output: cutFile, words: timelineWords(plan, clips), musicFile: await music(plan), ...sound });
+  const renderCut = async (plan: EditPlan, workDir: string) => {
+    await render({ plan: shown(plan), clips, aspect: req.aspect, brand, workDir, output: cutFile, words: timelineWords(plan, clips), musicFile: await music(plan), ...sound });
+    picture = path.join(workDir, "picture.mp4");
+  };
+
+  if (exact) {
+    const plan = restyled(exact);
+    const length = timelineOf(plan).length;
+    await step(`Drawing the same cut in its new look, ${length.toFixed(1)}s`);
+    await renderCut(plan, dir);
+    return designOver({ plan, length, sound: previousSound ?? null });
+  }
+
+  const skills = await loadSkills(formatKey, undefined, note, clean ? "clean" : "dynamic", [rest.brief, rest.instructions, rest.title].filter(Boolean).join(" "));
+  // The clean style is stated up front, so the plan is built for it rather than stripped after.
+  const input = { ...rest, instructions: [clean && CLEAN, bare && DESIGNED, rest.instructions].filter(Boolean).join("\n\n") || null };
+  note(`skills: ${skills.map((s) => s.name).join(", ") || "none"}`);
+  await step("Claude is planning the cut");
+  const library = currentAgency().soundSets.includes("studio") ? await loadLibrary().catch(() => []) : [];
+  const { plan: raw, usage } = await planner({ ...input, skills, clips, music: library.length ? describeLibrary(library) : undefined });
+  note(usage);
+  let checked;
+  try {
+    checked = validatePlan(restyled(raw), clips, known, { clean });
+  } catch (err) {
+    // Keep what Claude sent, so a rejected plan can be looked at afterwards.
+    const keep = path.join(config.workDir, "rejected", `${path.basename(dir)}.json`);
+    await mkdir(path.dirname(keep), { recursive: true });
+    await writeFile(keep, JSON.stringify(raw, null, 1));
+    note(`rejected plan (saved to ${keep}): ${raw.segments.map((s) => `${s.clip} ${s.start}-${s.end}`).join(", ") || "no shots"}`);
+    throw err;
+  }
+  const first = await finish(checked, clips, note);
+
+  // The sound designer scores the locked cut. If it can't, the editor's music stays.
+  const score = async (cut: Awaited<ReturnType<typeof finish>>): Promise<Awaited<ReturnType<typeof finish>> & { sound: SoundReport | null }> => {
+    if (!sounder) return { ...cut, sound: null };
+    try {
+      await step("The sound designer is scoring the cut");
+      const soundSkills = await loadSkills(formatKey, undefined, note, clean ? "clean" : "dynamic", [rest.brief, rest.instructions, rest.title].filter(Boolean).join(" "), "sound");
+      const scored = await sounder(
+        {
+          clientName: rest.clientName,
+          title: rest.title,
+          format: rest.format,
+          aspect: rest.aspect,
+          brief: rest.brief,
+          instructions: rest.instructions,
+          source: rest.source,
+          clean: !!clean,
+          musicMood: rest.brandKit?.musicMood ?? null,
+          styleRules: rest.brandKit?.styleRules ?? null,
+          trend: trend ?? null,
+          memory: soundMemory ?? null,
+          previous: previousSound ?? null,
+          references: rest.references?.flatMap((r) => (r.sound ? [r.sound] : [])).join("\n\n") || null,
+          skills: soundSkills,
+          catalog: catalogs.music,
+          sfx: catalogs.sfx,
+        },
+        cut.plan,
+        timelineWords(cut.plan, clips),
+      );
+      note(`${scored.usage}; sound skills: ${soundSkills.map((s) => s.name).join(", ") || "none"}`);
+      scored.problems.forEach((p) => note(`sound: ${p}`));
+      const r = scored.report;
+      note(`sound: ${r.track ? `"${r.track.title}" (${r.track.library}) ${r.align}-aligned` : "no music"}, ${r.sfx.length} effects${r.trend ? `, post with "${r.trend.title}"` : ""}`);
+      return { ...cut, plan: scored.plan, sound: r };
+    } catch (err) {
+      note(`sound designer skipped: ${err instanceof Error ? err.message : err}`);
+      return { ...cut, sound: null };
+    }
+  };
 
   // The edit check on the final render: every cut heard on its own. What it repairs renders
   // once more; what it can't settle goes to the editor with the version's notes.
@@ -419,7 +456,7 @@ export async function planAndRender(
       renderSheets: review.sheets,
     });
     note(`${usage2} (self-review)`);
-    revised = await finish(validatePlan(raw2, clips, known, { clean }), clips, note);
+    revised = await finish(validatePlan(restyled(raw2), clips, known, { clean }), clips, note);
   } catch (err) {
     // The first cut stands if the review can't be planned.
     note(`self-review skipped: ${err instanceof Error ? err.message : err}`);
@@ -520,37 +557,39 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
       note,
       cachedFiles,
     );
-    await watchClips(clips, dir, `${client?.name ?? ""}. ${video.title}. ${script?.body ?? ""}`, step);
-
-    // The studio's reference videos: any the engine hasn't watched yet are watched first.
-    if (clientId) await settleReferences(clientId, video.id, step).catch((err) => note(`references: ${err instanceof Error ? err.message : err}`));
-    const references = clientId ? await editReferences(clientId, video.id, dir).catch((err) => (note(`references unavailable: ${err instanceof Error ? err.message : err}`), [] as EditReference[])) : [];
-    if (references.length) note(`references: ${references.map((r) => r.label).join("; ")}`);
 
     // Revisions start from the previous cut and its open comments.
     let previous = null;
     let previousSound: SoundReport | null = null;
     let previousDesign: unknown = null;
+    let exact: EditPlan | null = null;
+    let frames: NoteFrame[] = [];
     if (job.base_version_id) {
-      const { data: base } = await db.from("versions").select("number, edit_plan, sound, design").eq("id", job.base_version_id).single();
+      const { data: base } = await db.from("versions").select("number, storage_path, edit_plan, sound, design").eq("id", job.base_version_id).single();
       previousSound = (base?.sound as SoundReport | null) ?? null;
       previousDesign = base?.design ?? null;
       const plan = parseStoredPlan(base?.edit_plan);
       if (base && plan) {
         const { data: comments } = await db
           .from("comments")
-          .select("timecode_ms, body, author:profiles(role)")
+          .select("timecode_ms, body, drawing, author:profiles(role)")
           .eq("version_id", job.base_version_id)
           .eq("resolved", false)
           .is("parent_id", null)
           .order("timecode_ms", { ascending: true, nullsFirst: true });
-        previous = {
-          number: base.number,
-          plan,
-          comments: (comments ?? []).map((c) => ({ timecodeMs: c.timecode_ms, body: c.body, fromClient: c.author?.role === "client" })),
-        };
+        const notes = (comments ?? []).map((c) => ({ timecodeMs: c.timecode_ms, body: c.body, drawing: c.drawing, fromClient: c.author?.role === "client" }));
+        previous = { number: base.number, plan, comments: notes };
+        if (job.restyle && fitsFootage(plan, clips)) exact = plan;
+        else frames = await framesOfNotes(base.storage_path, notes, dir, note);
       }
     }
+
+    await watchClips(clips, dir, `${client?.name ?? ""}. ${video.title}. ${script?.body ?? ""}`, step, !exact);
+
+    // The studio's reference videos: any the engine hasn't watched yet are watched first.
+    if (clientId && !exact) await settleReferences(clientId, video.id, step).catch((err) => note(`references: ${err instanceof Error ? err.message : err}`));
+    const references = clientId && !exact ? await editReferences(clientId, video.id, dir).catch((err) => (note(`references unavailable: ${err instanceof Error ? err.message : err}`), [] as EditReference[])) : [];
+    if (references.length) note(`references: ${references.map((r) => r.label).join("; ")}`);
 
     let logoFile: string | null = null;
     if (kit?.logo_path) {
@@ -571,7 +610,8 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
     // motion designer builds the motion director's brief over the cut; a revision changes
     // the previous version's design rather than starting again.
     let design: DesignRequest | null = null;
-    if (kit?.graphics === "designed" || (script?.design_templates?.length ?? 0) > 0) {
+    // A change of look keeps the kind of graphics the version already has.
+    if (exact ? previousDesign : kit?.graphics === "designed" || (script?.design_templates?.length ?? 0) > 0) {
       const direction = (script?.design_brief as DirectorBrief | null) ?? null;
       let from: string | null = null;
       if (previousDesign) {
@@ -588,7 +628,7 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
     }
 
     const out = path.join(dir, "cut.mp4");
-    const { plan, sound, design: drawn } = await planAndRender(
+    const { plan, sound, look, picture, design: drawn } = await planAndRender(
       {
         formatKey: video.format,
         clean: kit?.edit_style === "clean",
@@ -612,6 +652,11 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
         previousSound,
         design,
         references,
+        exact,
+        noteFrames: frames,
+        // Notes on a version change what they ask for: a second pass over the whole cut would move
+        // what nobody asked to move.
+        selfReview: !(job.source === "editor_fix" && previous),
       },
       clips,
       dir,
@@ -669,12 +714,25 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
         edit_plan: plan,
         sound,
         design: drawn,
+        preview: look || typography ? { look: look ?? typography } : null,
       })
       .select("id")
       .single();
     if (vErr || !version) {
       await db.storage.from("versions").remove([objectPath]);
       throw new Error(`Couldn't save the version: ${vErr?.message}`);
+    }
+
+    // A look the notes asked for stays on the video: its next versions start from it.
+    if (look) await db.from("videos").update({ typography: look }).eq("id", video.id);
+    // The editor's timeline, and the clean picture covers are made from. The version stands without.
+    await progress(job.id, "Preparing the timeline");
+    await savePreview(video, version.id, upload, picture, dir).catch((err) => note(`preview skipped: ${err instanceof Error ? err.message : err}`));
+    // Covers for the first version, and again when the look changed.
+    const { count: covers } = await db.from("thumbnails").select("id", { count: "exact", head: true }).eq("video_id", video.id);
+    if (!covers || look || job.restyle) {
+      const { error } = await db.from("thumbnail_jobs").insert({ video_id: video.id, version_id: version.id });
+      if (error) note(`covers not asked for: ${error.message}`);
     }
 
     count("edits", 1, job.source, { version: number, worked_seconds: Math.round((Date.now() - began) / 1000) });

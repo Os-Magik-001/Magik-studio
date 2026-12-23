@@ -4,6 +4,7 @@ import { z } from "zod";
 import { config } from "./config.ts";
 import { frameSize, SHEET_COLS, SHEET_ROWS } from "./media.ts";
 import type { Skill } from "./skills.ts";
+import { TYPEFACES } from "./typefaces.ts";
 import type { TranscriptLine } from "./transcribe.ts";
 import { countTokens, forStudio } from "./agency.ts";
 
@@ -196,6 +197,23 @@ const Sfx = z.object({
   gain: z.enum(["soft", "normal", "loud"]).optional().describe("Leave out (the sound designer sets it)"),
 });
 
+const ids = (role: keyof typeof TYPEFACES) => Object.keys(TYPEFACES[role]).join(", ");
+const Restyle = z.object({
+  title_font: z.string().nullable().optional().describe(`One of: ${ids("title")}`),
+  accent_font: z.string().nullable().optional().describe(`One of: ${ids("accent")}`),
+  text_font: z.string().nullable().optional().describe(`One of: ${ids("text")}`),
+  title_color: Hex.nullable().optional(),
+  accent_color: Hex.nullable().optional(),
+  text_color: Hex.nullable().optional(),
+  highlight_color: Hex.nullable().optional(),
+  background_color: Hex.nullable().optional(),
+  gradients: z
+    .array(z.object({ role: z.string().describe("title, accent or highlight"), stops: z.array(Hex).describe("2 to 4 colors"), angle: z.number().describe("Degrees as in CSS: 90 left to right, 180 top to bottom") }))
+    .nullable()
+    .optional(),
+  captions: z.string().nullable().optional().describe(`Another caption preset, one of: ${CAPTION_PRESETS.join(", ")}`),
+});
+
 export const EditPlan = z.object({
   summary: z.string().describe("Two or three sentences for the editor: the story of the cut and the key choices."),
   look: z.enum(LOOKS).describe("Color grade over every shot (not the end card). natural = untouched."),
@@ -216,6 +234,9 @@ export const EditPlan = z.object({
   open_questions: z
     .array(z.string())
     .describe("Anything you were unsure about that the editor should check. Empty if none."),
+  restyle: Restyle.nullable()
+    .optional()
+    .describe("Leave it out. Only when the notes or comments ask in so many words for another font, colour, gradient or caption style: just the parts they ask to change. The brand's look never changes on your own initiative."),
 });
 
 export type EditPlan = z.infer<typeof EditPlan>;
@@ -332,6 +353,8 @@ export type PlanInput = {
   music?: string;
   // Self-review: contact sheets of the cut being revised, one frame per second.
   renderSheets?: { files: string[]; interval: number };
+  // The frames the open comments point at (see notes.ts).
+  noteFrames?: { label: string; file: string }[];
   // Reference videos the studio chose (see references.ts): the breakdown, and a contact sheet of
   // the ones the engine watched.
   references?: PlanReference[];
@@ -481,7 +504,7 @@ export async function buildContent(input: PlanInput): Promise<Anthropic.Beta.Bet
         .filter(Boolean)
         .join("\n")}`,
     input.typography &&
-      `Fonts and colours the editor chose for this video. The engine sets every caption, title, card and the end card in them, so leave text colours unset (null) and don't choose caption colours; titles show in capitals, and a title's accent word shows in the italic accent face:\n${input.typography}`,
+      `The brand's look for this video: its fonts and colours. The engine sets every caption, title, card and the end card in them, so leave text colours unset (null) and don't choose caption colours; when a caption preset is named, the captions use it whatever you choose. Titles show in capitals, and a title's accent word shows in the accent face. This look stays the same from one video to the next: change it (with restyle) only where the notes ask for it.\n${input.typography}`,
     input.memory &&
       `The client's other videos (the studio's memory; this video's own script is above). Keep what recurs consistent with them (intros, titles, captions, music, running jokes) and don't repeat what was asked to change on them:\n${input.memory}`,
     input.source === "launch" && input.instructions && `Editor's notes for this edit:\n${input.instructions}`,
@@ -538,6 +561,13 @@ export async function buildContent(input: PlanInput): Promise<Anthropic.Beta.Bet
         type: "image",
         source: { type: "base64", media_type: "image/jpeg", data: (await readFile(clip.sheets[s])).toString("base64") },
       });
+    }
+  }
+  if (input.noteFrames?.length) {
+    blocks.push({ type: "text", text: "What the comments point at, on the previous cut:" });
+    for (const f of input.noteFrames) {
+      blocks.push({ type: "text", text: f.label });
+      blocks.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: (await readFile(f.file)).toString("base64") } });
     }
   }
   if (input.renderSheets?.files.length) {

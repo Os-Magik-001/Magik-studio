@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createCanvas, GlobalFonts, type SKRSContext2D } from "@napi-rs/canvas";
 import { drawLockup, layoutLockup, lockupPalette, lockupScreens, lockupsFromScreens, type Layout, type Lockup } from "./lockups.ts";
 import type { EditPlan } from "./plan.ts";
-import { canvasFont, readableOn, type FontRole, type Typography } from "./typefaces.ts";
+import { canvasFont, gradientFill, inkFill, readableOn, type FontRole, type Gradient, type Typography } from "./typefaces.ts";
 
 const FONTS_DIR = fileURLToPath(new URL("../assets/fonts", import.meta.url));
 const FONT_FILES: [string, string][] = [
@@ -135,11 +135,14 @@ function anchorY(position: "top" | "center" | "bottom", blockH: number, W: numbe
   return Math.min(Math.max(anchor - blockH / 2, safeTop), safeBottom - blockH);
 }
 
-type Run = { text: string; font: string; color: string };
+// `gradient` fills the letters in place of `color`, across every word on the line that has it.
+// `full`: the whole word while a typewriter is still typing it, so its colors don't slide.
+// `near`: follows the run before it with a plain space (the words of one title line).
+type Run = { text: string; font: string; color: string; gradient?: Gradient; full?: string; near?: boolean };
 
 // Heavy fonts have a thin space that an outline nearly closes; add air that scales
 // with the font size so words never run together at phone size.
-const wordGap = (ctx: Ctx) => ctx.measureText(" ").width + parseFloat(ctx.font) * 0.14;
+const wordGap = (ctx: Ctx, near = false) => ctx.measureText(" ").width + (near ? 0 : parseFloat(ctx.font.match(/([\d.]+)px/)?.[1] ?? "0") * 0.14);
 
 // Lays runs (words with their own font and color) into centered lines.
 function layoutRuns(ctx: Ctx, runs: Run[], maxW: number) {
@@ -147,7 +150,7 @@ function layoutRuns(ctx: Ctx, runs: Run[], maxW: number) {
   let lineW = 0;
   const space = (r: Run) => {
     ctx.font = r.font;
-    return wordGap(ctx);
+    return wordGap(ctx, r.near);
   };
   for (const r of runs) {
     ctx.font = r.font;
@@ -176,19 +179,39 @@ function drawRuns(ctx: Ctx, lines: ReturnType<typeof layoutRuns>, cx: number, to
   lines.forEach((line, li) => {
     let x = cx - line.width / 2;
     const y = top + lineH * (li + 0.5);
+    const fills = lineFills(ctx, line.runs, x, y);
     line.runs.forEach((r, i) => {
       ctx.font = r.font;
-      if (i) x += wordGap(ctx);
+      if (i) x += wordGap(ctx, r.near);
       if (stroke) {
         ctx.lineWidth = stroke;
         ctx.strokeStyle = "rgba(0,0,0,0.85)";
         ctx.lineJoin = "round";
         ctx.strokeText(r.text, x, y);
       }
-      ctx.fillStyle = r.color;
+      ctx.fillStyle = fills[i];
       ctx.fillText(r.text, x, y);
       x += ctx.measureText(r.text).width;
     });
+  });
+}
+
+// What fills each run of a line that starts at x, centered on y: its color, or its gradient
+// stretched over the runs that share it. Set the text baseline to "middle" first.
+function lineFills(ctx: Ctx, runs: Run[], x: number, y: number) {
+  const boxes = runs.map((r, i) => {
+    ctx.font = r.font;
+    if (i) x += wordGap(ctx, r.near);
+    const m = ctx.measureText(r.full ?? r.text);
+    const box = { x0: x, x1: x + m.width, y0: y - m.actualBoundingBoxAscent, y1: y + m.actualBoundingBoxDescent };
+    x += m.width;
+    return box;
+  });
+  return runs.map((r) => {
+    if (!r.gradient) return r.color;
+    const own = boxes.filter((_, i) => runs[i].gradient === r.gradient);
+    const [x0, y0] = [Math.min(...own.map((b) => b.x0)), Math.min(...own.map((b) => b.y0))];
+    return gradientFill(ctx, r.gradient, { x: x0, y: y0, w: Math.max(...own.map((b) => b.x1)) - x0, h: Math.max(...own.map((b) => b.y1)) - y0 });
   });
 }
 
@@ -210,6 +233,7 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
   const type = brand.typography;
   const ink = type ? type.colors.text : c.color;
   const hi = type ? type.colors.highlight : c.highlight_color;
+  const shine = type?.gradients?.highlight;
   const text = (family: string, s: number, heavy = false) => (type ? canvasFont(type, "text", s, heavy) : font(family, s, brand.fonts));
   const fonts = {
     bold_pop: text("Magik Sans Black", size, true),
@@ -227,10 +251,10 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
     const text = caseOf(keepsPunctuation ? w.text : w.text.replace(/[.,;:]+$/, ""), c.case);
     if (c.preset === "karaoke_box") {
       const spoken = i <= spokenIdx;
-      return { text, font: fonts.karaoke_box, color: hl && spoken ? hi : spoken ? (type ? ink : "#F7F2E8") : type ? alpha(ink, 0.42) : "rgba(247,242,232,0.42)" };
+      return { text, font: fonts.karaoke_box, gradient: hl && spoken ? shine : undefined, color: hl && spoken ? hi : spoken ? (type ? ink : "#F7F2E8") : type ? alpha(ink, 0.42) : "rgba(247,242,232,0.42)" };
     }
-    if (c.preset === "editorial" && hl) return { text, font: type ? canvasFont(type, "accent", size * 1.18) : font("Magik Serif Italic", size * 1.18), color: hi };
-    return { text, font: fonts[c.preset], color: hl ? hi : ink };
+    if (c.preset === "editorial" && hl) return { text, font: type ? canvasFont(type, "accent", size * 1.18) : font("Magik Serif Italic", size * 1.18), color: hi, gradient: shine };
+    return { text, font: fonts[c.preset], color: hl ? hi : ink, gradient: hl ? shine : undefined };
   });
   const lines = layoutRuns(ctx, runs, W * 0.8);
   const lineH = size * 1.22;
@@ -261,6 +285,8 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
       const line = restLines[0];
       let x = W / 2 - line.width / 2;
       const y = top + lineH / 2;
+      ctx.textBaseline = "middle";
+      const fills = lineFills(ctx, line.runs, x, y);
       line.runs.forEach((r, i) => {
         ctx.font = r.font;
         if (i) x += wordGap(ctx);
@@ -277,7 +303,7 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
         ctx.strokeStyle = "rgba(0,0,0,0.85)";
         ctx.lineJoin = "round";
         ctx.strokeText(r.text, x, y);
-        ctx.fillStyle = r.color;
+        ctx.fillStyle = fills[i];
         ctx.fillText(r.text, x, y);
         ctx.restore();
         x += w;
@@ -291,17 +317,26 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
   return spokenIdx;
 }
 
-type TextFonts = { main: (size: number) => string; accent: (size: number) => string; upper: boolean; accentUpper: boolean };
+type TextFonts = { main: (size: number) => string; accent: (size: number) => string; upper: boolean; accentUpper: boolean; gradient?: Gradient; accentGradient?: Gradient };
 
 // One line of a title as runs: the accent word (if the line has it) in the accent face.
-function textRuns(line: string, accent: string | null, size: number, color: string, accentColor: string, f: TextFonts): Run[] {
+function textRuns(ctx: Ctx, maxW: number, line: string, accent: string | null, size: number, color: string, accentColor: string, f: TextFonts): Run[] {
   const up = (s: string, on: boolean) => (on ? s.toUpperCase() : s);
   const at = accent ? line.toLowerCase().indexOf(accent.toLowerCase()) : -1;
-  if (!accent || at < 0) return [{ text: up(line, f.upper), font: f.main(size), color }];
+  // Each part of the line stays whole; one wider than the frame goes word by word, so it wraps.
+  const main = (part: string): Run[] => {
+    const text = up(part, f.upper);
+    if (!text) return [];
+    const style = { font: f.main(size), color, gradient: f.gradient };
+    ctx.font = style.font;
+    if (ctx.measureText(text).width <= maxW) return [{ text, ...style }];
+    return text.split(/\s+/).filter(Boolean).map((word, i) => ({ text: word, ...style, near: i > 0 }));
+  };
+  if (!accent || at < 0) return main(line);
   const before = line.slice(0, at).trim();
   const after = line.slice(at + accent.length).trim();
-  const word: Run = { text: up(line.slice(at, at + accent.length), f.accentUpper), font: f.accent(size * 1.12), color: accentColor };
-  return [...(before ? [{ text: up(before, f.upper), font: f.main(size), color }] : []), word, ...(after ? [{ text: up(after, f.upper), font: f.main(size), color }] : [])];
+  const word: Run = { text: up(line.slice(at, at + accent.length), f.accentUpper), font: f.accent(size * 1.12), color: accentColor, gradient: f.accentGradient };
+  return [...main(before), word, ...main(after)];
 }
 
 // With the editor's fonts: which face each text style is set in (drip keeps its own).
@@ -335,6 +370,8 @@ function drawText(ctx: Ctx, input: GraphicsInput, item: Text, t: number) {
     accent: (s) => (type ? canvasFont(type, "accent", s) : font("Magik Serif Italic", s)),
     upper: spec.upper || role === "title",
     accentUpper: spec.upper && !type,
+    gradient: role === "title" || role === "accent" ? type?.gradients?.[role] : undefined,
+    accentGradient: type?.gradients?.accent,
   };
 
   ctx.save();
@@ -345,18 +382,20 @@ function drawText(ctx: Ctx, input: GraphicsInput, item: Text, t: number) {
   const lineTexts = item.style === "stacked" || item.style === "drip" ? item.text.split(/\\n|\n/) : [item.text];
   // A drip logo's first line is the logo; any lines under it are a smaller kicker ("EPISODE 10").
   const KICKER = 0.42;
-  // Shrink to fit: hero words fill the width but never overflow it.
+  // Shrink to fit: hero words fill the width but never overflow it. The other styles wrap, so
+  // only a word wider than the frame (a very wide font) makes them smaller.
   const big = item.style === "hero" || item.style === "drip";
   const fitW = W * (big ? 0.9 : 0.82);
   for (let i = 0; i < 8; i++) {
     ctx.font = fonts.main(size);
-    const widest = Math.max(...(item.style === "drip" ? lineTexts.slice(0, 1) : lineTexts).map((l) => ctx.measureText(fonts.upper ? l.toUpperCase() : l).width));
-    if (!big && item.style !== "serif") break;
+    const whole = big || item.style === "serif";
+    const parts = whole ? (item.style === "drip" ? lineTexts.slice(0, 1) : lineTexts) : lineTexts.flatMap((l) => l.split(/\s+/));
+    const widest = Math.max(...parts.map((l) => ctx.measureText(fonts.upper ? l.toUpperCase() : l).width));
     if (widest <= fitW) break;
     size *= 0.9;
   }
   const lineH = size * (big ? 1.0 : 1.18);
-  const allLines = lineTexts.flatMap((l, i) => layoutRuns(ctx, textRuns(l, item.accent, item.style === "drip" && i > 0 ? size * KICKER : size, color, accentColor, fonts), fitW));
+  const allLines = lineTexts.flatMap((l, i) => layoutRuns(ctx, textRuns(ctx, fitW, l, item.accent, item.style === "drip" && i > 0 ? size * KICKER : size, color, accentColor, fonts), fitW));
   const kickers = item.style === "drip" ? allLines.length - 1 : 0;
   // Stacked headlines build line by line; typewriter reveals letters.
   const visibleLines = item.style === "stacked" ? allLines.slice(0, Math.max(1, Math.floor((t - item.start) / 0.28) + 1)) : allLines;
@@ -384,7 +423,7 @@ function drawText(ctx: Ctx, input: GraphicsInput, item: Text, t: number) {
       runs: l.runs.flatMap((r) => {
         const take = Math.max(0, Math.min(r.text.length, budget));
         budget -= take;
-        return take ? [{ ...r, text: r.text.slice(0, take) }] : [];
+        return take ? [{ ...r, text: r.text.slice(0, take), full: r.text }] : [];
       }),
     }));
   }
@@ -454,7 +493,7 @@ function drawGraphic(ctx: Ctx, input: GraphicsInput, g: Graphic, t: number) {
     ctx.globalAlpha = 1;
     ctx.fillStyle = "rgba(255,255,255,0.25)";
     ctx.fillRect(0, 0, W, Math.max(6, H * 0.004));
-    ctx.fillStyle = accent;
+    ctx.fillStyle = brand.typography ? inkFill(ctx, brand.typography, "highlight", { x: 0, y: 0, w: W, h: Math.max(6, H * 0.004) }) : accent;
     ctx.fillRect(0, 0, W * frac, Math.max(6, H * 0.004));
   } else if (g.kind === "emoji") {
     popIn();

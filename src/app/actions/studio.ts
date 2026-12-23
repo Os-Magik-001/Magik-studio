@@ -105,10 +105,16 @@ export async function saveBrandKit(_: ActionResult, formData: FormData): Promise
   const t = await getT();
   const clientId = text(formData, "clientId");
   const supabase = await createClient();
+  const colors = list(text(formData, "colors"));
+  const fonts = list(text(formData, "fonts"));
+  // New brand colors or fonts take over from the look saved for the videos.
+  const { data: before } = await supabase.from("brand_kits").select("colors, fonts").eq("client_id", clientId).maybeSingle();
+  const moved = !!before && (before.colors.join() !== colors.join() || before.fonts.join() !== fonts.join());
   const { error } = await supabase.from("brand_kits").upsert({
     client_id: clientId,
-    colors: list(text(formData, "colors")),
-    fonts: list(text(formData, "fonts")),
+    colors,
+    fonts,
+    ...(moved ? { typography: null } : {}),
     music_mood: optionalText(formData, "musicMood"),
     style_rules: optionalText(formData, "styleRules"),
     edit_style: text(formData, "editStyle") === "clean" ? "clean" : "dynamic",

@@ -782,6 +782,51 @@ html[data-solid="1"] .material-window {
 .win-bleed {
   flex: 1;
 }
+/* The editing room (components/editor): on a wide window the stage, the tools and the timeline
+   fill it exactly, and only the tools scroll. On a narrow one they follow each other. */
+html .win-page.win-page:has(> .win-room) {
+  max-width: none;
+  padding: 0;
+}
+.win-room {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 24px;
+}
+@media (max-width: 639px) {
+  .win-room {
+    padding: 14px 14px 120px;
+  }
+}
+@container (min-width: 60rem) {
+  .win-room {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 372px;
+    padding: 14px 18px 18px;
+  }
+}
+/* Whatever is on the stage fits it whole: width by height by its own shape (--ratio). */
+.room-stage {
+  container-type: size;
+  height: min(62vh, 640px);
+}
+.room-stage > .room-frame {
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+.room-stage > .room-frame.is-close {
+  width: min(200cqw, 200cqh * var(--ratio));
+}
+@container (min-width: 60rem) {
+  .room-stage {
+    height: 100%;
+  }
+}
 .settings-side {
   background: rgba(255, 255, 255, 0.025);
 }

@@ -11,6 +11,7 @@ import { runFor } from "./agency.ts";
 import { claim, log, processJob, recoverStale } from "./job.ts";
 import { claimLibrarySync, recoverStaleLibraries, registerBuiltins, syncLibrary } from "./libraries.ts";
 import { claimReference, recoverStaleReferences, runReference } from "./references.ts";
+import { claimThumbnails, recoverStaleThumbnails, runThumbnails } from "./thumbnails.ts";
 import { claimResearch, recoverStaleResearch, runResearch } from "./research.ts";
 import { transcriptionAvailable } from "./transcribe.ts";
 
@@ -20,6 +21,7 @@ let stopping = false;
 let current: string | null = null;
 let currentResearch: string | null = null;
 let currentReference: string | null = null;
+let currentThumbnails: string | null = null;
 let currentLibrary: string | null = null;
 
 // ---------------------------------------------------------------- loop
@@ -32,6 +34,10 @@ async function shutdown() {
   if (current) {
     await db.from("edit_jobs").update({ status: "queued", progress: null }).eq("id", current).eq("status", "running");
     log(current, "requeued: the engine is stopping");
+  }
+  if (currentThumbnails) {
+    await db.from("thumbnail_jobs").update({ status: "queued", progress: null }).eq("id", currentThumbnails).eq("status", "running");
+    log(currentThumbnails, "covers requeued: the engine is stopping");
   }
   if (currentResearch) {
     await db.from("trend_reports").update({ status: "queued", progress: null }).eq("id", currentResearch).eq("status", "running");
@@ -56,6 +62,7 @@ await mkdir(config.workDir, { recursive: true });
 await recoverStale();
 await recoverStaleResearch();
 await recoverStaleReferences();
+await recoverStaleThumbnails();
 await recoverStaleLibraries().catch((err) => log(null, `library recovery failed: ${err.message}`));
 // The app's Sound page lists the libraries this engine ships with.
 await registerBuiltins().catch((err) => log(null, `couldn't list the built-in sound libraries: ${err.message}`));
@@ -66,6 +73,7 @@ while (!stopping) {
     await recoverStale();
     await recoverStaleResearch();
     await recoverStaleReferences();
+    await recoverStaleThumbnails();
     lastRecovery = Date.now();
   }
   const job = await claim();
@@ -78,7 +86,17 @@ while (!stopping) {
     if (once) break;
     continue;
   }
-  // Edits come first; then the references the studio added (a minute or two each), then research.
+  // Covers take a minute and someone is often waiting for them: right after the edits.
+  const thumbnails = await claimThumbnails().catch(() => null);
+  if (thumbnails) {
+    log(thumbnails.id, `claimed covers for video ${thumbnails.video_id.slice(0, 8)}`);
+    currentThumbnails = thumbnails.id;
+    await runFor(thumbnails.agency_id, { videoId: thumbnails.video_id }, () => runThumbnails(thumbnails));
+    currentThumbnails = null;
+    if (once) break;
+    continue;
+  }
+  // Then the references the studio added (a minute or two each), then research.
   const reference = await claimReference().catch(() => null);
   if (reference) {
     log(reference.id, `claimed a ${reference.platform} reference for client ${reference.client_id.slice(0, 8)}`);

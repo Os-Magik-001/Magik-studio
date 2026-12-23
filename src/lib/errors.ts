@@ -2,7 +2,7 @@
 // JSON and a request id), only what it means for them. Other messages pass through as they are.
 // The edit engine keeps its own copy (engine/src/errors.ts).
 
-import { translator, type Lang } from "@/lib/i18n";
+import { translator, type Lang } from "./i18n.ts";
 
 const STORED: Record<string, string> = {
   "Not enough credits.": "Pas assez de crédits.",

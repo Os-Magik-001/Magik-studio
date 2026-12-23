@@ -10,7 +10,7 @@ import { motionAvailable, renderMotion, type MotionLayer } from "./motion.ts";
 import { personMatte, segmentationAvailable } from "./segment.ts";
 import { pictureShifts } from "./splits.ts";
 import { sfxSource, type SfxEntry } from "./sfx.ts";
-import { canvasFont, motionFaces, readableOn, type Typography } from "./typefaces.ts";
+import { canvasFont, gradientFill, motionFaces, readableOn, type Typography } from "./typefaces.ts";
 
 const FPS = 30;
 // The edit's sound: every shot is cut at this rate, to the sample.
@@ -161,6 +161,8 @@ async function endCard(plan: EditPlan, W: number, H: number, brand: Brand, file:
   const hex = bg.replace("#", "");
   const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  // The title's gradient, when its darkest and lightest colors both read on the background.
+  const shine = type?.gradients?.title?.stops.every((c) => readableOn(bg, c) === c) ? type.gradients.title : null;
   const ink = type ? readableOn(bg, type.colors.title) : 0.2126 * r + 0.7152 * g + 0.0722 * b > 150 ? "#141413" : "#ffffff";
 
   let y = H * 0.5;
@@ -183,7 +185,13 @@ async function endCard(plan: EditPlan, W: number, H: number, brand: Brand, file:
     ctx.fillStyle = ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    wrap(ctx, type ? plan.end_card.headline.toUpperCase() : plan.end_card.headline, W * 0.8).forEach((l, i) => ctx.fillText(l, W / 2, y + i * size * 1.2));
+    wrap(ctx, type ? plan.end_card.headline.toUpperCase() : plan.end_card.headline, W * 0.8).forEach((l, i) => {
+      if (shine) {
+        const m = ctx.measureText(l);
+        ctx.fillStyle = gradientFill(ctx, shine, { x: W / 2 - m.width / 2, y: y + i * size * 1.2 - m.actualBoundingBoxAscent, w: m.width, h: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent });
+      }
+      ctx.fillText(l, W / 2, y + i * size * 1.2);
+    });
   }
   await writeFile(file, await canvas.encode("png"));
 }

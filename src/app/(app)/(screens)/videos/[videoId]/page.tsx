@@ -4,7 +4,7 @@ import { getBrand } from "@/lib/brand-server";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, SlidersHorizontal } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +22,7 @@ import { DesignBriefView, ShootPlanView, SoundView } from "@/components/agents/v
 import { ReferenceList } from "@/components/references/list";
 import { AddReferenceForm } from "@/components/references/add-form";
 import { DESIGN_TEMPLATES, templateText } from "@/lib/design-templates";
-import { asCharte, asDesignBrief, asShootPlan, asSoundReport } from "@/lib/agent-types";
+import { asDesignBrief, asShootPlan, asSoundReport } from "@/lib/agent-types";
 import { readBeats } from "@/lib/script-view";
 import { ScriptDocument } from "@/components/scripts/script-document";
 import { ScriptPdfLink } from "@/components/scripts/pdf-link";
@@ -44,7 +44,8 @@ import {
 import { WindowPage } from "@/components/desktop/window-page";
 import { FilmItButton } from "@/components/director/film-button";
 import { PostingDate } from "./posting";
-import { parseBrandType, parseTypography, typographyFromBrand, typographyFromKit } from "@/lib/typography";
+import { videoStyle } from "@/lib/editor-data";
+import { agencyDb } from "@/lib/supabase/agency";
 import { friendlyError } from "@/lib/errors";
 import { DeleteButton } from "@/components/delete-button";
 import { videoAsk } from "@/lib/delete-words";
@@ -100,7 +101,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
     { data: savedPrompts },
     { data: references },
     { data: writingRuns },
-    { data: typed },
+    style,
   ] = await Promise.all([
       supabase.from("clients").select("id, name, revision_limit").eq("id", video.client_id).single(),
       supabase.from("scripts").select("*").eq("video_id", videoId).maybeSingle(),
@@ -113,14 +114,14 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         .eq("video_id", videoId)
         .order("number", { ascending: false }),
       supabase.from("profiles").select("id, full_name, email, role").in("role", ["editor", "videographer"]),
-      supabase.from("brand_strategies").select("client_id, charte").eq("client_id", video.client_id).maybeSingle(),
+      supabase.from("brand_strategies").select("client_id").eq("client_id", video.client_id).maybeSingle(),
       supabase
         .from("script_revisions")
         .select("id, kind, request, reply, created_at, created_by, restored_from")
         .eq("video_id", videoId)
         .order("created_at"),
       supabase.from("videos").select("id", { count: "exact", head: true }).eq("client_id", video.client_id).neq("id", videoId),
-      supabase.from("brand_kits").select("graphics, fonts, colors").eq("client_id", video.client_id).maybeSingle(),
+      supabase.from("brand_kits").select("graphics").eq("client_id", video.client_id).maybeSingle(),
       supabase.from("motion_prompts").select("id, title, creator, notes, tags").order("created_at", { ascending: false }),
       supabase
         .from("reference_videos")
@@ -130,8 +131,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
         .order("created_at", { ascending: false }),
         // The scriptwriter at work on this video from the client's Production panel.
       supabase.from("agent_runs").select("id, status, progress").eq("video_id", videoId).eq("agent", "scriptwriter").in("status", ["queued", "running"]).limit(1),
-      // Fonts and colors picked for this video or the client's latest ones, to start the next edit from.
-      supabase.from("videos").select("id, typography").eq("client_id", video.client_id).not("typography", "is", null).order("updated_at", { ascending: false }).limit(10),
+      videoStyle(await agencyDb(), video, brand.studio),
   ]);
 
   const refs = [...(references ?? [])].sort((a, b) => Number(!!b.video_id) - Number(!!a.video_id));
@@ -153,16 +153,6 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
   const designed = kit?.graphics === "designed" || designTemplates.length > 0;
   const designBrief = asDesignBrief(script?.design_brief);
   const watching = refs.some((r) => r.status === "queued" || r.status === "running");
-  // The brand's own fonts and colors, as the strategist chose them (and the studio approved), else the kit's.
-  const brandType = parseBrandType(asCharte(strategy?.charte)?.type);
-  const kitTypography = brandType || (kit && (kit.fonts.length || kit.colors.length)) ? typographyFromBrand(brandType, kit) : null;
-  const typography = {
-    initial: parseTypography((typed ?? []).find((v) => v.id === videoId)?.typography) ?? parseTypography(typed?.[0]?.typography) ?? kitTypography ?? typographyFromKit(null),
-    brandKit: kitTypography,
-    title: video.title,
-    clientName: client?.name ?? "",
-  };
-
   // Where the video stands: the same reading as the Pipeline board.
   const now = nowIso();
   const lastJob = jobs?.[0];
@@ -472,7 +462,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           >
             <div className="flex flex-col gap-5">
               {openJobs.length === 0 && (
-                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} type={typography} disabledReason={!footage?.length ? t("Add the raw footage first (step 4).", "Ajoutez d'abord les images brutes (étape 4).") : undefined} />
+                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} style={style} disabledReason={!footage?.length ? t("Add the raw footage first (step 4).", "Ajoutez d'abord les images brutes (étape 4).") : undefined} />
               )}
               {(jobs ?? []).length > 0 && (
                 <ul className="flex flex-col gap-2">
@@ -558,7 +548,16 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 {client && changeRounds > client.revision_limit && <span className="text-warning">{t(" · extra rounds are billable", " · les révisions supplémentaires sont facturables")}</span>}
               </>
             }
-            actions={video.status === "approved" ? <DeliverButton videoId={video.id} /> : undefined}
+            actions={
+              <>
+                {!!versions?.length && (
+                  <LinkButton size="sm" variant="secondary" href={`/videos/${video.id}/editor`}>
+                    <SlidersHorizontal size={14} aria-hidden /> {t("Open the editor", "Ouvrir l'éditeur")}
+                  </LinkButton>
+                )}
+                {video.status === "approved" && <DeliverButton videoId={video.id} />}
+              </>
+            }
             bodyClassName={versions?.length ? "" : undefined}
           >
             {!versions?.length ? (

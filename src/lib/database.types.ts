@@ -480,6 +480,7 @@ export type Database = {
           logo_spec: Json | null
           music_mood: string | null
           style_rules: string | null
+          typography: Json | null
           updated_at: string
         }
         Insert: {
@@ -494,6 +495,7 @@ export type Database = {
           logo_spec?: Json | null
           music_mood?: string | null
           style_rules?: string | null
+          typography?: Json | null
           updated_at?: string
         }
         Update: {
@@ -508,6 +510,7 @@ export type Database = {
           logo_spec?: Json | null
           music_mood?: string | null
           style_rules?: string | null
+          typography?: Json | null
           updated_at?: string
         }
         Relationships: [
@@ -1351,6 +1354,7 @@ export type Database = {
           instructions: string | null
           progress: string | null
           requested_by: string | null
+          restyle: boolean
           result_version_id: string | null
           source: Database["public"]["Enums"]["edit_job_source"]
           started_at: string | null
@@ -1368,6 +1372,7 @@ export type Database = {
           instructions?: string | null
           progress?: string | null
           requested_by?: string | null
+          restyle?: boolean
           result_version_id?: string | null
           source: Database["public"]["Enums"]["edit_job_source"]
           started_at?: string | null
@@ -1385,6 +1390,7 @@ export type Database = {
           instructions?: string | null
           progress?: string | null
           requested_by?: string | null
+          restyle?: boolean
           result_version_id?: string | null
           source?: Database["public"]["Enums"]["edit_job_source"]
           started_at?: string | null
@@ -3638,6 +3644,156 @@ export type Database = {
           },
         ]
       }
+      thumbnail_jobs: {
+        Row: {
+          agency_id: string
+          at_ms: number | null
+          attempts: number
+          base_id: string | null
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          headline: string | null
+          id: string
+          instructions: string | null
+          progress: string | null
+          requested_by: string | null
+          started_at: string | null
+          status: string
+          version_id: string
+          video_id: string
+        }
+        Insert: {
+          agency_id?: string
+          at_ms?: number | null
+          attempts?: number
+          base_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          headline?: string | null
+          id?: string
+          instructions?: string | null
+          progress?: string | null
+          requested_by?: string | null
+          started_at?: string | null
+          status?: string
+          version_id: string
+          video_id: string
+        }
+        Update: {
+          agency_id?: string
+          at_ms?: number | null
+          attempts?: number
+          base_id?: string | null
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          headline?: string | null
+          id?: string
+          instructions?: string | null
+          progress?: string | null
+          requested_by?: string | null
+          started_at?: string | null
+          status?: string
+          version_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thumbnail_jobs_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thumbnail_jobs_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thumbnail_jobs_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thumbnail_jobs_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      thumbnails: {
+        Row: {
+          agency_id: string
+          created_at: string
+          frame_path: string | null
+          headline: string
+          id: string
+          picked: boolean
+          spec: Json
+          storage_path: string
+          version_id: string
+          video_id: string
+          why: string | null
+        }
+        Insert: {
+          agency_id?: string
+          created_at?: string
+          frame_path?: string | null
+          headline?: string
+          id?: string
+          picked?: boolean
+          spec?: Json
+          storage_path: string
+          version_id: string
+          video_id: string
+          why?: string | null
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          frame_path?: string | null
+          headline?: string
+          id?: string
+          picked?: boolean
+          spec?: Json
+          storage_path?: string
+          version_id?: string
+          video_id?: string
+          why?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "thumbnails_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thumbnails_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "thumbnails_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trend_reports: {
         Row: {
           accounts: string[]
@@ -3765,6 +3921,7 @@ export type Database = {
           made_by: string
           notes: string | null
           number: number
+          preview: Json | null
           sent_at: string | null
           sound: Json | null
           status: Database["public"]["Enums"]["version_status"]
@@ -3783,6 +3940,7 @@ export type Database = {
           made_by?: string
           notes?: string | null
           number: number
+          preview?: Json | null
           sent_at?: string | null
           sound?: Json | null
           status?: Database["public"]["Enums"]["version_status"]
@@ -3801,6 +3959,7 @@ export type Database = {
           made_by?: string
           notes?: string | null
           number?: number
+          preview?: Json | null
           sent_at?: string | null
           sound?: Json | null
           status?: Database["public"]["Enums"]["version_status"]

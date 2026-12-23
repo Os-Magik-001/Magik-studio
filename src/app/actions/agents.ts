@@ -9,7 +9,7 @@ import { writeStrategy } from "@/lib/production";
 import { suggestBrandFonts } from "@/lib/agents";
 import { QUESTIONS } from "@/lib/questionnaire";
 import { asCharte } from "@/lib/agent-types";
-import { fontName, parseBrandType, sameTrio, FONT_ROLES, TYPE_FONTS, type BrandType, type FontTrio } from "@/lib/typography";
+import { fontName, parseBrandType, parseTypography, sameTrio, FONT_ROLES, TYPE_FONTS, type BrandType, type FontTrio } from "@/lib/typography";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { getT } from "@/lib/i18n-server";
@@ -82,9 +82,12 @@ async function saveBrandType(db: Awaited<ReturnType<typeof agencyDb>>, clientId:
     .update({ charte: { ...charte, fonts, type } as unknown as Json })
     .eq("client_id", clientId);
   if (error) return false;
+  // A look saved for the client's videos takes the new fonts too, and keeps its colors.
+  const { data: kit } = await db.from("brand_kits").select("typography").eq("client_id", clientId).maybeSingle();
+  const saved = parseTypography(kit?.typography);
   await db
     .from("brand_kits")
-    .update({ fonts: FONT_ROLES.map((r) => fontName(r.id, type.fonts[r.id])) })
+    .update({ fonts: FONT_ROLES.map((r) => fontName(r.id, type.fonts[r.id])), ...(saved ? { typography: { ...saved, fonts: type.fonts } as unknown as Json } : {}) })
     .eq("client_id", clientId);
   return true;
 }

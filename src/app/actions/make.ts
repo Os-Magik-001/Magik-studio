@@ -7,7 +7,7 @@ import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { ASPECTS, FORMAT_LABEL, type VideoFormat } from "@/lib/workflow";
-import { parseTypography } from "@/lib/typography";
+import { postedLook, queueEdit, saveLook } from "@/lib/video-style";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getT } from "@/lib/i18n-server";
 
@@ -24,7 +24,10 @@ export async function startMadeVideo(_: ActionResult, formData: FormData): Promi
   if (!(format in FORMAT_LABEL)) return fail(t("Pick a format.", "Choisissez un format."));
   const aspect = text(formData, "aspect");
   if (!ASPECTS.includes(aspect as (typeof ASPECTS)[number])) return fail(t("Pick a shape.", "Choisissez une forme."));
-  const clientId = optionalText(formData, "clientId");
+  // Whose brand it wears: a client, or the studio itself, said out loud.
+  const forWhom = text(formData, "clientId");
+  if (!forWhom) return fail(t("Pick a client.", "Choisissez un client."));
+  const clientId = forWhom === "studio" ? null : forWhom;
   if (clientId) {
     const { data: client } = await (await createClient()).from("clients").select("id").eq("id", clientId).maybeSingle();
     if (!client) return fail(t("Client not found.", "Client introuvable."));
@@ -68,14 +71,10 @@ export async function makeVideo(_: ActionResult, formData: FormData): Promise<Ac
   const notes = optionalText(formData, "notes");
   if (latest && !notes) return fail(t("Say what to change.", "Dites quoi changer."));
 
-  let posted: unknown = null;
-  try {
-    posted = JSON.parse(text(formData, "typography"));
-  } catch {}
-  const typography = parseTypography(posted);
-  if (!typography) return fail(t("Pick the fonts and colors again.", "Choisissez de nouveau les polices et les couleurs."));
-  const { error: saveError } = await admin.from("videos").update({ typography, status: "editing" }).eq("id", videoId);
-  if (saveError) return fail(t("Couldn't save the fonts and colors.", "Impossible d'enregistrer les polices et les couleurs."));
+  const posted = postedLook(formData);
+  if (!posted) return fail(t("Pick the style again.", "Choisissez de nouveau le style."));
+  if (!(await saveLook(admin, video, posted))) return fail(t("Couldn't save the style.", "Impossible d'enregistrer le style."));
+  await admin.from("videos").update({ status: "editing" }).eq("id", videoId);
 
   // A script or the lines, when given: the engine cuts to it.
   if (formData.has("script")) {
@@ -85,7 +84,7 @@ export async function makeVideo(_: ActionResult, formData: FormData): Promise<Ac
     if (scriptError) return fail(t("Couldn't save the script.", "Impossible d'enregistrer le script."));
   }
 
-  const { error } = await admin.from("edit_jobs").insert({
+  const { error } = await queueEdit(admin, {
     video_id: videoId,
     source: latest ? "editor_fix" : "launch",
     base_version_id: latest?.id ?? null,

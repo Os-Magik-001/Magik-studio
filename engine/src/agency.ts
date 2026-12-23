@@ -142,7 +142,7 @@ export function fairOrder<T extends Waiting>(queued: T[], running: Map<string, n
 }
 
 // When each agency was last served in one of the engine's queues.
-export async function lastStartedIn(table: "edit_jobs" | "reference_videos" | "trend_reports"): Promise<Map<string, string>> {
+export async function lastStartedIn(table: "edit_jobs" | "reference_videos" | "trend_reports" | "thumbnail_jobs"): Promise<Map<string, string>> {
   const db = await database();
   const { data } = await db.from(table).select("agency_id, started_at").not("started_at", "is", null).order("started_at", { ascending: false }).limit(300);
   const last = new Map<string, string>();

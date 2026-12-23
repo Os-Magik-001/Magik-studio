@@ -7,12 +7,11 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Input, Select, Textarea } from "@/components/ui";
 import { Field, TzOffset } from "@/components/field";
 import { ScriptField } from "@/components/script-field";
-import { TypographyPicker } from "@/components/typography/typography-picker";
+import { StylePicker, type StyleChoice } from "@/components/typography/style-picker";
 import { Uploader } from "@/components/uploader";
 import { useBrand } from "@/components/brand";
 import { namesTools, notConnected } from "@/lib/brand";
 import { ASPECTS, FORMAT_LABEL, type ScriptStatus } from "@/lib/workflow";
-import type { Typography } from "@/lib/typography";
 import { markDelivered, scheduleShoot, updateVideo } from "@/app/actions/studio";
 import {
   addDriveFootage,
@@ -388,19 +387,19 @@ export function LaunchEditForm({
   videoId,
   disabledReason,
   prompt,
-  type,
+  style,
 }: {
   videoId: string;
   disabledReason?: string;
   prompt?: string;
-  // The fonts and colors to start from: the video's own, the client's last, or the brand kit's.
-  type: { initial: Typography; brandKit: Typography | null; title: string; clientName: string };
+  // The client's brand, unless this video was given a look of its own.
+  style: StyleChoice;
 }) {
   const t = useT();
   return (
     <ActionForm action={launchEdit} className="flex flex-col gap-4">
       <input type="hidden" name="videoId" value={videoId} />
-      <TypographyPicker {...type} />
+      <StylePicker {...style} />
       <Field label={prompt ? t("Edit prompt (from the scriptwriter)", "Prompt de montage (du scénariste)") : t("Notes for the edit engine (optional)", "Notes pour le moteur de montage (facultatif)")}>
         <Textarea name="notes" rows={prompt ? 6 : 2} defaultValue={prompt} placeholder={t('"Keep it under 60 seconds", "Open on the product"', "« Moins de 60 secondes », « Ouvrir sur le produit »")} />
       </Field>

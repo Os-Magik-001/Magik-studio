@@ -17,7 +17,7 @@ The technique, written the way you would brief a human editor.
 - **`formats`** says which videos the skill applies to: `all` (the default), or a comma-separated list of `social_short`, `ad` and `podcast_clip`.
 - **`enabled`** can be set to `false` to switch a skill off without deleting it.
 - **`agents`** says who reads the skill, one or several, comma-separated:
-  - on the edit engine: `editor` (the default, the agent that plans the cut), `sound` (the sound designer, who scores the cut afterwards) and `researcher` (the trend researcher, who studies a niche's top reels);
+  - on the edit engine: `editor` (the default, the agent that plans the cut), `sound` (the sound designer, who scores the cut afterwards), `researcher` (the trend researcher, who studies a niche's top reels) and `thumbnail` (the cover designer, who picks the frame and writes the words of a video's covers);
   - in the app: `strategist` (the brand strategist), `planner` (the month's content plan), `scriptwriter` and `motion` (the motion director).
 
   The app reads this same folder, so a skill for an app agent applies after the next deploy; the Agents app lists every agent's skills. Opt-in skills (with `when:`) are for the edit engine only.
