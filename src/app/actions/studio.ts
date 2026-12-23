@@ -71,7 +71,7 @@ export async function deleteClient(_: ActionResult, formData: FormData): Promise
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
   const admin = await agencyDb();
   const { data: client } = await admin.from("clients").select("id, name").eq("id", clientId).maybeSingle();
-  if (!client) return fail(t("This client is already gone. Reload the page.", "Ce client n'existe plus. Rechargez la page."));
+  if (!client) return { ...fail(t("This client is already gone. Reload the page.", "Ce client n'existe plus. Rechargez la page.")), data: { missing: "1" } };
   if (!sameName(text(formData, "confirm"), client.name)) return fail(t("That isn't the client's name. Type it as shown.", "Ce n'est pas le nom du client. Tapez-le comme affiché."));
   const result = await removeClient(admin, client.id);
   if ("stuck" in result) {
