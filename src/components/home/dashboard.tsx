@@ -9,14 +9,16 @@ import { homeData } from "@/lib/home";
 import { clientPipelines } from "@/lib/home-pipelines";
 import { socialHome } from "@/lib/home-social";
 import { leadsHome } from "@/lib/crm/client-leads";
+import { clientFaces } from "@/lib/client-pictures";
 import { clientService, loadDesk } from "@/lib/service/data";
+import { loadFollow } from "@/lib/service/follow-data";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { cx } from "@/components/ui";
 import { Greeting } from "@/components/home/greeting";
 import { PipelinesPanel } from "@/components/home/pipelines";
 import { LeadsPanel } from "@/components/home/leads";
 import { ReportPanel } from "@/components/home/report";
-import { AskPanel, ServicePanel } from "@/components/home/service";
+import { AskPanel, FollowPanel, ServicePanel } from "@/components/home/service";
 import { SocialPanel } from "@/components/home/social";
 import { HiddenWidgets, Widget } from "@/components/home/widget";
 import {
@@ -47,6 +49,7 @@ const NAMES: Record<string, L> = {
   leads: l("Leads", "Leads"),
   report: l("Monthly report", "Rapport du mois"),
   service: l("Client service", "Service client"),
+  follow: l("Videos and scripts", "Vidéos et scripts"),
   overview: l("Studio overview", "Aperçu du studio"),
   pipelines: l("Each client's pipeline", "Production par client"),
   production: l("Production", "Production"),
@@ -124,7 +127,19 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
         ),
       });
     if (role === "admin" && shows("report")) panels.push({ ...report, tall: true });
-    if (role === "support" && shows("service")) panels.push({ ...service(true), tall: true });
+    if (role === "support" && shows("service"))
+      panels.push(
+        { ...service(), tall: true },
+        {
+          id: "follow",
+          tall: true,
+          node: (
+            <Suspense fallback={<Loading id="follow" title={t(NAMES.follow)} />}>
+              <Follow viewer={viewer} />
+            </Suspense>
+          ),
+        },
+      );
     if (data.overview) panels.push({ tall: role === "admin" || role === "seller", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
     // The leads with where each one stands.
     if ((role === "admin" || role === "seller") && shows("crm"))
@@ -140,7 +155,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       });
     // The clients to call, with the new ones beside them.
     const calls = role !== "videographer" && role !== "support" && shows("service") ? service(role === "admin") : null;
-    const welcome = data.onboarding && { id: "onboarding", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> };
+    const welcome = data.onboarding && shows("onboarding") && { id: "onboarding", tall: role === "support", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> };
     if (role === "admin" && calls) panels.push(calls, ...(welcome ? [welcome] : []));
     if (role === "admin")
       panels.push({
@@ -196,6 +211,12 @@ async function Service({ viewer }: { viewer: Viewer }) {
   if (viewer.role === "client") return viewer.clientId ? <AskPanel data={await clientService(viewer.clientId, viewer.agencyId)} /> : null;
   const desk = await loadDesk(viewer, nowMs());
   return <ServicePanel rows={desk.clients.filter((c) => c.why).slice(0, 8).map((c) => ({ id: c.id, name: c.name, face: c.face, why: c.why!, late: c.late, topic: c.topic }))} waiting={desk.now} planned={desk.planned} hello={desk.hello} guide={viewer.role === "support"} />;
+}
+
+async function Follow({ viewer }: { viewer: Viewer }) {
+  const [all, faces] = await Promise.all([loadFollow(viewer), clientFaces()]);
+  const of = (who: string) => all.filter((v) => v.who === who).length;
+  return <FollowPanel rows={all.filter((v) => v.who !== "done").slice(0, 7).map((v) => ({ id: v.id, title: v.title, client: v.client, face: faces.get(v.client.id) ?? null, stage: v.stage, say: v.say, since: v.since }))} waiting={of("client")} open={of("studio")} delivered={of("done")} />;
 }
 
 async function Pipelines() {

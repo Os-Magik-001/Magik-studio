@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Phone } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Phone } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { LocalDate, useHydrated } from "@/components/local-date";
@@ -10,9 +10,12 @@ import { PageFace } from "@/components/analytics/page-face";
 import { shownPhone } from "@/components/phone/card-parts";
 import { REASON_DRAWN } from "@/components/service/drawn";
 import { GuideVideo } from "@/components/service/guide-video";
+import { STAGE_DRAWN } from "@/components/service/stages";
 import { Ago } from "@/components/home/time";
 import { Panel } from "@/components/home/panels";
+import type { L } from "@/lib/i18n";
 import type { ClientService } from "@/lib/service/data";
+import type { Stage } from "@/lib/service/follow";
 import type { Topic, Why } from "@/lib/service/queue";
 import { REASON, TOPIC } from "@/lib/service/words";
 
@@ -81,6 +84,65 @@ export function ServicePanel({ rows, waiting, planned, hello, guide }: { rows: R
           <div className="mt-3 border-t border-white/[0.09] pt-3">
             <GuideVideo wide />
           </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+type FollowRow = { id: string; title: string; client: { name: string }; face: string | null; stage: Stage; say: L; since: string | null };
+
+// The clients' videos on the desktop of whoever follows them: what waits for each client's word
+// first, then what the studio is on.
+export function FollowPanel({ rows, waiting, open, delivered }: { rows: FollowRow[]; waiting: number; open: number; delivered: number }) {
+  const t = useT();
+  const counts = [
+    { key: "client", n: waiting, label: t("With clients", "Chez les clients"), hot: waiting > 0 },
+    { key: "studio", n: open, label: t("In production", "En production") },
+    { key: "done", n: delivered, label: t("Delivered", "Livrées") },
+  ];
+  return (
+    <Panel
+      id="follow"
+      href="/service/videos"
+      title={t("Videos and scripts", "Vidéos et scripts")}
+      className="h-full"
+      action={
+        <Link href="/service/videos" className="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-accent hover:underline">
+          {t("See all", "Tout voir")} <ArrowRight size={13} aria-hidden />
+        </Link>
+      }
+    >
+      <div className="@container px-4 pt-4 pb-3">
+        <div className="grid grid-cols-3 gap-2">
+          {counts.map((c) => (
+            <div key={c.key} className="lg-row min-w-0 rounded-[16px] px-3 py-2.5">
+              <p className={cx("font-display text-[26px] leading-none font-semibold tracking-[-0.025em] tabular-nums", c.hot ? "text-warning" : "text-ink")}>{c.n}</p>
+              <p className="mt-1.5 truncate text-[13px] text-ink-2">{c.label}</p>
+            </div>
+          ))}
+        </div>
+        {rows.length ? (
+          <ul className="mt-3">
+            {rows.map((r) => (
+              <li key={r.id} className="border-t border-white/[0.07] first:border-t-0">
+                <Link href={`/service/videos/${r.id}`} className="group flex items-center gap-3 rounded-[16px] px-1.5 py-2.5 transition-colors hover:bg-white/[0.05]">
+                  <PageFace src={r.face} name={r.client.name} size={42} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15.5px] font-semibold text-ink">{r.title}</span>
+                    <span className="mt-0.5 flex items-center gap-1.5 text-[13.5px] text-ink-2">
+                      <IconChip {...STAGE_DRAWN[r.stage]} size={19} />
+                      <span className="truncate">{t(r.say)}</span>
+                    </span>
+                  </span>
+                  {r.since && <span className="shrink-0 text-[13px] text-muted"><Ago at={r.since} /></span>}
+                  <ChevronRight size={17} className="shrink-0 text-muted/60" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="px-4 py-12 text-center text-[17px] font-medium text-ink-2">{delivered ? t("Everything is delivered", "Tout est livré") : t("No videos yet", "Aucune vidéo pour l'instant")}</p>
         )}
       </div>
     </Panel>

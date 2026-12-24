@@ -49,6 +49,8 @@ const QUICK_ACTIONS: Partial<Record<ShellViewer["role"], QuickAction[]>> = {
   support: [
     { label: l("Who to call", "Qui appeler"), hint: l("Client service", "Service client"), href: "/service" },
     { label: l("Find a client", "Trouver un client"), hint: l("Client service", "Service client"), href: "/service/clients" },
+    { label: l("Videos and scripts", "Vidéos et scripts"), hint: l("Client service", "Service client"), href: "/service/videos" },
+    NEW_CLIENT,
     NEW_EVENT,
   ],
   videographer: [NEW_EVENT],

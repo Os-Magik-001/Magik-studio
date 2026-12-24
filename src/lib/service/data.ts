@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { displayName, requireRole, type Viewer } from "@/lib/auth";
+import { WELCOME, displayName, requireRole, type Viewer } from "@/lib/auth";
 import { getBrand, requireApp } from "@/lib/brand-server";
 import { clientFaces } from "@/lib/client-pictures";
 import { onboardingFacts } from "@/lib/home";
@@ -10,6 +10,7 @@ import { e164 } from "@/lib/phone/number";
 import type { Db } from "@/lib/supabase/admin";
 import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
+import { FOLLOW } from "./follow-data";
 import { byNeed, isLate, isTopic, whyCall, type Facts, type Topic, type Why } from "./queue";
 import { opening } from "./words";
 
@@ -55,10 +56,10 @@ export type Line = {
 export type Fact =
   | { key: "approval"; script: boolean; title: string; since: string; href?: string }
   | { key: "shoot"; at: string }
-  | { key: "videos"; open: number; delivered: number }
+  | { key: "videos"; open: number; delivered: number; href?: string }
   | { key: "invoice"; number: string; cents: number; currency: string; late: boolean; href?: string }
   | { key: "rating"; overall: number }
-  | { key: "setup" };
+  | { key: "setup"; href?: string };
 export type ServiceClient = {
   id: string;
   name: string;
@@ -75,8 +76,8 @@ export type ServiceClient = {
   busyWith: string | null;
   facts: Fact[];
   lines: Line[];
-  // Where the client's own page is, for this person. The client service has none: all it needs is
-  // on the card.
+  // Where the client's own page is, for this person. The client service has none: the card leads
+  // to all it follows.
   href: string | null;
 };
 export type Desk = { clients: ServiceClient[]; now: number; planned: number; hello: number };
@@ -154,6 +155,7 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
   const day = new Date(now).toISOString().slice(0, 10);
   const caller = displayName(viewer).split(/\s+/)[0];
   const files = viewer.role !== "support";
+  const follows = FOLLOW.includes(viewer.role);
 
   const rows = (clients ?? []).map((c): ServiceClient => {
     const request = requestOf.get(c.id) ?? null;
@@ -172,8 +174,8 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
     const waiting = films
       .flatMap((v) => {
         const cut = [...v.versions].sort((a, b) => b.number - a.number)[0];
-        if (v.scripts?.status === "client_review" && (v.status === "script" || v.status === "shoot")) return [{ script: true, title: v.title, since: v.scripts.updated_at, href: `/videos/${v.id}` }];
-        return cut?.status === "client_review" ? [{ script: false, title: v.title, since: cut.sent_at ?? cut.created_at, href: `/review/${v.id}` }] : [];
+        if (v.scripts?.status === "client_review" && (v.status === "script" || v.status === "shoot")) return [{ script: true, title: v.title, since: v.scripts.updated_at, id: v.id, href: `/videos/${v.id}` }];
+        return cut?.status === "client_review" ? [{ script: false, title: v.title, since: cut.sent_at ?? cut.created_at, id: v.id, href: `/review/${v.id}` }] : [];
       })
       .sort((a, b) => a.since.localeCompare(b.since));
     const shoots = films.flatMap((v) => v.shoots.map((s) => s.starts_at)).filter((at) => Date.parse(at) > now).sort();
@@ -217,11 +219,11 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
       ),
       busyWith: busy?.seller ? displayName(busy.seller).split(/\s+/)[0] : null,
       facts: [
-        ...waiting.slice(0, 2).map((w) => ({ key: "approval" as const, ...w, href: files ? w.href : undefined })),
+        ...waiting.slice(0, 2).map((w) => ({ key: "approval" as const, script: w.script, title: w.title, since: w.since, href: follows ? `/service/videos/${w.id}` : undefined })),
         ...(shoots[0] ? [{ key: "shoot" as const, at: shoots[0] }] : []),
-        ...(stuck ? [{ key: "setup" as const }] : []),
-        ...(bill ? [{ key: "invoice" as const, number: bill.number, cents: bill.total_cents, currency: bill.currency, late: overdue, href: files ? `/invoices/${bill.id}` : undefined }] : []),
-        ...(films.length ? [{ key: "videos" as const, open: films.length - delivered.length, delivered: delivered.length }] : []),
+        ...(stuck ? [{ key: "setup" as const, href: WELCOME.includes(viewer.role) ? `/onboarding/${c.id}` : undefined }] : []),
+        ...(bill ? [{ key: "invoice" as const, number: bill.number, cents: bill.total_cents, currency: bill.currency, late: overdue, href: `/invoices/${bill.id}` }] : []),
+        ...(films.length ? [{ key: "videos" as const, open: films.length - delivered.length, delivered: delivered.length, href: follows ? `/service/videos?client=${c.id}` : undefined }] : []),
         ...(rating?.overall && now - Date.parse(rating.created_at) < 60 * DAY ? [{ key: "rating" as const, overall: rating.overall }] : []),
       ],
       lines: linesOf(mine, rang, c.name, viewer).slice(0, 8),

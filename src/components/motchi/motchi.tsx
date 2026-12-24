@@ -27,7 +27,7 @@ const TIPS: Record<"all" | Role, string[]> = {
   editor: ["Right-click an app in the Dock to see all its windows.", "Option-W closes the window in front, Option-M puts it in the Dock."],
   videographer: ["Your shoots are orange in the Calendar."],
   seller: ["Onboarding, then New client: details, pack, invoice, contract, then send the link."],
-  support: ["Client service lists who to call first, the longest wait at the top.", "Every call is kept in Client service, under History."],
+  support: ["Client service lists who to call first, the longest wait at the top.", "In Client service, Videos shows every client's videos and scripts.", "Onboarding, then New client: details, pack, invoice, contract, then send the link."],
 };
 
 const ASK: Record<Role, string[]> = {

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { requireRole } from "@/lib/auth";
+import { WELCOME, requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { buildMap, optionLabel, readAnswers } from "@/lib/lead-quiz";
 import { Card, PageHeader } from "@/components/ui";
@@ -41,7 +41,7 @@ async function fromLead(id: string | undefined, t: T): Promise<FromLead | undefi
 
 export default async function NewClientPage({ searchParams }: { searchParams: Promise<{ lead?: string }> }) {
   const t = await getT();
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const lead = await fromLead((await searchParams).lead, t);
   return (
     <WindowPage>

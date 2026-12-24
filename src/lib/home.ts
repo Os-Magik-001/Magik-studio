@@ -1,6 +1,7 @@
 import "server-only";
 import type { Viewer } from "@/lib/auth";
 import type { Db } from "@/lib/supabase/admin";
+import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
 import { notificationHref } from "@/lib/notification-links";
@@ -185,8 +186,9 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
     };
   }
 
-  if (sales) {
-    const facts = await onboardingFacts();
+  if (sales || role === "support") {
+    // The client service welcomes the clients too, and reads through its studio.
+    const facts = await onboardingFacts(role === "support" ? await agencyDb() : undefined);
     const inProgress = facts.filter((f) => f.step !== "done").sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     onboarding = {
       rows: inProgress.slice(0, 4).map((f) => ({

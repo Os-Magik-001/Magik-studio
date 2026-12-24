@@ -122,7 +122,7 @@ export const APPS: AppDef[] = [
     href: "/onboarding",
     match: ["/onboarding"],
     icon: "onboarding",
-    roles: ["admin", "seller"],
+    roles: ["admin", "seller", "support"],
     hint: l("Set up a new client, then send them their link", "Créez un client, puis envoyez-lui son lien"),
     size: [1180, 840],
   },
@@ -154,7 +154,7 @@ export const APPS: AppDef[] = [
     match: ["/service"],
     icon: "service",
     roles: ["admin", "seller", "editor", "support", "client"],
-    hint: l("The studio and its clients, on the phone", "Le studio et ses clients, au téléphone"),
+    hint: l("Your clients: their calls, their videos and their scripts", "Vos clients : leurs appels, leurs vidéos et leurs scripts"),
     size: [1240, 880],
   },
   {

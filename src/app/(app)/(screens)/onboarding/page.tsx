@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ChevronRight, Plus } from "lucide-react";
-import { requireRole } from "@/lib/auth";
+import { WELCOME, requireRole } from "@/lib/auth";
 import { onboardingFacts } from "@/lib/home";
 import { stepByKey } from "@/lib/onboarding";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -22,11 +22,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OnboardingPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const t = await getT();
-  await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const { show } = await searchParams;
   const admin = await agencyDb();
   const [all, { data: packs }, { data: sellers }, { data: clients }, faces] = await Promise.all([
-    onboardingFacts(),
+    onboardingFacts(admin),
     admin.from("packs").select("id, name"),
     admin.from("profiles").select("id, full_name, email").in("role", ["admin", "seller"]),
     admin.from("clients").select("id, name, onboardings(client_id)").order("name"),
@@ -46,7 +46,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={t("Sales", "Ventes")}
+        eyebrow={viewer.role === "support" ? undefined : t("Sales", "Ventes")}
         title={t("Onboarding", "Accueil client")}
         description={t("Set the client up, then send one link: they finish with their brand.", "Préparez le client, puis envoyez un lien : il termine avec sa marque.")}
         actions={

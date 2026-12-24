@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getViewer } from "@/lib/auth";
+import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { PrintButton } from "./print-button";
@@ -14,13 +15,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // An invoice on its own page, to print or save as PDF. Sales see every invoice, a client
-// their own (RLS decides).
+// their own (RLS decides); the client service, which makes them during the onboarding, every one
+// of its studio.
 export default async function InvoicePage({ params }: { params: Promise<{ invoiceId: string }> }) {
   const { invoiceId } = await params;
   const t = await getT();
-  await getViewer();
+  const viewer = await getViewer();
   if (!/^[0-9a-f-]{36}$/i.test(invoiceId)) notFound();
-  const supabase = await createClient();
+  const supabase = viewer.role === "support" ? await agencyDb() : await createClient();
   const { data: invoice } = await supabase.from("invoices").select("*").eq("id", invoiceId).maybeSingle();
   if (!invoice) notFound();
   return (

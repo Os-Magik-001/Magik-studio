@@ -19,7 +19,7 @@ const CATEGORIES: Record<Role, string[]> = {
   editor: ["videos", "comments", "scripts", "shoots", "production", "calendar", "referrals", "studio"],
   videographer: ["videos", "shoots", "calendar", "referrals", "studio"],
   seller: ["onboarding", "leads", "support", "calendar", "referrals", "studio"],
-  support: ["support", "calendar", "referrals", "studio"],
+  support: ["support", "onboarding", "calendar", "referrals", "studio"],
   client: ["videos", "comments", "scripts", "shoots", "support", "calendar", "referrals", "studio"],
 };
 

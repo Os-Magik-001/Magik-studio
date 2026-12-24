@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireRole } from "@/lib/auth";
+import { WELCOME, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { formatMoney } from "@/lib/onboarding";
 import { l, plural } from "@/lib/i18n";
@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // The offers sellers choose from. The studio manager sets them; sellers see them.
 export default async function PacksPage() {
   const t = await getT();
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const admin = await agencyDb();
   const [{ data: packs }, { data: settings }, { data: clients }] = await Promise.all([
     admin.from("packs").select("*").order("active", { ascending: false }).order("sort").order("price_cents"),
@@ -32,7 +32,7 @@ export default async function PacksPage() {
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={t("Sales", "Ventes")}
+        eyebrow={viewer.role === "support" ? undefined : t("Sales", "Ventes")}
         title={t("Onboarding", "Accueil client")}
         description={t("The packs you sell: each sets the invoice price and the revision rounds.", "Les forfaits que vous vendez : chacun fixe le prix facturé et les rondes de modifications.")}
       />

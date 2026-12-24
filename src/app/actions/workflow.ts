@@ -22,6 +22,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { parseShotList, videoStatusIndex, type VideoStatus } from "@/lib/workflow";
 import { postedLook, queueEdit, saveLook, wornLook } from "@/lib/video-style";
 import { describeNotes } from "@/lib/notes";
+import { askCutChanges, askScriptChanges } from "@/lib/decisions";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { friendlyError } from "@/lib/errors";
 import type { Json } from "@/lib/database.types";
@@ -446,12 +447,7 @@ export async function decideScript(_: ActionResult, formData: FormData): Promise
   }
 
   if (!note) return fail(t("Tell us what to change.", "Dites-nous quoi modifier."));
-  await admin.from("scripts").update({ status: "changes_requested", client_note: note }).eq("video_id", videoId);
-  await record(videoId, "client", viewer.id, { request: note });
-  await notify(
-    { videoId, editor: true, exclude: viewer.id },
-    { kind: "script_changes", title: `Script changes requested: ${video.title}`, body: note },
-  );
+  if (!(await askScriptChanges(video, note, viewer.id))) return fail(t("This script isn't waiting for approval.", "Ce script n'attend pas d'approbation."));
   refresh();
   return done(t("Thanks. Your notes went to the editor.", "Merci. Vos notes ont été transmises au monteur."));
 }
@@ -888,20 +884,7 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
     .eq("internal", false);
   if (!note && !openComments) return fail(t("Leave a comment on the moment you want changed, or add a note.", "Laissez un commentaire au moment à modifier, ou ajoutez une note."));
 
-  await admin.from("versions").update({ status: "changes_requested", decided_at: now }).eq("id", version.id);
-  // Client comments go straight back to Claude; the editor checks the next version.
-  await queueEdit(admin, {
-    video_id: version.video_id,
-    base_version_id: version.id,
-    source: "client_changes",
-    instructions: await describeNotes(admin, version.id, note ? `Client note: ${note}` : null),
-    requested_by: viewer.id,
-  });
-  await setStatus(version.video_id, "editing");
-  await notify(
-    { videoId: version.video_id, editor: true, admins: true, exclude: viewer.id },
-    { kind: "changes_requested", title: `Changes requested: ${video.title} v${version.number}`, body: note ?? undefined },
-  );
+  if (!(await askCutChanges(video, version, note, viewer.id))) return fail(t("This version isn't waiting for your decision.", "Cette version n'attend pas votre décision."));
   refresh();
   return done(t("Got it. Your changes are with the team.", "C'est noté. Vos modifications sont entre les mains de l'équipe."));
 }

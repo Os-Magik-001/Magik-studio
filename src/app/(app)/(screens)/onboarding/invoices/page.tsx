@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ExternalLink } from "lucide-react";
-import { requireRole } from "@/lib/auth";
+import { WELCOME, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { formatMoney } from "@/lib/onboarding";
 import { readTaxes } from "@/lib/invoices";
@@ -30,7 +30,7 @@ const LABEL = {
 
 export default async function InvoicesPage() {
   const t = await getT();
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const admin = await agencyDb();
   const [{ data: invoices }, { data: settings }, faces] = await Promise.all([
     admin.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, clients(id, name)").order("created_at", { ascending: false }).limit(200),
@@ -44,7 +44,7 @@ export default async function InvoicesPage() {
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={t("Sales", "Ventes")}
+        eyebrow={viewer.role === "support" ? undefined : t("Sales", "Ventes")}
         title={t("Onboarding", "Accueil client")}
         description={`${t("Outstanding:", "À percevoir :")} ${owed} ${t("on", "sur")} ${outstanding.length} ${plural(t.lang, outstanding.length, l("invoice", "facture"), l("invoices", "factures"))}.`}
       />

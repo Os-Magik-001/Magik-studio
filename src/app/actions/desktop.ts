@@ -2,6 +2,7 @@
 
 import { getViewer } from "@/lib/auth";
 import { notificationHref } from "@/lib/notification-links";
+import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
 import { friendlyError } from "@/lib/errors";
 
@@ -29,20 +30,21 @@ export async function searchDesktop(query: string): Promise<SpotlightHit[]> {
       });
     }
   }
-  if (role !== "seller" && role !== "support") {
-    const { data } = await supabase
+  if (role !== "seller") {
+    // The client service reads the videos through its studio.
+    const { data } = await (role === "support" ? (await agencyDb()).from("videos").select("id, title, clients(name)").eq("internal", false).not("client_id", "is", null).ilike("title", like).order("updated_at", { ascending: false }).limit(8) : supabase
       .from("videos")
       .select("id, title, clients(name)")
       .ilike("title", like)
       .order("updated_at", { ascending: false })
-      .limit(8);
+      .limit(8));
     for (const v of data ?? []) {
       hits.push({
         kind: "video",
         id: v.id,
         title: v.title,
         subtitle: v.clients?.name ?? "Video",
-        href: role === "client" ? `/review/${v.id}` : role === "videographer" ? `/shoots/${v.id}` : `/videos/${v.id}`,
+        href: role === "client" ? `/review/${v.id}` : role === "support" ? `/service/videos/${v.id}` : role === "videographer" ? `/shoots/${v.id}` : `/videos/${v.id}`,
       });
     }
   }

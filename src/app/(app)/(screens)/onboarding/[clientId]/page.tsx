@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowRight, Check, ExternalLink, FileText, SkipForward, Sparkles, Undo2 } from "lucide-react";
-import { displayName, requireRole } from "@/lib/auth";
+import { WELCOME, displayName, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { signedUrls } from "@/lib/storage";
 import { QUESTIONS, readAnswers } from "@/lib/questionnaire";
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ clientId:
   const { clientId } = await params;
   const t = await getT();
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) return { title: t("Onboarding", "Accueil client") };
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const { data } = await (await agencyDb()).from("clients").select("name").eq("id", clientId).maybeSingle();
   return { title: data?.name ?? t("Onboarding", "Accueil client") };
 }
@@ -37,11 +37,11 @@ export default async function ClientOnboardingPage({
   searchParams: Promise<{ step?: string }>;
 }) {
   const t = await getT();
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const [{ clientId }, { step: askedStep }] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(clientId)) notFound();
 
-  // Sellers don't read production tables through RLS; the role check above is the gate.
+  // Sellers and the client service don't read production tables through RLS; the role check above is the gate.
   const admin = await agencyDb();
   const [{ data: client }, { data: progress }, { data: packs }, { data: settings }, { data: invoices }, { data: contracts }, { data: invites }, { data: accounts }, { data: form }, { data: refs }, { data: kit }] =
     await Promise.all([
@@ -114,7 +114,7 @@ export default async function ClientOnboardingPage({
           <div className="mb-5 flex items-start justify-between gap-3">
             <div>
               <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">
-                {stepByKey(active).lane === "seller" ? t("Seller", "Vendeur") : t("Client", "Client")} · {t(`Step ${STEPS.findIndex((s) => s.key === active) + 1} of 10`, `Étape ${STEPS.findIndex((s) => s.key === active) + 1} sur 10`)}
+                {stepByKey(active).lane === "seller" ? t("Studio", "Studio") : t("Client", "Client")} · {t(`Step ${STEPS.findIndex((s) => s.key === active) + 1} of 10`, `Étape ${STEPS.findIndex((s) => s.key === active) + 1} sur 10`)}
               </p>
               <h2 className="mt-1 text-[20px] font-bold tracking-tight text-ink">{t(stepByKey(active).label)}</h2>
             </div>

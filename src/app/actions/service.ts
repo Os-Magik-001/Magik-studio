@@ -9,9 +9,11 @@ import { e164, readable } from "@/lib/phone/number";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { whenText } from "@/lib/shoots/booking";
+import { askCutChanges, askScriptChanges } from "@/lib/decisions";
 import { serviceViewer, teamClient } from "@/lib/service/data";
+import { followViewer, followedVideo } from "@/lib/service/follow-data";
 import { isOutcome, isTopic } from "@/lib/service/queue";
-import { closeRequest, openRequest, tellClient, tellTeam } from "@/lib/service/requests";
+import { closeRequest, openRequest, tellClient, tellMakers, tellTeam } from "@/lib/service/requests";
 import { TOPIC } from "@/lib/service/words";
 
 // Client service: a client asks for a call; the team calls, writes down how it went, and says
@@ -71,6 +73,34 @@ export async function cancelCall(): Promise<ActionResult> {
   if (!clientId) return fail(t("Couldn't cancel. Try again.", "Impossible d'annuler. Réessayez."));
   const { error } = await db.from("support_requests").update({ status: "done", closed_at: new Date().toISOString(), closed_by: viewer.id }).eq("client_id", clientId).eq("status", "open").eq("source", "client");
   if (error) return fail(t("Couldn't cancel. Try again.", "Impossible d'annuler. Réessayez."));
+  refresh();
+  return done();
+}
+
+// ---------------------------------------------------------------- the clients' videos
+
+// What a client says of one of their videos on the phone. `about`: the script or the cut that
+// waits for them, changed in their place as if they had asked themselves (approving stays with
+// the client and the managers); null: a word for the people on the video.
+export async function passOn(videoId: string, about: "script" | "cut" | null, note: string): Promise<ActionResult> {
+  const [{ viewer, db }, t] = await Promise.all([followViewer(), getT()]);
+  const video = await followedVideo(viewer, videoId);
+  if (!video) return fail(t("Video not found.", "Vidéo introuvable."));
+  const said = typeof note === "string" ? note.trim().slice(0, 2000) : "";
+  if (!said) return fail(t("Write what the client said.", "Écrivez ce que le client a dit."));
+  const late = fail(t("It isn't waiting for the client any more. Reload the page.", "On n'attend plus le client pour ça. Rechargez la page."));
+
+  if (about === "script") {
+    if (!(await askScriptChanges(video, said, viewer.id))) return late;
+  } else if (about === "cut") {
+    const { data: cut } = await db.from("versions").select("id, number").eq("video_id", video.id).eq("status", "client_review").order("number", { ascending: false }).limit(1).maybeSingle();
+    if (!cut || !(await askCutChanges(video, cut, said, viewer.id))) return late;
+    // Kept beside the cut, where the client finds what they said.
+    const { error } = await (await agencyDb()).from("comments").insert({ version_id: cut.id, author_id: viewer.id, body: said, internal: false });
+    if (error) console.error("[service] pass on", error.message);
+  } else {
+    await tellMakers(await agencyDb(), video, viewer.id, said);
+  }
   refresh();
   return done();
 }

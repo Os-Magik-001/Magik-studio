@@ -14,7 +14,7 @@ export const STEPS = [
   { key: "invoice", lane: "seller", label: l("Invoice", "Facture"), hint: l("Generated from the pack", "Générée du forfait") },
   { key: "contract", lane: "seller", label: l("Contract", "Contrat"), hint: l("Added to the file", "Ajouté au dossier") },
   { key: "link", lane: "seller", label: l("Send link", "Envoi du lien"), hint: l("To the client", "Au client") },
-  { key: "opened", lane: "client", label: l("Get link", "Réception du lien"), hint: l("From the seller", "Du vendeur") },
+  { key: "opened", lane: "client", label: l("Get link", "Réception du lien"), hint: l("From the studio", "Du studio") },
   { key: "account", lane: "client", label: l("Open account", "Ouverture du compte"), hint: l("Client login", "Connexion du client") },
   { key: "questions", lane: "client", label: l("Questions", "Questions"), hint: l("One at a time", "Une à la fois") },
   { key: "references", lane: "client", label: l("References", "Références"), hint: l("Videos to match", "Vidéos modèles") },

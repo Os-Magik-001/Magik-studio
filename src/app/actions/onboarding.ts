@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/auth";
+import { WELCOME, requireRole } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
 import { writeInvoiceWording } from "@/lib/agents";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -58,7 +58,7 @@ async function pictureFrom(agencyId: string, clientId: string, instagram: string
 // ---------------------------------------------------------------- 1. client infos
 
 export async function createOnboardingClient(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const t = await getT();
   const f = clientFields(formData);
   const problem = clientProblem(f, t);
@@ -67,16 +67,17 @@ export async function createOnboardingClient(_: ActionResult, formData: FormData
   const { data, error } = await admin.from("clients").insert({ ...f, seller_id: viewer.id }).select("id").single();
   if (error) return fail(t("Couldn't create the client.", "Impossible de créer le client."));
   await Promise.all([admin.from("brand_kits").insert({ client_id: data.id }), admin.from("onboardings").insert({ client_id: data.id })]);
-  // Started from a lead in the Sales app: the lead becomes this client.
+  // Started from a lead in the Sales app: the lead becomes this client. The client service has no
+  // leads.
   const leadId = text(formData, "leadId");
-  if (UUID.test(leadId)) await admin.from("leads").update({ client_id: data.id, status: "won" }).eq("id", leadId).is("client_id", null);
+  if (viewer.role !== "support" && UUID.test(leadId)) await admin.from("leads").update({ client_id: data.id, status: "won" }).eq("id", leadId).is("client_id", null);
   await pictureFrom(viewer.agencyId, data.id, f.instagram);
   redirect(`/onboarding/${data.id}?step=pack`);
 }
 
 // An existing client (from before onboarding) goes through it too.
 export async function startOnboarding(formData: FormData) {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const clientId = text(formData, "clientId");
   if (!UUID.test(clientId)) return;
   await (await agencyDb()).from("onboardings").upsert({ client_id: clientId }, { onConflict: "client_id", ignoreDuplicates: true });
@@ -84,7 +85,7 @@ export async function startOnboarding(formData: FormData) {
 }
 
 export async function saveClientInfos(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const t = await getT();
   const clientId = text(formData, "clientId");
   if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
@@ -101,7 +102,7 @@ export async function saveClientInfos(_: ActionResult, formData: FormData): Prom
 // ---------------------------------------------------------------- 2. pack
 
 export async function choosePack(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const t = await getT();
   const clientId = text(formData, "clientId");
   const packId = text(formData, "packId");
@@ -163,7 +164,7 @@ export async function setPackActive(formData: FormData) {
 // ---------------------------------------------------------------- 3. invoice
 
 export async function generateInvoice(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const tr = await getT();
   const clientId = text(formData, "clientId");
   if (!UUID.test(clientId)) return fail(tr("Client not found.", "Client introuvable."));
@@ -234,7 +235,7 @@ export async function generateInvoice(_: ActionResult, formData: FormData): Prom
 }
 
 export async function setInvoiceStatus(formData: FormData) {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const id = text(formData, "invoiceId");
   const status = text(formData, "status");
   if (!UUID.test(id) || !["issued", "sent", "paid", "void"].includes(status)) return;
@@ -287,7 +288,7 @@ export async function saveStudioSettings(_: ActionResult, formData: FormData): P
 // ---------------------------------------------------------------- 4. contract
 
 export async function uploadContract(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const t = await getT();
   const clientId = text(formData, "clientId");
   const file = formData.get("file");
@@ -323,7 +324,7 @@ export async function uploadContract(_: ActionResult, formData: FormData): Promi
 }
 
 export async function markContractSigned(formData: FormData) {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const id = text(formData, "contractId");
   if (!UUID.test(id)) return;
   await (await agencyDb()).from("contracts").update({ status: "signed", signed_outside: true, signed_at: now() }).eq("id", id).eq("status", "awaiting_signature");
@@ -331,7 +332,7 @@ export async function markContractSigned(formData: FormData) {
 }
 
 export async function removeContract(formData: FormData) {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const id = text(formData, "contractId");
   if (!UUID.test(id)) return;
   const admin = await agencyDb();
@@ -347,7 +348,7 @@ export async function removeContract(formData: FormData) {
 // The invoice or the contract isn't needed for this client: the file moves on to the next
 // step. "undo" brings the step back. Making the invoice or adding the contract later still works.
 export async function skipOnboardingStep(formData: FormData) {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const clientId = text(formData, "clientId");
   const step = text(formData, "step");
   if (!UUID.test(clientId) || !isSkippable(step)) return;
@@ -365,7 +366,7 @@ export async function skipOnboardingStep(formData: FormData) {
 // ---------------------------------------------------------------- 5. the link
 
 export async function createInviteLink(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const viewer = await requireRole("admin", "seller");
+  const viewer = await requireRole(...WELCOME);
   const t = await getT();
   const clientId = text(formData, "clientId");
   const days = Number(text(formData, "days"));
@@ -391,7 +392,7 @@ export async function createInviteLink(_: ActionResult, formData: FormData): Pro
 
 // The seller copied, emailed, texted or shared the link: the seller's lane is done.
 export async function markInviteSent(input: { clientId: string; via: "copy" | "email" | "sms" | "share" }): Promise<ActionResult> {
-  await requireRole("admin", "seller");
+  await requireRole(...WELCOME);
   const t = await getT();
   if (!UUID.test(input.clientId) || !["copy", "email", "sms", "share"].includes(input.via)) return fail(t("Client not found.", "Client introuvable."));
   const admin = await agencyDb();

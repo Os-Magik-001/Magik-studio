@@ -2567,6 +2567,7 @@ html .win-page.win-page:has(> .crm) {
     0 18px 40px -14px rgba(0, 0, 0, 0.85);
 }
 .crm-tabs.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.crm-tabs.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .crm-tab {
   display: flex;
   flex-direction: column;
@@ -2619,7 +2620,7 @@ html .win-page.win-page:has(> .crm) {
     gap: 2px;
     margin: 0;
   }
-  .crm-tabs.is-three { right: 30px; }
+  .crm-tabs.is-three, .crm-tabs.is-four { right: 30px; }
   .crm-tab {
     flex-direction: row;
     gap: 8px;
@@ -2849,6 +2850,49 @@ li:last-child > .call-row .call-row-in { box-shadow: none; }
 .call-help { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @container (min-width: 74rem) {
   .call-help:has(> .call-answers):has(> :nth-child(2)) { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); }
+}
+/* A video's steps, from its script to its delivery: the ones behind are ticked, the one it is at
+   is lit in its colour. */
+.follow-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 26px; }
+.follow-steps > li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; min-width: 0; }
+.follow-steps > li + li::before {
+  content: "";
+  position: absolute;
+  top: 21px;
+  right: calc(50% + 30px);
+  left: calc(-50% + 30px);
+  height: 3px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.13);
+}
+.follow-steps > li[data-state="past"] + li::before { background-color: var(--success); }
+.follow-steps > li > span {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--muted);
+  background-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.follow-steps svg { width: 20px; height: 20px; }
+.follow-steps > li > em { max-width: 100%; overflow: hidden; font-size: 15px; font-style: normal; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.follow-steps > li[data-state="past"] > span { color: var(--success); background-color: var(--success-soft); }
+.follow-steps > li[data-state="past"] > em { color: var(--ink-2); }
+.follow-steps > li[data-state="now"] > span {
+  color: #fff;
+  background-color: var(--tint);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0) 62%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 5px color-mix(in srgb, var(--tint) 26%, transparent);
+}
+.follow-steps > li[data-state="now"] > em { font-weight: 700; color: var(--ink); }
+@container (max-width: 39.99rem) {
+  .follow-steps > li > span { width: 34px; height: 34px; }
+  .follow-steps > li + li::before { top: 16px; right: calc(50% + 21px); left: calc(-50% + 21px); }
+  .follow-steps svg { width: 16px; height: 16px; }
+  .follow-steps > li > em { overflow: visible; font-size: 10.5px; letter-spacing: -0.03em; }
 }
 /* The way on, always in sight. */
 .call-finish {

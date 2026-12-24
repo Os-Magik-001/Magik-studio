@@ -32,13 +32,13 @@ function drawFact(f: Fact, t: T): { icon: ReactNode; tone: Tone; label: string; 
     case "shoot":
       return { icon: <Clapperboard />, tone: "violet", label: t("Next shoot", "Prochain tournage"), value: <LocalDate value={f.at} preset="when" /> };
     case "videos":
-      return { icon: <SquarePlay />, tone: "blue", label: t("Videos", "Vidéos"), value: t(`${f.open} in progress · ${f.delivered} delivered`, `${f.open} en cours · ${f.delivered} ${f.delivered > 1 ? "livrées" : "livrée"}`) };
+      return { icon: <SquarePlay />, tone: "blue", label: t("Videos", "Vidéos"), value: t(`${f.open} in progress · ${f.delivered} delivered`, `${f.open} en cours · ${f.delivered} ${f.delivered > 1 ? "livrées" : "livrée"}`), href: f.href };
     case "invoice":
       return { icon: <Receipt />, tone: "orange", label: f.late ? t("Overdue invoice", "Facture en retard") : t("Unpaid invoice", "Facture à payer"), value: <><span className="whitespace-nowrap">{new Intl.NumberFormat(localeOf(t.lang), { style: "currency", currency: f.currency }).format(f.cents / 100)}</span> <span className="text-[15px] font-normal whitespace-nowrap text-ink-2">{f.number}</span></>, href: f.href, alert: f.late };
     case "rating":
       return { icon: <Star />, tone: f.overall <= 3 ? "red" : "green", label: t("Last shoot", "Dernier tournage"), value: t(`${f.overall} out of 5`, `${f.overall} sur 5`), alert: f.overall <= 3 };
     case "setup":
-      return { icon: <ListChecks />, tone: "aqua", label: t("Setup", "Installation"), value: t("Not finished", "Pas terminée") };
+      return { icon: <ListChecks />, tone: "aqua", label: t("Setup", "Installation"), value: t("Not finished", "Pas terminée"), href: f.href };
   }
 }
 

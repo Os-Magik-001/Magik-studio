@@ -39,10 +39,11 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
     if (role === "client") return "/pipeline";
     if (role === "videographer") return "/shoots";
     if (role === "admin" || role === "editor") return `/clients/${n.client_id}/production`;
+    if (role === "support") return n.kind.startsWith("onboarding") ? "/onboarding" : `/service/videos?client=${n.client_id}`;
     return role === "seller" ? "/onboarding" : null;
   }
-  // The client service sees no video.
-  if (role === "support") return n.client_id ? `/service?client=${n.client_id}` : null;
+  // The client service follows the videos from its own app.
+  if (role === "support") return n.video_id ? `/service/videos/${n.video_id}` : null;
   if (!n.video_id) return n.kind.startsWith("onboarding") && (role === "admin" || role === "seller") ? "/onboarding" : null;
   if (role === "client") return `/review/${n.video_id}`;
   if (role === "videographer") return `/shoots/${n.video_id}`;

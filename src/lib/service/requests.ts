@@ -42,13 +42,13 @@ export async function closeRequest(db: Db, clientId: string, by: string, mark = 
 
 type Words = (fr: boolean) => { title: string; body: string };
 
-async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string }, words: Words) {
+async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string; video_id?: string }, words: Words) {
   const ready = (people ?? []).filter((p) => !p.paused_at && !(readPreferences(p.preferences).muted ?? []).includes(categoryOf(row.kind)));
   if (!ready.length) return;
   const { error } = await db.from("notifications").insert(
     ready.map((p) => {
       const { title, body } = words((readPreferences(p.preferences).lang ?? "fr") === "fr");
-      return { ...row, video_id: null, user_id: p.id, title: title.slice(0, 200), body: body.slice(0, 300) };
+      return { video_id: null, ...row, user_id: p.id, title: title.slice(0, 200), body: body.slice(0, 300) };
     }),
   );
   if (error) console.error("[service] notice", error.message);
@@ -62,6 +62,15 @@ export async function tellTeam(db: Db, clientId: string, kind: "support_ask" | "
 export async function tellClient(db: Db, clientId: string, kind: "support_tried" | "support_planned", words: Words) {
   const { data } = await db.from("profiles").select("id, preferences, paused_at").eq("role", "client").eq("client_id", clientId);
   await tell(db, data, { kind, client_id: clientId }, words);
+}
+
+// The people who make a video, its editor and the managers, hear what its client said on the
+// phone.
+export async function tellMakers(db: Db, video: { id: string; title: string; client_id: string }, by: string, said: string) {
+  const { data: film } = await db.from("videos").select("editor_id").eq("id", video.id).maybeSingle();
+  const { data } = await db.from("profiles").select("id, role, preferences, paused_at").in("role", ["admin", "editor"]);
+  const makers = (data ?? []).filter((p) => p.id !== by && (p.role === "admin" || p.id === film?.editor_id));
+  await tell(db, makers, { kind: "client_word", client_id: video.client_id, video_id: video.id }, (fr) => ({ title: fr ? `Le client a dit : ${video.title}` : `The client said: ${video.title}`, body: said }));
 }
 
 // ---------------------------------------------------------------- someone calls the studio

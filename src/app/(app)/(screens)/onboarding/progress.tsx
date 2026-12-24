@@ -110,7 +110,7 @@ export function StepRail({ clientId, facts, active, current }: { clientId: strin
   );
   return (
     <nav aria-label={t("Onboarding steps", "Étapes de l'accueil client")} className="flex flex-col gap-4">
-      {lane("seller", t("Seller", "Vendeur"))}
+      {lane("seller", t("Studio", "Studio"))}
       {lane("client", t("Client", "Client"))}
     </nav>
   );

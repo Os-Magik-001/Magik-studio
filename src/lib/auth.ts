@@ -52,6 +52,9 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   };
 });
 
+// Who takes a new client through their onboarding: the managers, the sellers and the client service.
+export const WELCOME: Role[] = ["admin", "seller", "support"];
+
 export async function requireRole(...roles: Role[]): Promise<Viewer> {
   const viewer = await getViewer();
   if (!roles.includes(viewer.role)) notFound();
