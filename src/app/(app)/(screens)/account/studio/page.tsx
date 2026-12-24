@@ -47,6 +47,7 @@ export default async function StudioSettingsPage() {
         <SettingsGroup title={t("Elsewhere", "Ailleurs")}>
           {[
             { href: "/onboarding/invoices", label: t("Invoice details: address, taxes, payment instructions", "Détails des factures : adresse, taxes, instructions de paiement") },
+            { href: "/onboarding/payments", label: t("Payments: your clients' cards, with Stripe", "Paiements : les cartes de vos clients, avec Stripe") },
             { href: "/onboarding/packs", label: t("Packs: the offers you sell", "Forfaits : les offres que vous vendez") },
             { href: "/team", label: t("Team: people, roles, paused accounts", "Équipe : personnes, rôles, comptes suspendus") },
           ].map((link) => (

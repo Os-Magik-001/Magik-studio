@@ -1,5 +1,6 @@
 import "server-only";
 import { agencyDb } from "@/lib/supabase/agency";
+import type { Db } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/database.types";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { friendlyError } from "@/lib/errors";
@@ -84,4 +85,22 @@ export async function notifySales(clientId: string, message: { kind: string; tit
   if (client?.seller_id) ids.add(client.seller_id);
   if (ids.size === 0) return;
   await deliver([...ids].map((user_id) => ({ user_id, video_id: null, client_id: clientId, kind: message.kind, title: message.title, body: message.body ?? null })));
+}
+
+// ---------------------------------------------------------------- each in their own language
+
+export type Words = (fr: boolean) => { title: string; body: string };
+
+// Written for each person in the language they use the app in. `db`: the studio's own client, so a
+// timer can send them too.
+export async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string; video_id?: string }, words: Words) {
+  const ready = (people ?? []).filter((p) => !p.paused_at && !(readPreferences(p.preferences).muted ?? []).includes(categoryOf(row.kind)));
+  if (!ready.length) return;
+  const { error } = await db.from("notifications").insert(
+    ready.map((p) => {
+      const { title, body } = words((readPreferences(p.preferences).lang ?? "fr") === "fr");
+      return { video_id: null, ...row, user_id: p.id, title: title.slice(0, 200), body: body.slice(0, 300) };
+    }),
+  );
+  if (error) console.error("[notify]", error.message);
 }

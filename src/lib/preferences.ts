@@ -49,7 +49,7 @@ export function categoryOf(kind: string): NotificationCategory {
   if (kind === "comment") return "comments";
   if (kind.startsWith("script") || kind === "revise") return "scripts";
   if (kind.startsWith("shoot_") || kind === "footage_in" || kind.startsWith("film")) return "shoots";
-  if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
+  if (kind.startsWith("onboarding") || kind.startsWith("payment") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
   if (kind.startsWith("lead") || kind.startsWith("crm")) return "leads";
   if (kind.startsWith("support")) return "support";

@@ -31,6 +31,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (n.kind.startsWith("logo_")) return role === "client" ? "/brand" : (role === "admin" || role === "editor") && n.client_id ? `/clients/${n.client_id}` : null;
   // A client wants a call, or called; the studio tried to reach them, or will call back.
   if (n.kind.startsWith("support")) return role === "client" ? "/service" : role === "videographer" ? null : n.client_id ? `/service?client=${n.client_id}` : "/service";
+  // A card or a payment: the client's own invoices, the managers' payments.
+  if (n.kind.startsWith("payment")) return role === "client" ? "/account/documents" : role === "admin" ? "/onboarding/payments" : null;
   if (n.kind.startsWith("referral")) return "/referrals";
   if (n.kind.startsWith("calendar")) return "/calendar";
   if (n.kind.startsWith("help")) return role === "admin" ? "/help?inbox=1" : "/help";

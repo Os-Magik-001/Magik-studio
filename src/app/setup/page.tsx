@@ -8,6 +8,8 @@ import { QUESTIONS, readAnswers } from "@/lib/questionnaire";
 import { REQUIRED_SETUP_QUESTIONS, SETUP_QUESTION_KEYS } from "@/lib/onboarding";
 import { claudeConfigured } from "@/lib/claude";
 import { readLogo } from "@/lib/logo";
+import { CardStep } from "@/components/pay/my-card";
+import { clientPay } from "@/lib/pay/cards";
 import { SetupFrame } from "@/components/setup/setup-frame";
 import { Button } from "@/components/ui";
 import { BrandStep, ContractStep, DoneStep, QuestionsStep, ReferencesStep } from "./steps";
@@ -22,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("Set up your space", "Configurez votre espace") };
 }
 
-type Step = "contract" | "questions" | "references" | "brand" | "done";
+type Step = "contract" | "card" | "questions" | "references" | "brand" | "done";
 
 // The client's setup assistant, after they opened their account from the seller's link. It
 // resumes at the first step not done; earlier steps can be reopened with ?step=.
@@ -52,8 +54,13 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   if (progress.completed_at && asked !== "done") redirect("/");
 
   const contract = contracts?.[0] ?? null;
+  // Their card, when the studio takes cards. Already given or passed over, it isn't a step any more
+  // than the contract is: it shows as done.
+  const pay = await clientPay(viewer.agencyId, clientId);
+  const passed = !!progress.card_skipped_at && !pay?.card;
   const steps: { key: Step; label: string; done: boolean }[] = [
     ...(contract ? [{ key: "contract" as const, label: t("Contract", "Contrat"), done: contract.status === "signed" }] : []),
+    ...(pay && !passed ? [{ key: "card" as const, label: t("Card", "Carte"), done: !!pay.card }] : []),
     { key: "questions", label: t("Questions", "Questions"), done: !!progress.questions_done_at },
     { key: "references", label: t("References", "Références"), done: !!progress.references_done_at },
     { key: "brand", label: t("Brand", "Marque"), done: !!progress.brand_done_at },
@@ -62,7 +69,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   // Reopen a step already done, never skip ahead.
   const order = steps.map((s) => s.key);
   const step: Step =
-    asked && order.includes(asked as Step) && (first === "done" || order.indexOf(asked as Step) <= order.indexOf(first)) && asked !== "contract"
+    asked && order.includes(asked as Step) && (first === "done" || order.indexOf(asked as Step) <= order.indexOf(first)) && asked !== "contract" && asked !== "card"
       ? (asked as Step)
       : first;
 
@@ -79,6 +86,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
   return (
     <SetupFrame steps={step === "done" ? undefined : steps} current={step} wide={step === "brand" || step === "references"}>
       {step === "contract" && contract && <ContractStep contract={{ id: contract.id, fileName: contract.file_name, url: contractUrl }} name={displayName(viewer)} />}
+      {step === "card" && pay && <CardStep name={client.name} required={pay.link.cardRequired} />}
       {step === "questions" && <QuestionsStep questions={questions} initial={answers} required={REQUIRED_SETUP_QUESTIONS} />}
       {step === "references" && (
         <ReferencesStep

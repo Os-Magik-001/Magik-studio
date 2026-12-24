@@ -19,6 +19,8 @@ import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import type { T } from "@/lib/i18n";
 import { sameName } from "@/lib/delete-words";
+import { cardLeft } from "@/lib/pay/cards";
+import { stopPaying } from "@/lib/pay/charges";
 import { removeClient, removeVideo } from "@/lib/remove";
 import { askPicture, fetchClientPicture } from "@/lib/client-pictures";
 import { instagramHandle } from "@/lib/inspiration/links";
@@ -101,6 +103,9 @@ export async function deleteClient(_: ActionResult, formData: FormData): Promise
   const { data: client } = await admin.from("clients").select("id, name").eq("id", clientId).maybeSingle();
   if (!client) return { ...fail(t("This client is already gone. Reload the page.", "Ce client n'existe plus. Rechargez la page.")), data: { missing: "1" } };
   if (!sameName(text(formData, "confirm"), client.name)) return fail(t("That isn't the client's name. Type it as shown.", "Ce n'est pas le nom du client. Tapez-le comme affiché."));
+  // Nobody may be paying one of their invoices meanwhile.
+  if (!(await stopPaying(viewer.agencyId, { client: client.id }))) return fail(t("A payment from this client is under way. Try again in a few minutes.", "Un paiement de ce client est en cours. Réessayez dans quelques minutes."));
+  const takeCard = await cardLeft(viewer.agencyId, client.id);
   const result = await removeClient(admin, client.id);
   if ("stuck" in result) {
     return fail(
@@ -109,6 +114,7 @@ export async function deleteClient(_: ActionResult, formData: FormData): Promise
         : t("Couldn't delete the client. Try again.", "Impossible de supprimer le client. Réessayez."),
     );
   }
+  await takeCard?.();
   schedulePush(viewer.agencyId);
   return done(undefined, { gone: result.gone.join(",") });
 }

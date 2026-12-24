@@ -4,6 +4,7 @@ import type { Db } from "@/lib/supabase/admin";
 import { agencyDb } from "@/lib/supabase/agency";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
+import { clientPay, type CardView } from "@/lib/pay/cards";
 import { notificationHref } from "@/lib/notification-links";
 import { PHASES, phaseOf } from "@/lib/pipeline";
 import { currentStep, stepByKey, stepsDone, waitingOn, STEPS, type OnboardingFacts } from "@/lib/onboarding";
@@ -39,6 +40,8 @@ export type HomeData = {
     fonts: string[];
     invoice: InvoiceRow | null;
     contract: { name: string; signed: boolean } | null;
+    // Their card on file; undefined when the studio takes no card.
+    card: CardView | null | undefined;
   } | null;
 };
 
@@ -273,6 +276,7 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
       fonts: kit?.fonts ?? [],
       invoice: inv ? { id: inv.id, number: inv.number, client: "", total: inv.total_cents, currency: inv.currency, status: inv.status, due: inv.due_on } : null,
       contract: contracts?.[0] ? { name: contracts[0].file_name, signed: contracts[0].status === "signed" } : null,
+      card: viewer.clientId ? (await clientPay(viewer.agencyId, viewer.clientId))?.card : undefined,
     };
   }
 

@@ -110,7 +110,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       ...(own ? [{ id: "leads", node: <LeadsPanel data={own} /> }] : []),
       ...(shows("service") ? [service()] : []),
       { id: "brand", node: <ClientBrandPanel logo={data.client.logo} colors={data.client.colors} fonts={data.client.fonts} /> },
-      { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} /> },
+      { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} card={data.client.card} /> },
     );
   } else {
     // The managers' desktop: every client's pages with the month's report beside them, then the

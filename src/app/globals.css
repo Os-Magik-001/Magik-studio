@@ -423,6 +423,59 @@ input::-webkit-calendar-picker-indicator {
     mask-composite: intersect;
   }
 
+  /* A bank card, in smoked glass lit by the studio's colour. */
+  .pay-card {
+    border-radius: 1.45em;
+    background-color: #1b1b20;
+    background-image:
+      radial-gradient(90% 130% at 100% 0%, color-mix(in srgb, var(--accent) 62%, transparent), transparent 60%),
+      radial-gradient(80% 110% at 0% 100%, color-mix(in srgb, var(--accent-deep) 34%, transparent), transparent 62%),
+      linear-gradient(120deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.07) 72%, rgba(255, 255, 255, 0));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.35),
+      0 28px 50px -26px rgba(0, 0, 0, 0.9);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  }
+  .pay-card-empty {
+    background-color: rgba(255, 255, 255, 0.05);
+    background-image:
+      radial-gradient(90% 130% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+      linear-gradient(120deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.05) 72%, rgba(255, 255, 255, 0));
+  }
+  /* The box a client ticks before giving their card: Safari draws its own too faint on glass. */
+  .pay-agree {
+    appearance: none;
+    flex: none;
+    width: 24px;
+    height: 24px;
+    margin-top: 1px;
+    border: 1.5px solid rgb(255 255 255 / 0.55);
+    border-radius: 8px;
+    background: rgb(255 255 255 / 0.08) center / 16px no-repeat;
+    cursor: pointer;
+  }
+  .pay-agree:checked {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23141414' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.2 8.4l3.2 3.2 6.4-7'/%3E%3C/svg%3E");
+  }
+  .pay-agree:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .pay-chip {
+    background-color: #d9bd7a;
+    background-image:
+      linear-gradient(90deg, transparent 32%, rgba(80, 58, 14, 0.5) 32% 34%, transparent 34% 66%, rgba(80, 58, 14, 0.5) 66% 68%, transparent 68%),
+      linear-gradient(180deg, transparent 48%, rgba(80, 58, 14, 0.5) 48% 52%, transparent 52%),
+      linear-gradient(135deg, #f6e6b6, #b8944a);
+    box-shadow:
+      inset 0 0 0 0.5px rgba(80, 58, 14, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  }
+
   /* A good or bad move, as a small pill. */
   .lg-delta {
     display: inline-flex;

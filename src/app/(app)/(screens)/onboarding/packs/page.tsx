@@ -36,7 +36,7 @@ export default async function PacksPage() {
         title={t("Onboarding", "Accueil client")}
         description={t("The packs you sell: each sets the invoice price and the revision rounds.", "Les forfaits que vous vendez : chacun fixe le prix facturé et les rondes de modifications.")}
       />
-      <OnboardingTabs active="packs" />
+      <OnboardingTabs active="packs" manager={viewer.role === "admin"} />
       <div className="grid gap-6 @min-[80rem]:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex flex-col gap-3">
           {!packs?.length ? (

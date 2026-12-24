@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowRight, Check, ExternalLink, FileText, SkipForward, Sparkles, Undo2 } from "lucide-react";
+import { ArrowRight, Check, CreditCard, ExternalLink, FileText, SkipForward, Sparkles, Undo2 } from "lucide-react";
 import { WELCOME, displayName, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { signedUrls } from "@/lib/storage";
@@ -14,6 +14,12 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { clientFaces, pictureState } from "@/lib/client-pictures";
 import { LocalDate } from "@/components/local-date";
 import { markContractSigned, removeContract, setInvoiceStatus, skipOnboardingStep } from "@/app/actions/onboarding";
+import { passCard } from "@/app/actions/pay";
+import { ChargeInvoice } from "@/components/pay/charge";
+import { cardsOf } from "@/lib/pay/cards";
+import { lastCharges } from "@/lib/pay/charges";
+import { whyFailed } from "@/lib/pay/shape";
+import { stripeLink } from "@/lib/pay/stripe";
 import { ClientInfosForm, ContractUploadForm, GenerateInvoiceForm, LinkPanel, PackChooser } from "../forms";
 import { LaneProgress, StepRail } from "../progress";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -86,6 +92,12 @@ export default async function ClientOnboardingPage({
   const answers = readAnswers(form?.answers);
   const link = linkState(invite);
   const face = (await clientFaces()).get(client.id) ?? null;
+  // Their card, when the studio takes cards.
+  const stripe = await stripeLink(viewer.agencyId);
+  const card = stripe ? (await cardsOf(viewer.agencyId, stripe.live)).get(client.id) : null;
+  const last = stripe && invoice ? (await lastCharges(viewer.agencyId, stripe.live, [invoice.id])).get(invoice.id) : undefined;
+  // They have their account, and the setup is asking them for their card.
+  const cardWanted = !!stripe && !card?.card && done.account && current !== "done" && !progress?.card_skipped_at && (stripe.live || !!card?.row.asked_at) && (!contract || contract.status === "signed");
 
   return (
     <WindowPage>
@@ -130,6 +142,17 @@ export default async function ClientOnboardingPage({
               )
             )}
           </div>
+
+          {cardWanted && stepByKey(active).lane === "client" && active === current && (
+            <div className="lg-row mb-5 flex flex-wrap items-center gap-3 rounded-[18px] px-4 py-3.5">
+              <CreditCard size={20} aria-hidden className="shrink-0 text-accent" />
+              <p className="min-w-0 flex-1 basis-[200px] text-[14.5px] text-ink">{t("The client is being asked for their card.", "Le client est à l'étape de la carte.")}</p>
+              <form action={passCard}>
+                <input type="hidden" name="clientId" value={client.id} />
+                <Button variant="ghost">{t("Go on without it", "Continuer sans carte")}</Button>
+              </form>
+            </div>
+          )}
 
           {active === "infos" && <ClientInfosForm client={client} />}
 
@@ -207,7 +230,12 @@ export default async function ClientOnboardingPage({
                           <Button variant="secondary">{t("Mark as paid", "Marquer comme payée")}</Button>
                         </form>
                       )}
+                      {viewer.role === "admin" && stripe && card?.card && invoice.status !== "paid" && !last?.busy && (
+                        <ChargeInvoice invoiceId={invoice.id} cents={invoice.total_cents} currency={invoice.currency} name={client.name} card={card.card} test={!stripe.live} />
+                      )}
                     </div>
+                    {last?.busy && <p className="mt-3 text-[14px] text-accent">{t("Payment under way.", "Paiement en cours.")}</p>}
+                    {last?.status === "failed" && invoice.status !== "paid" && <p className="mt-3 text-[14px] text-danger">{t(whyFailed(last.problem))}</p>}
                   </div>
                 ) : (
                   <p className="text-[13.5px] text-ink-2">

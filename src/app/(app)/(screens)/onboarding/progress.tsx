@@ -7,8 +7,8 @@ import { SegmentedNav } from "@/components/segmented";
 import { useT } from "@/components/i18n";
 import { STEPS, isSkippable, stepsDone, stepsSkipped, type OnboardingFacts, type StepKey } from "@/lib/onboarding";
 
-// The Onboarding app's three tabs.
-export function OnboardingTabs({ active }: { active: "clients" | "packs" | "invoices" }) {
+// The Onboarding app's tabs. The payments are the managers' own.
+export function OnboardingTabs({ active, manager }: { active: "clients" | "packs" | "invoices" | "payments"; manager: boolean }) {
   const t = useT();
   return (
     <div className="mb-6">
@@ -18,6 +18,7 @@ export function OnboardingTabs({ active }: { active: "clients" | "packs" | "invo
           { key: "clients", label: t("Clients", "Clients"), href: "/onboarding" },
           { key: "packs", label: t("Packs", "Forfaits"), href: "/onboarding/packs" },
           { key: "invoices", label: t("Invoices", "Factures"), href: "/onboarding/invoices" },
+          ...(manager ? [{ key: "payments", label: t("Payments", "Paiements"), href: "/onboarding/payments" }] : []),
         ]}
       />
     </div>

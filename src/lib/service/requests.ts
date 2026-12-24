@@ -1,6 +1,6 @@
 import "server-only";
 import type { Db } from "@/lib/supabase/admin";
-import { categoryOf, readPreferences } from "@/lib/preferences";
+import { tell, type Words } from "@/lib/notify";
 import { scopedClient } from "@/lib/supabase/agency";
 import { e164, readable } from "@/lib/phone/number";
 import { contactFor } from "@/lib/phone/texts";
@@ -39,20 +39,6 @@ export async function closeRequest(db: Db, clientId: string, by: string, mark = 
 }
 
 // ---------------------------------------------------------------- notices
-
-type Words = (fr: boolean) => { title: string; body: string };
-
-async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string; video_id?: string }, words: Words) {
-  const ready = (people ?? []).filter((p) => !p.paused_at && !(readPreferences(p.preferences).muted ?? []).includes(categoryOf(row.kind)));
-  if (!ready.length) return;
-  const { error } = await db.from("notifications").insert(
-    ready.map((p) => {
-      const { title, body } = words((readPreferences(p.preferences).lang ?? "fr") === "fr");
-      return { video_id: null, ...row, user_id: p.id, title: title.slice(0, 200), body: body.slice(0, 300) };
-    }),
-  );
-  if (error) console.error("[service] notice", error.message);
-}
 
 // The studio's managers, its client service and its sellers, each in their own language.
 export async function tellTeam(db: Db, clientId: string, kind: "support_ask" | "support_missed", words: Words) {

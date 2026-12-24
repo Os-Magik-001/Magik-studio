@@ -14,10 +14,10 @@ if (!url || !publishable || !secret || !firstEmail || !firstPassword) throw new 
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("This test writes rows: it only runs against a local database.");
 
 const TABLES = [
-  "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
+  "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items", "card_charges", "client_cards",
   "client_inspirations", "client_invites", "client_logos", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
   "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "logo_requests", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
-  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "support_calls", "support_requests", "text_agent_leads", "text_agents", "trend_reports", "usage_events", "versions", "videos",
+  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "stripe_links", "studio_settings", "support_calls", "support_requests", "text_agent_leads", "text_agents", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
 const PASSWORD = "walls-test-2026";
@@ -138,6 +138,18 @@ for (const [agency, client, lead] of [[first, aClient.id, fileOf.first.lead], [s
 }
 await person("support@walls.test", "support");
 
+// The studio's Stripe account, a client's card and a charge, in each agency: read and written by
+// the server only.
+const paid = {};
+for (const [agency, client, tag] of [[first, aClient.id, "first"], [second, bClient, "walls"]]) {
+  await must(service.from("stripe_links").upsert({ agency_id: agency, secret_key: "walls-keys", live: false }, { onConflict: "agency_id", ignoreDuplicates: true }), "a Stripe link");
+  await must(service.from("client_cards").upsert({ agency_id: agency, client_id: client, live: false }, { onConflict: "client_id,live", ignoreDuplicates: true }), "a card");
+  const bills = await must(service.from("invoices").select("id").eq("client_id", client).eq("number", `WALLS-${tag}`).limit(1), "an invoice");
+  const invoice = bills[0]?.id ?? (await must(service.from("invoices").insert({ agency_id: agency, client_id: client, number: `WALLS-${tag}`, status: "sent", currency: "CAD", subtotal_cents: 100, total_cents: 100 }).select("id").single(), "insert an invoice")).id;
+  if (!(await must(service.from("card_charges").select("id").eq("invoice_id", invoice).limit(1), "a charge")).length) await must(service.from("card_charges").insert({ agency_id: agency, client_id: client, invoice_id: invoice, way: "page", status: "cancelled", amount_cents: 100, currency: "cad", live: false, customer_id: "cus_walls" }), "insert a charge");
+  paid[tag] = { invoice };
+}
+
 const signIn = async (email, password) => {
   const c = createClient(url, publishable, opts);
   const { error } = await c.auth.signInWithPassword({ email, password });
@@ -214,6 +226,22 @@ for (const [who, c] of [["manager", asSecond], ["client", asSecondClient], ["cli
     check(((await c.from(table).update({ agency_id: second }).eq("agency_id", second).select("agency_id")).data ?? []).length === 0, `a signed-in ${who} changes ${table} directly`);
   }
 }
+// The cards and the money: nobody signed in reads a key or a card, says an invoice was paid, or
+// starts a charge without the server.
+for (const [who, c] of [["manager", asSecond], ["client", asSecondClient], ["client service", asSecondSupport], ["manager of the first agency", asFirst]]) {
+  const own = c === asFirst ? { agency: first, client: aClient.id, invoice: paid.first.invoice } : { agency: second, client: bClient, invoice: paid.walls.invoice };
+  for (const [table, row, change] of [
+    ["stripe_links", { agency_id: own.agency, secret_key: "planted", live: true }, { secret_key: "planted" }],
+    ["client_cards", { client_id: own.client, live: true, customer_id: "cus_planted" }, { customer_id: "cus_planted" }],
+    ["card_charges", { client_id: own.client, invoice_id: own.invoice, way: "page", status: "paid", amount_cents: 100, currency: "cad", live: true, customer_id: "cus_planted" }, { status: "paid" }],
+  ]) {
+    check(((await c.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in ${who} reads ${table} directly`);
+    check(!!(await c.from(table).insert(row).select("agency_id")).error, `a signed-in ${who} writes ${table} directly`);
+    check(((await c.from(table).update(change).eq("agency_id", own.agency).select("agency_id")).data ?? []).length === 0, `a signed-in ${who} changes ${table} directly`);
+  }
+}
+await asSecondClient.from("invoices").update({ status: "paid" }).eq("id", paid.walls.invoice);
+check((await must(service.from("invoices").select("status").eq("id", paid.walls.invoice).single(), "reread")).status === "sent", "a client marks their own invoice paid");
 for (const table of ["zoho_links", "mail_apps", "mail_boxes", "lead_emails", "call_lines"]) {
   check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
   check(((await asFirst.from(table).select("agency_id")).data ?? []).length === 0, `the first agency's manager reads ${table} directly`);
@@ -289,6 +317,9 @@ for (const [what, table, row] of [
   ["a lead followed by the second agency's text agent, of the first", "text_agent_leads", { lead_id: fileOf.first.lead, agency_id: second }],
   ["a logo of the second agency for the first's client", "client_logos", { client_id: aClient.id, idea: "planted", agency_id: second }],
   ["a logo asked for in the second agency by the first's client", "logo_requests", { client_id: aClient.id, status: "done", closed_at: new Date().toISOString(), agency_id: second }],
+  ["a card of the second agency for the first's client", "client_cards", { client_id: aClient.id, live: true, agency_id: second }],
+  ["a charge of the second agency on the first's invoice", "card_charges", { client_id: bClient, invoice_id: paid.first.invoice, way: "page", status: "cancelled", amount_cents: 100, currency: "cad", live: false, customer_id: "cus_planted", agency_id: second }],
+  ["a charge of the second agency for the first's client", "card_charges", { client_id: aClient.id, invoice_id: paid.walls.invoice, way: "page", status: "cancelled", amount_cents: 100, currency: "cad", live: false, customer_id: "cus_planted", agency_id: second }],
   ["an inspiration of the second agency on the first's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/", agency_id: second }],
 ]) {
   const { data, error } = await service.from(table).insert(row).select("*");

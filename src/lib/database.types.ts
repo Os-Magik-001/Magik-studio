@@ -906,6 +906,202 @@ export type Database = {
           },
         ]
       }
+      card_charges: {
+        Row: {
+          agency_id: string
+          amount_cents: number
+          client_id: string
+          created_at: string
+          currency: string
+          customer_id: string
+          done_at: string | null
+          id: string
+          intent_id: string | null
+          invoice_id: string
+          live: boolean
+          payment_method_id: string | null
+          problem: string | null
+          session_id: string | null
+          started_by: string | null
+          status: string
+          way: string
+        }
+        Insert: {
+          agency_id?: string
+          amount_cents: number
+          client_id: string
+          created_at?: string
+          currency: string
+          customer_id: string
+          done_at?: string | null
+          id?: string
+          intent_id?: string | null
+          invoice_id: string
+          live: boolean
+          payment_method_id?: string | null
+          problem?: string | null
+          session_id?: string | null
+          started_by?: string | null
+          status?: string
+          way: string
+        }
+        Update: {
+          agency_id?: string
+          amount_cents?: number
+          client_id?: string
+          created_at?: string
+          currency?: string
+          customer_id?: string
+          done_at?: string | null
+          id?: string
+          intent_id?: string | null
+          invoice_id?: string
+          live?: boolean
+          payment_method_id?: string | null
+          problem?: string | null
+          session_id?: string | null
+          started_by?: string | null
+          status?: string
+          way?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "card_charges_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_charges_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_charges_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "card_charges_started_by_fkey"
+            columns: ["started_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_cards: {
+        Row: {
+          added_at: string | null
+          agency_id: string
+          agreed_at: string | null
+          agreed_by: string | null
+          agreed_ip: string | null
+          agreed_name: string | null
+          agreed_text: string | null
+          asked_at: string | null
+          brand: string | null
+          client_id: string
+          created_at: string
+          customer_id: string | null
+          exp_month: number | null
+          exp_year: number | null
+          last4: string | null
+          live: boolean
+          monthly: boolean
+          monthly_cents: number | null
+          monthly_day: number | null
+          monthly_pack_id: string | null
+          next_on: string | null
+          payment_method_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          added_at?: string | null
+          agency_id?: string
+          agreed_at?: string | null
+          agreed_by?: string | null
+          agreed_ip?: string | null
+          agreed_name?: string | null
+          agreed_text?: string | null
+          asked_at?: string | null
+          brand?: string | null
+          client_id: string
+          created_at?: string
+          customer_id?: string | null
+          exp_month?: number | null
+          exp_year?: number | null
+          last4?: string | null
+          live: boolean
+          monthly?: boolean
+          monthly_cents?: number | null
+          monthly_day?: number | null
+          monthly_pack_id?: string | null
+          next_on?: string | null
+          payment_method_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          added_at?: string | null
+          agency_id?: string
+          agreed_at?: string | null
+          agreed_by?: string | null
+          agreed_ip?: string | null
+          agreed_name?: string | null
+          agreed_text?: string | null
+          asked_at?: string | null
+          brand?: string | null
+          client_id?: string
+          created_at?: string
+          customer_id?: string | null
+          exp_month?: number | null
+          exp_year?: number | null
+          last4?: string | null
+          live?: boolean
+          monthly?: boolean
+          monthly_cents?: number | null
+          monthly_day?: number | null
+          monthly_pack_id?: string | null
+          next_on?: string | null
+          payment_method_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_cards_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_cards_agreed_by_fkey"
+            columns: ["agreed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_cards_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_cards_monthly_pack_id_fkey"
+            columns: ["monthly_pack_id"]
+            isOneToOne: false
+            referencedRelation: "packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_inspirations: {
         Row: {
           agency_id: string
@@ -1770,6 +1966,7 @@ export type Database = {
           number: string
           pack_id: string | null
           paid_at: string | null
+          period_on: string | null
           sent_at: string | null
           status: string
           subtotal_cents: number
@@ -1794,6 +1991,7 @@ export type Database = {
           number: string
           pack_id?: string | null
           paid_at?: string | null
+          period_on?: string | null
           sent_at?: string | null
           status?: string
           subtotal_cents?: number
@@ -1818,6 +2016,7 @@ export type Database = {
           number?: string
           pack_id?: string | null
           paid_at?: string | null
+          period_on?: string | null
           sent_at?: string | null
           status?: string
           subtotal_cents?: number
@@ -1826,6 +2025,13 @@ export type Database = {
           written_by_claude?: boolean
         }
         Relationships: [
+          {
+            foreignKeyName: "invoices_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "invoices_client_id_fkey"
             columns: ["client_id"]
@@ -2794,6 +3000,7 @@ export type Database = {
         Row: {
           agency_id: string
           brand_done_at: string | null
+          card_skipped_at: string | null
           client_id: string
           completed_at: string | null
           contract_skipped_at: string | null
@@ -2807,6 +3014,7 @@ export type Database = {
         Insert: {
           agency_id?: string
           brand_done_at?: string | null
+          card_skipped_at?: string | null
           client_id: string
           completed_at?: string | null
           contract_skipped_at?: string | null
@@ -2820,6 +3028,7 @@ export type Database = {
         Update: {
           agency_id?: string
           brand_done_at?: string | null
+          card_skipped_at?: string | null
           client_id?: string
           completed_at?: string | null
           contract_skipped_at?: string | null
@@ -2831,6 +3040,13 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "onboardings_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "onboardings_client_id_fkey"
             columns: ["client_id"]
@@ -3822,6 +4038,57 @@ export type Database = {
           {
             foreignKeyName: "sound_libraries_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stripe_links: {
+        Row: {
+          account_name: string | null
+          agency_id: string
+          card_required: boolean
+          live: boolean
+          secret_key: string
+          updated_at: string
+          updated_by: string | null
+          webhook_id: string | null
+          webhook_secret: string | null
+        }
+        Insert: {
+          account_name?: string | null
+          agency_id?: string
+          card_required?: boolean
+          live: boolean
+          secret_key: string
+          updated_at?: string
+          updated_by?: string | null
+          webhook_id?: string | null
+          webhook_secret?: string | null
+        }
+        Update: {
+          account_name?: string | null
+          agency_id?: string
+          card_required?: boolean
+          live?: boolean
+          secret_key?: string
+          updated_at?: string
+          updated_by?: string | null
+          webhook_id?: string | null
+          webhook_secret?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_links_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stripe_links_updated_by_fkey"
+            columns: ["updated_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]

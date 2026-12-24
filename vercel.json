@@ -6,6 +6,7 @@
     { "path": "/api/calendar/google/sync", "schedule": "30 9 * * *" }
   ],
   "schedules": {
-    "meta-leads": { "schedule": "*/15 * * * *", "path": "/api/crm/leads", "requestMethod": "GET" }
+    "meta-leads": { "schedule": "*/15 * * * *", "path": "/api/crm/leads", "requestMethod": "GET" },
+    "card-payments": { "schedule": "*/15 * * * *", "path": "/api/pay/due", "requestMethod": "GET" }
   }
 }

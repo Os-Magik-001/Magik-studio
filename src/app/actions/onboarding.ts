@@ -4,15 +4,13 @@ import { refresh } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { WELCOME, requireRole } from "@/lib/auth";
-import { claudeConfigured } from "@/lib/claude";
-import { writeInvoiceWording } from "@/lib/agents";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { DEFAULT_LINK_DAYS, LINK_DAYS, isSkippable } from "@/lib/onboarding";
-import { defaultNote, packLine, readTaxes, totals, type Lang } from "@/lib/invoices";
+import { makeInvoice } from "@/lib/invoice-make";
+import { stopPaying } from "@/lib/pay/charges";
 import { hashToken, newToken, siteOrigin } from "@/lib/invites";
 import { getBrand } from "@/lib/brand-server";
-import { getAgency } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import type { T } from "@/lib/i18n";
 import { askPicture, fetchClientPicture } from "@/lib/client-pictures";
@@ -24,8 +22,7 @@ import { instagramHandle } from "@/lib/inspiration/links";
 const EMAIL = /^\S+@\S+\.\S+$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 const now = () => new Date().toISOString();
-// Dates on invoices are the studio's (Montréal), not the server's (UTC).
-const localDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(d);
+const BEING_PAID = (t: T) => t("This client is paying an invoice right now. Try again in a few minutes.", "Ce client est en train de payer une facture. Réessayez dans quelques minutes.");
 const safeName = (name: string) => name.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-100);
 
 function clientFields(formData: FormData) {
@@ -165,80 +162,23 @@ export async function setPackActive(formData: FormData) {
 
 export async function generateInvoice(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const viewer = await requireRole(...WELCOME);
-  const tr = await getT();
+  const t = await getT();
   const clientId = text(formData, "clientId");
-  if (!UUID.test(clientId)) return fail(tr("Client not found.", "Client introuvable."));
-  const admin = await agencyDb();
-  const [{ data: client }, { data: settings }] = await Promise.all([
-    admin
-      .from("clients")
-      .select("id, name, contact_name, email, phone, address, language, packs(id, name, description, price_cents, billing, videos_per_month, revision_rounds, features)")
-      .eq("id", clientId)
-      .maybeSingle(),
-    admin.from("studio_settings").select("*").maybeSingle(),
-  ]);
-  if (!client) return fail(tr("Client not found.", "Client introuvable."));
-  const pack = client.packs;
-  if (!pack) return fail(tr("Choose the pack first: the invoice bills it.", "Choisissez d'abord le forfait : la facture le reprend."));
-  if (!settings) return fail(tr("The studio's invoice details are missing.", "Les détails de facturation du studio sont manquants."));
-  const lang: Lang = client.language === "en" ? "en" : "fr";
-
-  // Claude words the line and the note in the client's language; the numbers are ours.
-  let wording: { detail: string; note: string } | null = null;
-  if (claudeConfigured()) {
-    try {
-      wording = await writeInvoiceWording({ clientName: client.name, language: lang, pack, paymentTerms: settings.payment_terms_days });
-    } catch {
-      wording = null;
-    }
-  }
-  const lines = [packLine(pack, lang, wording?.detail)];
-  const taxes = readTaxes(settings.taxes);
-  const t = totals(lines, taxes);
-
-  const { data: number, error: numberError } = await admin.rpc("take_invoice_number", { agency: (await getAgency()).id });
-  if (numberError || !number) return fail(tr("Couldn't number the invoice.", "Impossible de numéroter la facture."));
-  // An unpaid invoice from before is replaced, not deleted.
-  await admin.from("invoices").update({ status: "void" }).eq("client_id", client.id).in("status", ["issued", "sent"]);
-
-  const issued = new Date();
-  const { error } = await admin.from("invoices").insert({
-    client_id: client.id,
-    number,
-    pack_id: pack.id,
-    status: "issued",
-    issued_on: localDate(issued),
-    due_on: localDate(new Date(issued.getTime() + settings.payment_terms_days * 86_400_000)),
-    currency: settings.currency,
-    lines,
-    taxes: t.taxLines,
-    subtotal_cents: t.subtotal,
-    total_cents: t.total,
-    notes: wording?.note?.trim() || defaultNote(lang, settings.payment_terms_days),
-    language: lang,
-    bill_to: { name: client.name, contact: client.contact_name, email: client.email, phone: client.phone, address: client.address },
-    issuer: {
-      name: settings.business_name,
-      email: settings.email,
-      phone: settings.phone,
-      address: settings.address,
-      website: settings.website,
-      taxes,
-      payment_instructions: settings.payment_instructions,
-    },
-    written_by_claude: !!wording,
-    created_by: viewer.id,
-  });
-  if (error) return fail(tr("Couldn't save the invoice.", "Impossible d'enregistrer la facture."));
+  if (!UUID.test(clientId)) return fail(t("Client not found.", "Client introuvable."));
+  // The new invoice replaces the unpaid one: nobody may be paying that one meanwhile.
+  if (!(await stopPaying(viewer.agencyId, { client: clientId }))) return fail(BEING_PAID(t));
+  const made = await makeInvoice(viewer.agencyId, clientId, viewer.id);
   refresh();
-  return done(tr(`Invoice ${number} is ready.`, `La facture ${number} est prête.`));
+  return "problem" in made ? fail(t(made.problem)) : done(t(`Invoice ${made.number} is ready.`, `La facture ${made.number} est prête.`));
 }
 
 export async function setInvoiceStatus(formData: FormData) {
-  await requireRole(...WELCOME);
+  const viewer = await requireRole(...WELCOME);
   const id = text(formData, "invoiceId");
   const status = text(formData, "status");
   if (!UUID.test(id) || !["issued", "sent", "paid", "void"].includes(status)) return;
+  // Paid another way, or called off: it can't be paid by card as well.
+  if ((status === "paid" || status === "void") && !(await stopPaying(viewer.agencyId, { invoice: id }))) return refresh();
   await (await agencyDb())
     .from("invoices")
     .update({

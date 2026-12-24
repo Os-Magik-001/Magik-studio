@@ -56,7 +56,7 @@ export default async function OnboardingPage({ searchParams }: { searchParams: P
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <OnboardingTabs active="clients" />
+        <OnboardingTabs active="clients" manager={viewer.role === "admin"} />
         <div className="mb-6">
           <SegmentedNav
             active={show === "done" ? "done" : "open"}

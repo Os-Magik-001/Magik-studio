@@ -55,12 +55,14 @@
 // Google Drive (footage): any service account key signs in; it holds what the test puts there.
 //   POST /__drive            {"<id>": {"name": "Vidéo 1", "in": "<folder id>", "folder": true}, ...}; a
 //                            file has "size" (and "mime", video/mp4 unless given). GET shows it.
+// Stripe (Onboarding > Payments): scripts/stand-in-stripe.mjs, which says what it can be told.
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import { deflateSync, crc32 } from "node:zlib";
+import { stripeCall, stripeControl, stripePage } from "./stand-in-stripe.mjs";
 
 const PORT = Number(process.argv[2] || 3210);
 const log = [];
@@ -704,6 +706,9 @@ http.createServer(async (req, res) => {
   if (host === "__trial") { trial = q.get("on") === "1"; return json(res, { trial }); }
   if (host === "__nonumber") { noNumber = q.get("on") === "1"; return json(res, { noNumber }); }
   if (host === "__twilio") return json(res, line);
+  if (host.startsWith("__stripe")) return json(res, await stripeControl(host, q));
+  if (host === "api.stripe.com") return stripeCall(req, res, path, q, raw, PORT, json);
+  if (host === "checkout.stripe.com") return stripePage(req, res, path, q);
   if (host === "__texts") return json(res, texts);
   if (host === "__reply") {
     const number = Object.values(line.numbers).find((n) => n.sms_url);

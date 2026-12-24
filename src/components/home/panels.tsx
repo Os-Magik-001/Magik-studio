@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CalendarClock, Check, CircleCheck, FileText, Handshake, Hourglass, Plus, Receipt, UserRound, Users, Wallet } from "lucide-react";
+import { CalendarClock, Check, CircleCheck, CreditCard, FileText, Handshake, Hourglass, Plus, Receipt, UserRound, Users, Wallet } from "lucide-react";
 import type { ActivityRow, InvoiceRow, Kpi, OnboardingRow, Overview, PhaseCount, TodayItem, VideoRow } from "@/lib/home";
+import type { CardView } from "@/lib/pay/cards";
+import { cardName } from "@/lib/pay/shape";
 import { cx } from "@/components/ui";
 import { formatCalendarDate } from "@/lib/dates";
 import { Ago, TodayTime } from "@/components/home/time";
@@ -414,11 +416,20 @@ export function ClientBrandPanel({ logo, colors }: { logo: string | null; colors
   );
 }
 
-export function ClientDocumentsPanel({ invoice, contract }: { invoice: InvoiceRow | null; contract: { name: string; signed: boolean } | null }) {
+export function ClientDocumentsPanel({ invoice, contract, card }: { invoice: InvoiceRow | null; contract: { name: string; signed: boolean } | null; card: CardView | null | undefined }) {
   const t = useT();
   return (
     <Panel id="documents" href="/account/documents" title={t("Documents", "Documents")} action={<SeeAll href="/account/documents" label={t("Open", "Ouvrir")} />}>
       <ul className="flex flex-col gap-1 p-2.5">
+        {card !== undefined && (
+          <li>
+            <Link href="/account/documents" className="flex items-center gap-3 rounded-[14px] px-2.5 py-2.5 hover:bg-white/[0.05]">
+              <CreditCard size={18} className={cx("shrink-0", card ? "text-muted" : "text-accent")} aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{card ? cardName(card, t.lang) : t("Add your card", "Ajoutez votre carte")}</span>
+              {card?.age === "expired" && <span className="text-[12px] font-semibold text-danger">{t("Expired", "Expirée")}</span>}
+            </Link>
+          </li>
+        )}
         <li>
           {invoice ? (
             <a href={`/invoices/${invoice.id}`} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-[14px] px-2.5 py-2.5 hover:bg-white/[0.05]">
