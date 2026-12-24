@@ -17,7 +17,7 @@ const TABLES = [
   "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
   "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
   "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
-  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
+  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "support_calls", "support_requests", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
 const PASSWORD = "walls-test-2026";
@@ -104,6 +104,13 @@ for (const [agency, client, who] of [[first, aClient.id, aProfile.id], [second, 
   await must(service.from("shoot_ratings").upsert({ agency_id: agency, client_id: client, videographer_id: who, starts_at: "2026-01-05T15:00:00Z", held: false }, { onConflict: "client_id,videographer_id,starts_at", ignoreDuplicates: true }), "a shoot's rating");
 }
 
+// The client service in each agency: a call asked for and one written down. The team reads them
+// through the server only.
+for (const [agency, client] of [[first, aClient.id], [second, bClient]]) {
+  if (!(await must(service.from("support_requests").select("id").eq("client_id", client).eq("status", "open"), "a call asked for")).length) await must(service.from("support_requests").insert({ agency_id: agency, client_id: client, source: "client", topic: "other", note: "walls" }), "ask for a call");
+  if (!(await must(service.from("support_calls").select("id").eq("client_id", client).limit(1), "a call")).length) await must(service.from("support_calls").insert({ agency_id: agency, client_id: client, outcome: "solved", notes: "walls" }), "write a call");
+}
+
 // The contact file (calls written out, emails, Zoho, Outlook) in each agency: keys, tokens and
 // words that must never cross.
 const firstAdmin = (await must(service.from("profiles").select("id").eq("email", firstEmail).single(), "the first admin")).id;
@@ -168,6 +175,15 @@ for (const [who, c] of [["manager", asSecond], ["client", asSecondClient]]) {
   check(((await c.from("shoot_ratings").select("id")).data ?? []).length === 0, `a signed-in ${who} reads the shoots' ratings directly`);
   const planted = await c.from("shoot_ratings").insert({ client_id: bClient, videographer_id: bClientUser, starts_at: "2026-01-06T15:00:00Z", held: false }).select("id");
   check(!!planted.error && !planted.data?.length, `a signed-in ${who} writes a shoot's rating directly`);
+}
+// The client service: what the team wrote about a client is never read, or written, from outside.
+for (const [who, c] of [["manager", asSecond], ["client", asSecondClient]]) {
+  for (const [table, row] of [["support_requests", { client_id: bClient, status: "done", closed_at: new Date().toISOString() }], ["support_calls", { client_id: bClient, outcome: "solved" }]]) {
+    check(((await c.from(table).select("id")).data ?? []).length === 0, `a signed-in ${who} reads ${table} directly`);
+    const planted = await c.from(table).insert(row).select("id");
+    check(!!planted.error && !planted.data?.length, `a signed-in ${who} writes ${table} directly`);
+    check(((await c.from(table).update({ client_id: bClient }).eq("client_id", bClient).select("id")).data ?? []).length === 0, `a signed-in ${who} changes ${table} directly`);
+  }
 }
 for (const table of ["zoho_links", "mail_apps", "mail_boxes", "lead_emails", "call_lines"]) {
   check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
@@ -238,6 +254,9 @@ for (const [what, table, row] of [
   ["a day of the second agency on the first's page", "analytics_days", { account_id: aPages.account, day: "2026-01-03", metrics: {}, agency_id: second }],
   ["a sign-in of the second agency for the first's client", "analytics_connections", { provider: "meta", external_id: "planted", client_id: aClient.id, agency_id: second }],
   ["a shoot's rating of the second agency on the first's videographer", "shoot_ratings", { client_id: bClient, videographer_id: aProfile.id, starts_at: "2026-01-07T15:00:00Z", held: false, agency_id: second }],
+  ["a call asked for in the second agency by the first's client", "support_requests", { client_id: aClient.id, status: "done", closed_at: new Date().toISOString(), agency_id: second }],
+  ["a call of the second agency with the first's client", "support_calls", { client_id: aClient.id, outcome: "solved", agency_id: second }],
+  ["a phone call of the second agency with the first's client", "phone_calls", { client_id: aClient.id, number: "+15145559877", agency_id: second }],
   ["an inspiration of the second agency on the first's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/", agency_id: second }],
 ]) {
   const { data, error } = await service.from(table).insert(row).select("id");

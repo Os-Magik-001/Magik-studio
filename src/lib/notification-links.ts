@@ -27,6 +27,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   }
   // A client said how their shoot went: only the managers read it.
   if (n.kind === "shoot_rated") return role === "admin" ? "/shoots/ratings" : null;
+  // A client wants a call, or called; the studio tried to reach them, or will call back.
+  if (n.kind.startsWith("support")) return role === "client" ? "/service" : role === "videographer" ? null : n.client_id ? `/service?client=${n.client_id}` : "/service";
   if (n.kind.startsWith("referral")) return "/referrals";
   if (n.kind.startsWith("calendar")) return "/calendar";
   if (n.kind.startsWith("help")) return role === "admin" ? "/help?inbox=1" : "/help";

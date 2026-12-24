@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { PhoneCall, Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, Headset, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -273,6 +273,20 @@ const ICONS: Record<AppIconName, Icon> = {
       />
     ),
   },
+  // A headset: someone at the studio to talk to.
+  service: {
+    from: "#46dcd2",
+    to: "#077787",
+    glyph: () => (
+      <>
+        <path d="M11.8 27v-3.2a12.2 12.2 0 0 1 24.4 0V27" fill="none" stroke={W} strokeWidth={3.2} strokeLinecap="round" opacity={0.85} />
+        <path d="M36.2 31.5v1.3a5 5 0 0 1-5 5h-4.2" fill="none" stroke={W} strokeWidth={2.6} strokeLinecap="round" opacity={0.85} />
+        <rect x={8.8} y={23.3} width={7.4} height={11.4} rx={3.5} fill={W} />
+        <rect x={31.8} y={23.3} width={7.4} height={11.4} rx={3.5} fill={W} />
+        <rect x={21.6} y={35.4} width={7} height={4.8} rx={2.4} fill={W} />
+      </>
+    ),
+  },
   shoots: {
     from: "#6c6c73",
     to: "#2a2a2e",
@@ -424,6 +438,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   shoots: Video,
   director: Megaphone,
   crm: PhoneCall,
+  service: Headset,
   team: UsersRound,
   referral: Gift,
   settings: Settings,

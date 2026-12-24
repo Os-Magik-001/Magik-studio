@@ -6,13 +6,15 @@ import { textCame, textWent } from "@/lib/phone/texts";
 import { endedAs, hangUp, isSigned, quiet, recordedNotice, ring } from "@/lib/phone/wire";
 import { heardLine } from "@/lib/crm/call-lines";
 import { summarizeCall } from "@/lib/crm/call-summary";
+import { clientRang, clientRings } from "@/lib/service/requests";
 import { scopedClient } from "@/lib/supabase/agency";
 
 // Twilio asks here what to do with a call. Every request is signed with the studio's own
 // account token; anything else is turned away.
 //   dial      a seller pressed Call: whom to ring
 //   ended     that call is over: how, and how long they talked
-//   incoming  someone called the studio's number: ring the studio's phone
+//   incoming  someone called the studio's number: ring the studio's phone, and when it is a
+//             client, write the call down
 //   text      someone texted the studio's number: into the CRM, and on to the team's cells;
 //             or a teammate answered from their cell: on to the contact
 //   texted    how a text the studio sent went
@@ -57,13 +59,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const id = query.get("call") ?? "";
     const seconds = Math.max(0, Math.round(Number(fields.get("DialCallDuration")) || 0));
     if (UUID.test(id)) {
-      const { error } = await db.from("phone_calls").update({ status: endedAs(fields.get("DialCallStatus")), seconds, ended_at: new Date().toISOString() }).eq("id", id).eq("status", "ringing");
+      const { data: over, error } = await db.from("phone_calls").update({ status: endedAs(fields.get("DialCallStatus")), seconds, ended_at: new Date().toISOString() }).eq("id", id).eq("status", "ringing").select("client_id, direction, number").maybeSingle();
       if (error) console.error("[phone] ended", error.message);
+      else if (over) await clientRang(agencyId, over, fields.get("DialCallStatus")).catch((e) => console.error("[service] missed", e));
     }
     return answer(hangUp());
   }
 
-  if (step === "incoming") return answer(line.forwardTo ? ring(line.forwardTo, { seconds: 30 }) : hangUp());
+  if (step === "incoming") {
+    if (!line.forwardTo) return answer(hangUp());
+    const id = await clientRings(agencyId, fields);
+    return answer(ring(line.forwardTo, { seconds: 30, ...(id ? { then: stepUrl(origin, agencyId, "ended", `&call=${id}`) } : {}) }));
+  }
 
   if (step === "notice") return answer(recordedNotice());
 

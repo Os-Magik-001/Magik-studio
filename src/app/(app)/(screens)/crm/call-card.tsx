@@ -7,13 +7,13 @@ import { Input, Select, Textarea, cx } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { IconChip, PageGlyph } from "@/components/analytics/figures";
 import { CallState, Keypad, clock } from "@/components/phone/controls";
-import { clearCall, dial, hangUp, mute, onTheLine, usePhoneCall } from "@/components/phone/store";
+import { LATER, Round, atNine, shownPhone, toEnd, toTop, useCardCall } from "@/components/phone/card-parts";
+import { hangUp, mute } from "@/components/phone/store";
 import { LENGTHS, OUTCOMES, dialable, outcomeName, type Outcome } from "@/lib/crm/types";
 import type { Origin } from "@/lib/crm/origin";
 import type { ScriptFacts, Tongue } from "@/lib/crm/script";
 import { TONE, type Tone } from "@/lib/analytics/tones";
-import { l, type L } from "@/lib/i18n";
-import { e164, readable } from "@/lib/phone/number";
+import { e164 } from "@/lib/phone/number";
 import { logCall } from "@/app/actions/crm";
 import { Face } from "@/components/crm/face";
 import { Ago } from "./ago";
@@ -23,18 +23,6 @@ import { ScriptReader } from "./script-reader";
 // from it. `origin`: the ad, the form and the answers that brought them. `at`: when.
 export type CallTarget = { id: string; name: string; business: string | null; phone: string | null; script?: { facts: ScriptFacts; tongue: Tongue } | null; origin?: Origin | null; at?: string | null };
 
-const LATER: { label: L; at: () => Date }[] = [
-  { label: l("In 2 hours", "Dans 2 heures"), at: () => new Date(Date.now() + 2 * 3_600_000) },
-  { label: l("Tomorrow", "Demain"), at: () => atNine(1) },
-  { label: l("In 3 days", "Dans 3 jours"), at: () => atNine(3) },
-  { label: l("Next week", "La semaine prochaine"), at: () => atNine(7) },
-];
-function atNine(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  d.setHours(9, 30, 0, 0);
-  return d;
-}
 // The value a date-and-time field takes, in the person's own time.
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
@@ -50,40 +38,6 @@ const DRAWN: Record<Outcome, { icon: ReactNode; tone: Tone | string }> = {
   wrong_number: { icon: <PhoneOff />, tone: "#77777f" },
 };
 
-export const shownPhone = (phone: string | null) => (phone ? readable(e164(phone) ?? phone) : null);
-
-// A round button of the call screen, with its word under it.
-function Round({ icon, label, kind, on, disabled, onClick, href }: { icon: ReactNode; label: string; kind?: "go" | "stop"; on?: boolean; disabled?: boolean; onClick?: () => void; href?: string }) {
-  const inside = (
-    <>
-      <span className={cx("call-round", kind === "go" && "is-go", kind === "stop" && "is-stop", on && "is-on")}>{icon}</span>
-      <span className={cx("text-[15px]", kind ? "font-semibold text-ink" : "text-ink-2")}>{label}</span>
-    </>
-  );
-  if (href?.startsWith("tel:"))
-    return (
-      <a href={href} onClick={onClick} className="call-key">
-        {inside}
-      </a>
-    );
-  if (href)
-    return (
-      <Link href={href} className="call-key">
-        {inside}
-      </Link>
-    );
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={on} className="call-key">
-      {inside}
-    </button>
-  );
-}
-
-// Back to the top of the card: its own pane on a wide window, the page on a narrow one.
-const toTop = (card: HTMLElement | null) => [card?.closest(".call-side"), card?.closest(".win-body")].forEach((box) => box?.scrollTo({ top: 0 }));
-
-const toEnd = (card: HTMLElement | null) => [card?.closest(".call-side"), card?.closest(".call-side") && card.closest(".win-body")].forEach((box) => box?.scrollTo({ top: box.scrollHeight, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
-
 // One call from start to finish, on one card, like an iPhone's: who it is and the big green
 // button; then the call, with what to say in large type; then how it went, in one tap. Saving
 // writes the call down and moves the contact along. `inApp`: the studio has its phone line, so
@@ -94,15 +48,8 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
   const t = useT();
   const number = dialable(target.phone);
   const here = inApp && !!e164(target.phone);
-  // This contact's call from the app, going on or just over; or someone else's.
-  const call = usePhoneCall();
-  const mine = call?.leadId === target.id ? call : null;
-  const talking = onTheLine(mine);
-  const taken = !mine && onTheLine(call);
-  // A call made with their own phone: when it started, and how long it was once over.
-  const [own, setOwn] = useState<{ from: number; seconds: number | null } | null>(null);
-  const [ticks, setTicks] = useState(0);
-  const [writing, setWriting] = useState(false);
+  const line = useCardCall({ kind: "lead", id: target.id, name: target.name });
+  const { mine, talking, taken, timing, own, writing, mode } = line;
   const [keypad, setKeypad] = useState(false);
   const [copied, setCopied] = useState(false);
   const [picked, setPicked] = useState<Outcome | null>(null);
@@ -114,15 +61,6 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const timing = own !== null && own.seconds === null;
-  useEffect(() => {
-    if (!timing) return;
-    const id = setInterval(() => setTicks(Math.round((Date.now() - own!.from) / 1000)), 500);
-    return () => clearInterval(id);
-  }, [timing, own]);
-
-  const over = (mine?.phase === "ended" && !mine.problem) || own?.seconds != null || writing;
-  const mode = talking || timing ? "live" : over ? "after" : "ready";
   // Each part starts at its top: a new contact, the call, how it went.
   const card = useRef<HTMLElement>(null);
   useEffect(() => toTop(card.current), [mode]);
@@ -134,30 +72,18 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
     setSaved(null);
     setPicked(null);
     setError(null);
-    setWriting(false);
-    setOwn(null);
     setKeypad(false);
   };
-  const callHere = () => {
-    fresh();
-    void dial(target);
-  };
-  const callWithMine = () => {
-    fresh();
-    setTicks(0);
-    setOwn({ from: Date.now(), seconds: null });
-  };
-  const leave = () => {
-    if (mine) clearCall();
-    fresh();
-  };
+  const callHere = () => (fresh(), line.callHere());
+  const callWithMine = () => (fresh(), line.callWithMine());
+  const leave = () => (fresh(), line.leave());
   const save = () =>
     start(async () => {
       if (!outcome) return setError(t("Pick how the call went.", "Choisissez comment s'est passé l'appel."));
       const answer = await logCall({
         leadId: target.id,
         outcome,
-        seconds: mine ? mine.seconds : (own?.seconds ?? 0),
+        seconds: line.seconds,
         phoneCallId: mine?.callId ?? null,
         notes,
         followUpAt: choice?.again && later !== null ? LATER[later].at().toISOString() : null,
@@ -165,8 +91,7 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
       });
       if (answer.error) return setError(answer.error);
       const said = choice?.again && later !== null ? t(`Saved. Next call: ${LATER[later].label.en.toLowerCase()}.`, `Enregistré. Prochain appel : ${LATER[later].label.fr.toLowerCase()}.`) : t("Call saved.", "Appel enregistré.");
-      if (mine) clearCall();
-      fresh();
+      leave();
       setNotes("");
       setSaved(said);
       onSaved?.(said, outcome === "no_answer" || outcome === "voicemail");
@@ -222,7 +147,7 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
             <h2 className="call-name">{target.name}</h2>
             {mode === "live" || (mode === "after" && !writing) ? (
               <p role="status" className="mt-1 text-[21px] text-ink tabular-nums">
-                {mine ? <CallState call={mine} /> : timing ? clock(ticks) : t(`Call ended · ${clock(own?.seconds ?? 0)}`, `Appel terminé · ${clock(own?.seconds ?? 0)}`)}
+                {mine ? <CallState call={mine} /> : timing ? clock(line.ticks) : t(`Call ended · ${clock(own?.seconds ?? 0)}`, `Appel terminé · ${clock(own?.seconds ?? 0)}`)}
               </p>
             ) : (
               <>
@@ -254,7 +179,7 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
         </div>
 
         {mode === "after" && here && !writing && (
-          <button type="button" disabled={taken} onClick={callHere} className="crm-chip mx-auto">
+          <button type="button" disabled={!!taken} onClick={callHere} className="crm-chip mx-auto">
             <Phone size={18} aria-hidden /> {t("Call again now", "Rappeler tout de suite")}
           </button>
         )}
@@ -294,13 +219,13 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
                 <Round icon={<Grid3x3 />} label={t("Keypad", "Clavier")} on={keypad} disabled={mine!.phase !== "talking"} onClick={() => setKeypad(!keypad)} />
               </>
             ) : (
-              <Round icon={<PhoneOff />} label={t("I'm done", "J'ai terminé")} kind="stop" onClick={() => setOwn({ from: own!.from, seconds: Math.round((Date.now() - own!.from) / 1000) })} />
+              <Round icon={<PhoneOff />} label={t("I'm done", "J'ai terminé")} kind="stop" onClick={line.endMine} />
             )
           ) : mode === "after" ? null : (
             <>
               <Round icon={<MessageCircle />} label={t("Text", "Texto")} href={texts} />
-              {here ? <Round icon={<Phone fill="currentColor" strokeWidth={0} />} label={t("Call", "Appeler")} kind="go" disabled={taken} onClick={callHere} /> : <Round icon={<Phone fill="currentColor" strokeWidth={0} />} label={t("Call", "Appeler")} kind="go" disabled={!number} href={number ? `tel:${number}` : undefined} onClick={callWithMine} />}
-              {here ? <Round icon={<Smartphone />} label={t("My phone", "Mon tél.")} href={`tel:${number}`} onClick={callWithMine} /> : textsHere ? <Round icon={<Check />} label={t("Note it", "Noter")} onClick={() => setWriting(true)} /> : <Round icon={<UserRound />} label={t("File", "Fiche")} href={`/crm/contacts/${target.id}`} />}
+              {here ? <Round icon={<Phone fill="currentColor" strokeWidth={0} />} label={t("Call", "Appeler")} kind="go" disabled={!!taken} onClick={callHere} /> : <Round icon={<Phone fill="currentColor" strokeWidth={0} />} label={t("Call", "Appeler")} kind="go" disabled={!number} href={number ? `tel:${number}` : undefined} onClick={callWithMine} />}
+              {here ? <Round icon={<Smartphone />} label={t("My phone", "Mon tél.")} href={`tel:${number}`} onClick={callWithMine} /> : textsHere ? <Round icon={<Check />} label={t("Note it", "Noter")} onClick={line.write} /> : <Round icon={<UserRound />} label={t("File", "Fiche")} href={`/crm/contacts/${target.id}`} />}
             </>
           )}
         </div>
@@ -309,12 +234,12 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
             <Keypad />
           </div>
         )}
-        {taken && <p className="text-center text-[15px] text-muted">{t(`You're on a call with ${call!.name}.`, `Vous êtes en ligne avec ${call!.name}.`)}</p>}
+        {taken && <p className="text-center text-[15px] text-muted">{t(`You're on a call with ${taken}.`, `Vous êtes en ligne avec ${taken}.`)}</p>}
         {inApp && number && !here && mode === "ready" && <p className="mx-auto max-w-[460px] text-center text-[15px] text-muted">{t("To call from the app, check this number. Outside Canada and the United States, it starts with + and the country code.", "Pour appeler depuis l'app, vérifiez ce numéro. Hors du Canada et des États-Unis, il commence par + et l'indicatif du pays.")}</p>}
         {mode === "ready" && (
           <div className="flex justify-center gap-6 text-[16px] font-medium text-accent">
             {(here || !textsHere) && (
-              <button type="button" onClick={() => setWriting(true)}>
+              <button type="button" onClick={line.write}>
                 {t("Note a call", "Noter un appel")}
               </button>
             )}

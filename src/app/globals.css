@@ -2288,6 +2288,7 @@ html .win-page.win-page:has(> .crm) {
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
     0 18px 40px -14px rgba(0, 0, 0, 0.85);
 }
+.crm-tabs.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .crm-tab {
   display: flex;
   flex-direction: column;
@@ -2340,6 +2341,7 @@ html .win-page.win-page:has(> .crm) {
     gap: 2px;
     margin: 0;
   }
+  .crm-tabs.is-three { right: 30px; }
   .crm-tab {
     flex-direction: row;
     gap: 8px;

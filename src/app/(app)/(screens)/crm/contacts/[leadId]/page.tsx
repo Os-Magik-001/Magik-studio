@@ -26,7 +26,7 @@ import { CrmShell } from "../../shell";
 import { FollowUp, StageSelect } from "../../tools";
 import { TextThread, type TextBlock } from "../../texts";
 import { ContactForm } from "../form";
-import { CallRecord, SummaryWatch, type CallRecordView } from "./call-record";
+import { CallRecord, SummaryWatch, type CallRecordView } from "@/components/phone/call-record";
 import { summarizeCall } from "@/lib/crm/call-summary";
 import { zohoRecordUrl } from "@/lib/crm/zoho";
 import { problemText, type ZohoRegion } from "@/lib/crm/zoho-shape";

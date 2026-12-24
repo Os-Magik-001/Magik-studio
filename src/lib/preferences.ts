@@ -37,6 +37,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: "onboarding", label: l("Onboarding", "Accueil client"), hint: l("A client opens their account, signs, finishes their setup", "Un client ouvre son compte, signe, termine sa configuration") },
   { key: "calendar", label: l("Calendar", "Calendrier"), hint: l("You're invited to an event", "Vous êtes invité à un événement") },
   { key: "leads", label: l("Leads", "Prospects"), hint: l("Someone finishes the studio's quiz", "Quelqu'un termine le quiz du studio") },
+  { key: "support", label: l("Client service", "Service client"), hint: l("A client wants a call, or the studio tried to reach you", "Un client veut un appel, ou le studio a essayé de vous joindre") },
   { key: "referrals", label: l("Referrals and credits", "Parrainage et crédits"), hint: l("Someone you referred signs up, credits arrive", "Une personne parrainée s'inscrit, des crédits arrivent") },
   { key: "studio", label: l("Messages from the studio", "Messages du studio"), hint: l("Help answers, your website, account news", "Réponses de l'aide, votre site web, nouvelles du compte") },
 ] as const;
@@ -51,6 +52,7 @@ export function categoryOf(kind: string): NotificationCategory {
   if (kind.startsWith("onboarding") || kind === "invoice" || kind === "client") return "onboarding";
   if (kind.startsWith("calendar")) return "calendar";
   if (kind.startsWith("lead") || kind.startsWith("crm")) return "leads";
+  if (kind.startsWith("support")) return "support";
   if (kind.startsWith("referral") || kind.startsWith("credit")) return "referrals";
   if (kind.startsWith("help") || kind.startsWith("website") || kind.startsWith("account")) return "studio";
   if (["production", "strategy", "plan", "design", "music", "sfx", "logos", "adapt"].includes(kind)) return "production";

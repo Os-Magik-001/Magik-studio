@@ -1,18 +1,23 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { getViewer } from "@/lib/auth";
+import { getViewer, type Viewer } from "@/lib/auth";
 import { getBrand, requireApp } from "@/lib/brand-server";
 import { contactById, crmViewer } from "@/lib/crm/data";
 import { siteOrigin } from "@/lib/invites";
 import { done, fail, text, type ActionResult } from "@/lib/action-result";
-import { checkAccount, closeLine, isReady, openLine, ownNumbers, phoneLine, saveAccount } from "@/lib/phone/line";
+import { checkAccount, closeLine, isReady, openLine, ownNumbers, phoneLine, saveAccount, type Line } from "@/lib/phone/line";
 import { e164 } from "@/lib/phone/number";
 import { voiceToken } from "@/lib/phone/wire";
+import { caller } from "@/lib/phone/caller";
+import { serviceViewer, teamClient } from "@/lib/service/data";
+import type { Db } from "@/lib/supabase/admin";
+import type { T } from "@/lib/i18n";
 import { inOrder } from "@/lib/crm/call-lines";
 import { getT } from "@/lib/i18n-server";
 
-// Calling from the CRM: a studio manager links the studio's phone line, sellers place calls.
+// Calling from the app: a studio manager links the studio's phone line, sellers call their
+// contacts, the team calls the clients.
 
 async function manager() {
   await requireApp("crm");
@@ -76,27 +81,45 @@ export async function removePhone(): Promise<ActionResult> {
   return done(t("The phone is removed.", "Le téléphone est retiré."));
 }
 
-// A seller presses Call. The call is written down with the contact's own number, and the
-// browser gets a pass to place it: Twilio then asks the server whom to ring (/api/phone/dial).
-export async function startCall(leadId: string): Promise<{ error: string } | { callId: string; token: string; recorded: boolean }> {
+type Started = { error: string } | { callId: string; token: string; recorded: boolean };
+
+// The call is written down with the person's own number, and the browser gets a pass to place
+// it: Twilio then asks the server whom to ring (/api/phone/dial).
+async function place(db: Db, viewer: Viewer, t: T, line: Line | null, phone: string | null, who: { lead_id: string } | { client_id: string }): Promise<Started> {
+  if (!isReady(line)) return { error: t("The studio's phone isn't set up yet.", "Le téléphone du studio n'est pas encore configuré.") };
+  const number = e164(phone);
+  if (!number) return { error: t("Check this number. Outside Canada and the United States, start with + and the country code.", "Vérifiez ce numéro. Hors du Canada et des États-Unis, commencez par + et l'indicatif du pays.") };
+  if (number === line.number) return { error: t("That's the studio's own number.", "C'est le numéro du studio.") };
+  const { data, error } = await db.from("phone_calls").insert({ ...who, seller_id: viewer.id, number }).select("id").maybeSingle();
+  if (error || !data) return { error: t("Couldn't start the call. Try again.", "Impossible de lancer l'appel. Réessayez.") };
+  return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")), recorded: line.recordCalls };
+}
+
+// A seller calls a contact of the CRM.
+export async function startCall(leadId: string): Promise<Started> {
   const { viewer, db } = await crmViewer();
   const t = await getT();
   const [line, contact] = await Promise.all([phoneLine(viewer.agencyId), contactById(db, leadId)]);
   if (!contact) return { error: t("That contact can't be found.", "Ce contact est introuvable.") };
-  if (!isReady(line)) return { error: t("The studio's phone isn't set up yet.", "Le téléphone du studio n'est pas encore configuré.") };
-  const number = e164(contact.phone);
-  if (!number) return { error: t("Check this number. Outside Canada and the United States, start with + and the country code.", "Vérifiez ce numéro. Hors du Canada et des États-Unis, commencez par + et l'indicatif du pays.") };
-  if (number === line.number) return { error: t("That's the studio's own number.", "C'est le numéro du studio.") };
-  const { data, error } = await db.from("phone_calls").insert({ lead_id: contact.id, seller_id: viewer.id, number }).select("id").maybeSingle();
-  if (error || !data) return { error: t("Couldn't start the call. Try again.", "Impossible de lancer l'appel. Réessayez.") };
+  const started = await place(db, viewer, t, line, contact.phone, { lead_id: contact.id });
   // A lead nobody has is now this seller's: it leaves the others' lists, and isn't called twice.
-  if (!contact.ownerId) await db.from("leads").update({ owner_id: viewer.id }).eq("id", contact.id).is("owner_id", null);
-  return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")), recorded: line.recordCalls };
+  if ("callId" in started && !contact.ownerId) await db.from("leads").update({ owner_id: viewer.id }).eq("id", contact.id).is("owner_id", null);
+  return started;
+}
+
+// Someone of the team calls a client, at the number they asked to be called at.
+export async function startClientCall(clientId: string): Promise<Started> {
+  const { viewer, db } = await serviceViewer();
+  const t = await getT();
+  const client = await teamClient(clientId);
+  if (!client) return { error: t("That client can't be found.", "Ce client est introuvable.") };
+  const [line, { data: asked }] = await Promise.all([phoneLine(viewer.agencyId), db.from("support_requests").select("phone").eq("client_id", client.id).eq("status", "open").maybeSingle()]);
+  return place(db, viewer, t, line, asked?.phone ?? client.phone, { client_id: client.id });
 }
 
 // How a call the viewer placed went, as the phone network says.
 export async function callOutcome(callId: string): Promise<{ status: string; seconds: number } | null> {
-  const { viewer, db } = await crmViewer();
+  const { viewer, db } = await caller();
   if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
   const { data } = await db.from("phone_calls").select("status, seconds").eq("id", callId).eq("seller_id", viewer.id).maybeSingle();
   return data;
@@ -104,7 +127,7 @@ export async function callOutcome(callId: string): Promise<{ status: string; sec
 
 // What was said on a recorded call, line by line: for a studio manager and the person who called.
 export async function callTranscript(callId: string): Promise<{ who: "seller" | "contact"; said: string }[] | null> {
-  const { viewer, db } = await crmViewer();
+  const { viewer, db } = await caller();
   if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
   const { data: call } = await db.from("phone_calls").select("seller_id").eq("id", callId).maybeSingle();
   if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return null;

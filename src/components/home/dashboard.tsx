@@ -9,12 +9,14 @@ import { homeData } from "@/lib/home";
 import { clientPipelines } from "@/lib/home-pipelines";
 import { socialHome } from "@/lib/home-social";
 import { leadsHome } from "@/lib/crm/client-leads";
+import { clientService, loadDesk } from "@/lib/service/data";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { cx } from "@/components/ui";
 import { Greeting } from "@/components/home/greeting";
 import { PipelinesPanel } from "@/components/home/pipelines";
 import { LeadsPanel } from "@/components/home/leads";
 import { ReportPanel } from "@/components/home/report";
+import { AskPanel, ServicePanel } from "@/components/home/service";
 import { SocialPanel } from "@/components/home/social";
 import { HiddenWidgets, Widget } from "@/components/home/widget";
 import {
@@ -43,6 +45,7 @@ const NAMES: Record<string, L> = {
   social: l("Instagram & Facebook", "Instagram et Facebook"),
   leads: l("Leads", "Leads"),
   report: l("Monthly report", "Rapport du mois"),
+  service: l("Client service", "Service client"),
   overview: l("Studio overview", "Aperçu du studio"),
   pipelines: l("Each client's pipeline", "Production par client"),
   production: l("Production", "Production"),
@@ -75,6 +78,15 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       </Suspense>
     ),
   };
+  const service = (wide?: boolean) => ({
+    id: "service",
+    wide,
+    node: (
+      <Suspense fallback={<Loading id="service" title={t(NAMES.service)} />}>
+        <Service viewer={viewer} />
+      </Suspense>
+    ),
+  });
   // The line signed under the greeting. "Magic" is Magik's own pun: another studio's clients
   // get a plain one.
   const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
@@ -92,6 +104,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       },
       ...(own ? [{ id: "leads", node: <LeadsPanel data={own} /> }] : []),
       ...(shows("report") ? [report] : []),
+      ...(shows("service") ? [service()] : []),
       { id: "brand", node: <ClientBrandPanel logo={data.client.logo} colors={data.client.colors} fonts={data.client.fonts} /> },
       { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} /> },
     );
@@ -108,7 +121,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Suspense>
         ),
       });
-    if (data.overview) panels.push({ tall: role === "admin", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
+    if (data.overview) panels.push({ tall: role === "admin" || role === "seller", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
     // The leads with where each one stands, and the month's report beside them.
     if ((role === "admin" || role === "seller") && shows("crm"))
       panels.push({
@@ -122,6 +135,10 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
         ),
       });
     if (role === "admin" && shows("report")) panels.push({ ...report, tall: true });
+    // The clients to call, with the new ones beside them.
+    const calls = role !== "videographer" && shows("service") ? service(role === "admin") : null;
+    const welcome = data.onboarding && { id: "onboarding", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> };
+    if (role === "admin" && calls) panels.push(calls, ...(welcome ? [welcome] : []));
     if (role === "admin")
       panels.push({
         id: "pipelines",
@@ -134,9 +151,10 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
       });
     else if (data.production && role !== "seller")
       panels.push({ id: "production", node: <ProductionPanel rows={data.production.rows} deadlines={data.production.deadlines} href={role === "videographer" ? "/shoots" : "/pipeline"} /> });
-    if (data.onboarding) panels.push({ id: "onboarding", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> });
+    if (role !== "admin" && calls) panels.push(calls);
+    if (welcome && !(role === "admin" && calls)) panels.push(welcome);
     if (role === "seller" && data.invoices) panels.push({ id: "invoices", node: <InvoicesPanel rows={data.invoices.rows} outstanding={data.invoices.outstanding} currency={data.invoices.currency} /> });
-    if (panels.length < 3) panels.push({ id: "activity", node: <ActivityPanel rows={data.activity} /> });
+    if (panels.length < 3 || (role === "admin" && calls)) panels.push({ id: "activity", node: <ActivityPanel rows={data.activity} /> });
   }
 
   return (
@@ -147,7 +165,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           <TodayPanel items={data.today} href="/calendar" />
         </Widget>
       </div>
-      <div className="mt-7 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2 xl:grid-cols-3">
         {panels.map((p, i) => (
           <Widget key={p.id} id={p.id} className={cx("animate-rise-in [&>section]:h-full", p.wide && "md:col-span-2", p.tall ? "xl:h-[580px]" : "xl:h-[max(420px,calc(100dvh-520px))]")} style={{ animationDelay: `${140 + i * 70}ms` }}>
             {p.node}
@@ -166,6 +184,15 @@ async function Social({ viewer }: { viewer: Viewer }) {
 async function Leads({ viewer }: { viewer: Viewer }) {
   const data = await leadsHome(viewer);
   return data && <LeadsPanel data={data} />;
+}
+
+// The clock, read once per request.
+const nowMs = () => Date.now();
+
+async function Service({ viewer }: { viewer: Viewer }) {
+  if (viewer.role === "client") return viewer.clientId ? <AskPanel data={await clientService(viewer.clientId, viewer.agencyId)} /> : null;
+  const desk = await loadDesk(viewer, nowMs());
+  return <ServicePanel rows={desk.clients.filter((c) => c.why).slice(0, 8).map((c) => ({ id: c.id, name: c.name, face: c.face, why: c.why!, late: c.late, topic: c.topic }))} waiting={desk.now} planned={desk.planned} hello={desk.hello} />;
 }
 
 async function Pipelines() {

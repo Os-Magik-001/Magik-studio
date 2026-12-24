@@ -9,7 +9,7 @@ import { useT } from "@/components/i18n";
 import type { Origin } from "@/lib/crm/origin";
 import { OPEN, STAGES, stageName, type Stage } from "@/lib/crm/types";
 import { Face } from "@/components/crm/face";
-import { shownPhone } from "../call-card";
+import { shownPhone } from "@/components/phone/card-parts";
 import { STAGE_TONE } from "@/lib/crm/stage-tone";
 
 export type ContactLine = { id: string; name: string; business: string | null; email: string | null; phone: string | null; stage: string; owner: string | null; mine: boolean; followUpAt: string | null; origin: Origin };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { CalendarClock, ChevronRight, MessageCircle } from "lucide-react";
 import { cx } from "@/components/ui";
@@ -10,7 +10,8 @@ import type { Section } from "@/lib/crm/queue";
 import { l, type L } from "@/lib/i18n";
 import { Ago } from "./ago";
 import { Face } from "@/components/crm/face";
-import { CallCard, shownPhone, type CallTarget } from "./call-card";
+import { shownPhone, useDeskScroll } from "@/components/phone/card-parts";
+import { CallCard, type CallTarget } from "./call-card";
 
 export type CallItem = CallTarget & { section: Section; meta: boolean; at: string; late: boolean };
 
@@ -77,17 +78,7 @@ export function CallDesk({ items, total, later, made, inApp, pick, meeting, feed
     setOpen(true);
   };
 
-  // On a phone the card takes the list's place: it starts at its top, and the list is found
-  // again where it was left.
-  const desk = useRef<HTMLDivElement>(null);
-  const was = useRef({ open, top: 0 });
-  useLayoutEffect(() => {
-    const page = desk.current?.closest(".win-body");
-    if (!page || was.current.open === open) return;
-    const top = open ? 0 : was.current.top;
-    was.current = { open, top: page.scrollTop };
-    page.scrollTo({ top });
-  }, [open]);
+  const desk = useDeskScroll(open);
 
   // Today by the caller's own clock.
   const midnight = ready ? new Date().setHours(0, 0, 0, 0) : 0;

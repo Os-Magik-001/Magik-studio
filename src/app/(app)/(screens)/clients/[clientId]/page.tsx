@@ -2,6 +2,7 @@ import { clientTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Phone } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
@@ -105,6 +106,11 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
         )}
         actions={
           <>
+            {!brand.hiddenApps.includes("service") && (
+              <LinkButton href={`/service?client=${client.id}`} variant="primary">
+                <Phone size={15} fill="currentColor" strokeWidth={0} aria-hidden /> {t("Call", "Appeler")}
+              </LinkButton>
+            )}
             {viewer.role === "admin" && <LinkButton href={`/onboarding/${client.id}`}>{t("Onboarding", "Accueil client")}</LinkButton>}
             <LinkButton href={`/agents?client=${client.id}`}>{t("Agents", "Agents")}</LinkButton>
             <LinkButton href={`/clients/${client.id}/brand`}>{t("Brand & strategy", "Marque et stratégie")}</LinkButton>

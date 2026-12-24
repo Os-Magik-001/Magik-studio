@@ -11,7 +11,7 @@ import { Desktop } from "@/components/desktop/desktop";
 import { HomeDashboard } from "@/components/home/dashboard";
 import { Wallpaper } from "@/components/shell/wallpaper";
 import { RateShoot } from "@/components/shoots/rate";
-import { LeadPulse } from "@/components/crm/lead-pulse";
+import { CallPulse } from "@/components/call-pulse";
 import { bookingOpen } from "@/lib/shoots/booking";
 import { pendingRatings } from "@/lib/shoots/rating-data";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const clientId = viewer.role === "client" ? viewer.clientId : null;
   const apps = appsFor(viewer.role, brand.hiddenApps);
   const sells = (viewer.role === "admin" || viewer.role === "seller") && apps.some((a) => a.id === "crm");
+  const serves = (viewer.role === "admin" || viewer.role === "seller") && apps.some((a) => a.id === "service");
   const [{ count }, face, toRate, feeding] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     clientId ? clientFaces().then((f) => f.get(clientId) ?? null) : null,
@@ -54,7 +55,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         {children}
       </Desktop>
-      {feeding && <LeadPulse />}
+      {(feeding || serves) && <CallPulse leads={feeding} clients={serves} />}
       {clientId && <RateShoot viewerId={viewer.id} shoots={toRate} />}
     </>
   );

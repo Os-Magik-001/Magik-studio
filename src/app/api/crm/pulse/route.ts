@@ -4,7 +4,7 @@ import { syncLeads } from "@/lib/crm/meta-leads";
 import { fullName } from "@/lib/crm/types";
 
 // The new leads of the studio's Meta ads, asked for by every open Magik OS of its managers and
-// sellers (@/components/crm/lead-pulse): the Pages not read in the last two minutes are read,
+// sellers (@/components/call-pulse): the Pages not read in the last two minutes are read,
 // then this person hears of the leads that came in since they last asked. A plain request, not a
 // server action: those wait for one another, and saving a call must never wait for Meta.
 export const maxDuration = 60;

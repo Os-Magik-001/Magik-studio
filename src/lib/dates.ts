@@ -12,6 +12,7 @@ export const PRESETS = {
   dayMonth: { month: "short", day: "numeric" },
   dayOnly: { day: "numeric" },
   monthOnly: { month: "long" },
+  when: { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type DatePreset = keyof typeof PRESETS;

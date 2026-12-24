@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Call, Device } from "@twilio/voice-sdk";
-import { callOutcome, startCall } from "@/app/actions/phone";
+import { callOutcome, startCall, startClientCall } from "@/app/actions/phone";
 import { audioSession, stopAll } from "@/lib/director/camera";
 import { l, type L } from "@/lib/i18n";
 
@@ -10,9 +10,9 @@ import { l, type L } from "@/lib/i18n";
 // at the calendar or close the CRM and the call goes on. One call at a time.
 
 export type Phase = "opening" | "ringing" | "talking" | "ended";
-export type PhoneCall = {
-  leadId: string;
-  name: string;
+// Who is called: a contact of the CRM, or a client of the studio.
+export type Callee = { kind: "lead" | "client"; id: string; name: string };
+export type PhoneCall = Callee & {
   phase: Phase;
   callId: string | null;
   answeredAt: number | null;
@@ -146,10 +146,10 @@ const finish = async (problem: L | string | null = null) => {
 
 // From the tap on Call. The microphone is asked for first, in the tap itself: Safari only shows
 // its question then.
-export async function dial(target: { id: string; name: string }) {
+export async function dial(callee: Callee) {
   if (onTheLine(current)) return;
   const mine = ++turn;
-  set({ leadId: target.id, name: target.name, phase: "opening", callId: null, answeredAt: null, seconds: 0, muted: false, recorded: false, result: null, problem: null });
+  set({ kind: callee.kind, id: callee.id, name: callee.name, phase: "opening", callId: null, answeredAt: null, seconds: 0, muted: false, recorded: false, result: null, problem: null });
   const stillOn = () => mine === turn && onTheLine(current);
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === "undefined") return void finish(NO_CALLS);
   try {
@@ -167,7 +167,7 @@ export async function dial(target: { id: string; name: string }) {
   microphone = stream;
 
   try {
-    const [sdk, start] = await Promise.all([import("@twilio/voice-sdk"), startCall(target.id)]);
+    const [sdk, start] = await Promise.all([import("@twilio/voice-sdk"), callee.kind === "client" ? startClientCall(callee.id) : startCall(callee.id)]);
     if (!stillOn()) return;
     if ("error" in start) return void finish(start.error);
     change({ callId: start.callId, recorded: start.recorded });

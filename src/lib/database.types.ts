@@ -2768,10 +2768,12 @@ export type Database = {
       phone_calls: {
         Row: {
           agency_id: string
+          client_id: string | null
           created_at: string
+          direction: string
           ended_at: string | null
           id: string
-          lead_id: string
+          lead_id: string | null
           number: string
           provider_sid: string | null
           recording_seconds: number | null
@@ -2784,10 +2786,12 @@ export type Database = {
         }
         Insert: {
           agency_id?: string
+          client_id?: string | null
           created_at?: string
+          direction?: string
           ended_at?: string | null
           id?: string
-          lead_id: string
+          lead_id?: string | null
           number: string
           provider_sid?: string | null
           recording_seconds?: number | null
@@ -2800,10 +2804,12 @@ export type Database = {
         }
         Update: {
           agency_id?: string
+          client_id?: string | null
           created_at?: string
+          direction?: string
           ended_at?: string | null
           id?: string
-          lead_id?: string
+          lead_id?: string | null
           number?: string
           provider_sid?: string | null
           recording_seconds?: number | null
@@ -2820,6 +2826,13 @@ export type Database = {
             columns: ["agency_id"]
             isOneToOne: false
             referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "phone_calls_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
             referencedColumns: ["id"]
           },
           {
@@ -3733,6 +3746,158 @@ export type Database = {
           website?: string | null
         }
         Relationships: []
+      }
+      support_calls: {
+        Row: {
+          agency_id: string
+          called_at: string
+          client_id: string
+          id: string
+          notes: string | null
+          outcome: string
+          phone_call_id: string | null
+          request_id: string | null
+          seconds: number
+          staff_id: string | null
+        }
+        Insert: {
+          agency_id?: string
+          called_at?: string
+          client_id: string
+          id?: string
+          notes?: string | null
+          outcome: string
+          phone_call_id?: string | null
+          request_id?: string | null
+          seconds?: number
+          staff_id?: string | null
+        }
+        Update: {
+          agency_id?: string
+          called_at?: string
+          client_id?: string
+          id?: string
+          notes?: string | null
+          outcome?: string
+          phone_call_id?: string | null
+          request_id?: string | null
+          seconds?: number
+          staff_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_calls_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_calls_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_calls_phone_call_id_fkey"
+            columns: ["phone_call_id"]
+            isOneToOne: false
+            referencedRelation: "phone_calls"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_calls_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "support_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_calls_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_requests: {
+        Row: {
+          agency_id: string
+          asked_by: string | null
+          call_at: string | null
+          client_id: string
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          id: string
+          note: string | null
+          phone: string | null
+          source: string
+          status: string
+          topic: string | null
+        }
+        Insert: {
+          agency_id?: string
+          asked_by?: string | null
+          call_at?: string | null
+          client_id: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          phone?: string | null
+          source?: string
+          status?: string
+          topic?: string | null
+        }
+        Update: {
+          agency_id?: string
+          asked_by?: string | null
+          call_at?: string | null
+          client_id?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          phone?: string | null
+          source?: string
+          status?: string
+          topic?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_requests_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_requests_asked_by_fkey"
+            columns: ["asked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "support_requests_closed_by_fkey"
+            columns: ["closed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       text_cells: {
         Row: {

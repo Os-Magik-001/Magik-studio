@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { CircleHelp, Inbox, Keyboard, LayoutGrid, MousePointer2 } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, CircleHelp, Inbox, Keyboard, LayoutGrid, MousePointer2, Phone } from "lucide-react";
 import { displayName, getViewer } from "@/lib/auth";
 import { faqFor, tipsFor } from "@/lib/guide";
 import { createClient } from "@/lib/supabase/server";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui";
 import { LocalDate } from "@/components/local-date";
+import { IconChip } from "@/components/analytics/figures";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AnswerForm, AskForm } from "./help-forms";
 import { getBrand } from "@/lib/brand-server";
@@ -103,6 +105,13 @@ export default async function HelpPage() {
           </div>
         </Card>
         <div className="flex flex-col gap-6">
+          {viewer.role === "client" && !brand.hiddenApps.includes("service") && (
+            <Link href="/service" className="lg flex items-center gap-3.5 rounded-[24px] p-4 pr-5 transition-colors hover:bg-white/[0.04]">
+              <IconChip icon={<Phone />} tone="green" size={44} />
+              <span className="min-w-0 flex-1 text-[17px] font-semibold tracking-[-0.01em] text-ink">{t("Rather talk? We'll call you", "Plutôt parler ? On vous appelle")}</span>
+              <ChevronRight size={19} className="shrink-0 text-muted/60" aria-hidden />
+            </Link>
+          )}
           <Card>
             <CardHeader title={t("Ask the studio", "Écrire au studio")} description={t("We answer in your notifications, usually the same day.", "Nous répondons dans vos notifications, souvent le jour même.")} />
             <div className="p-5">

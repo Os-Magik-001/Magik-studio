@@ -13,10 +13,11 @@ export function CallBar() {
   const call = usePhoneCall();
   if (!call) return null;
   const over = call.phase === "ended";
+  const file = call.kind === "client" ? `/service?client=${call.id}` : `/crm/contacts/${call.id}`;
   return (
     <section className="glass-pop call-bar" aria-label={t("Call in progress", "Appel en cours")}>
       <div className="min-w-0 flex-1 basis-[120px]">
-        <Link href={`/crm/contacts/${call.leadId}`} className="block truncate text-[14.5px] font-semibold text-ink hover:underline">
+        <Link href={file} className="block truncate text-[14.5px] font-semibold text-ink hover:underline">
           {call.name}
         </Link>
         <p role="status" className="text-[12.5px] text-ink-2 tabular-nums">
@@ -32,7 +33,7 @@ export function CallBar() {
         <div className="flex items-center gap-1.5">
           {/* Nothing to write down about a call that never left. */}
           {!call.problem && (
-            <Link href={`/crm/contacts/${call.leadId}`} className="inline-flex h-9 items-center rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
+            <Link href={file} className="inline-flex h-9 items-center rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
               {t("How did it go?", "Comment ça s'est passé ?")}
             </Link>
           )}
