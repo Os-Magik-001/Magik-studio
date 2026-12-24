@@ -630,7 +630,7 @@ http.createServer(async (req, res) => {
   if (host === "__lead") {
     const n = leadsStore.length;
     const email = q.get("email") || `nouveau${n}@exemple.ca`;
-    const l = { id: String(900000001000 + n), form: "7001", created: Date.now(), name: q.get("name") || `Nouveau Lead${n}`, email, phone: q.get("phone") || `+1438555${String(2000 + n).slice(-4)}`, ad: ADS[n % 3], platform: "ig" };
+    const l = { id: String(900000000000000 + Date.now()), form: "7001", created: Date.now(), name: q.get("name") || `Nouveau Lead${n}`, email, phone: q.get("phone") || `+1438555${String(2000 + n).slice(-4)}`, ad: ADS[n % 3], platform: "ig" };
     leadsStore.push(l);
     return json(res, leadBody(l));
   }

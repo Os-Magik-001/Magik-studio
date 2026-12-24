@@ -7,7 +7,10 @@ import { siteOrigin } from "@/lib/invites";
 import { CrmShell } from "../shell";
 import { MailKeys, MailTeam, MyMailbox } from "./guide";
 
-export const metadata: Metadata = { title: "Emails" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return { title: t("Emails", "Courriels") };
+}
 
 // Emails with contacts: the studio's Microsoft 365 app (a manager sets it up once), then each
 // person's own Outlook.
@@ -30,7 +33,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
     <WindowPage>
       <CrmShell active="mail">
         {said && (
-          <p role="status" className="frost mb-4 max-w-[820px] rounded-[14px] px-4 py-3 text-[13.5px] text-ink">
+          <p role="status" className="lg mx-auto mb-4 w-full max-w-[860px] rounded-[22px] px-4 py-3 text-[16px] text-ink">
             {said}
           </p>
         )}
@@ -38,7 +41,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
           manager ? (
             <MailKeys origin={origin} studio={brand.studio} replacing={!!app} />
           ) : (
-            <p className="frost max-w-[820px] rounded-[20px] p-6 text-[14px] text-ink-2">{t("A studio manager sets up emails once, here. Then you connect your Outlook.", "Un gestionnaire du studio configure les courriels une fois, ici. Ensuite, vous connectez votre Outlook.")}</p>
+            <p className="lg mx-auto w-full max-w-[860px] rounded-[30px] p-6 text-[16px] text-ink-2">{t("A studio manager sets up emails once, here. Then you connect your Outlook.", "Un gestionnaire du studio configure les courriels une fois, ici. Ensuite, vous connectez votre Outlook.")}</p>
           )
         ) : (
           <div className="flex flex-col gap-5">

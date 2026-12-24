@@ -121,11 +121,11 @@ export function textTemplates(facts: ScriptFacts, tongue: Tongue, link: string |
 const PROBLEMS: Record<string, L> = {
   stopped: { en: "They asked for no more texts. They can write START to get them again.", fr: "Cette personne a demandé de ne plus recevoir de textos. Elle peut écrire START pour les recevoir à nouveau." },
   unreached: { en: "Couldn't reach Twilio. Try again in a minute.", fr: "Impossible de joindre Twilio. Réessayez dans une minute." },
-  "20003": { en: "Twilio no longer accepts the studio's keys. A manager pastes them again in CRM › Phone.", fr: "Twilio n'accepte plus les clés du studio. Un gestionnaire les colle à nouveau dans CRM › Téléphone." },
+  "20003": { en: "Twilio no longer accepts the studio's keys. A manager pastes them again in CRM › More › Phone.", fr: "Twilio n'accepte plus les clés du studio. Un gestionnaire les colle à nouveau dans CRM › Plus › Téléphone." },
   "21211": { en: "This number can't get texts. Check it.", fr: "Ce numéro ne peut pas recevoir de textos. Vérifiez-le." },
   "21266": { en: "That's the studio's own number.", fr: "C'est le numéro du studio." },
   "21408": { en: "Texts to this country are off in Twilio: Messaging › Settings › Geo permissions.", fr: "Les textos vers ce pays sont désactivés dans Twilio : Messaging › Settings › Geo permissions." },
-  "21606": { en: "The studio's number can't send texts. A manager picks one that can in CRM › Phone.", fr: "Le numéro du studio ne peut pas envoyer de textos. Un gestionnaire en choisit un qui le peut dans CRM › Téléphone." },
+  "21606": { en: "The studio's number can't send texts. A manager picks one that can in CRM › More › Phone.", fr: "Le numéro du studio ne peut pas envoyer de textos. Un gestionnaire en choisit un qui le peut dans CRM › Plus › Téléphone." },
   "21608": { en: "A trial Twilio account only texts numbers verified at Twilio. Upgrade the account.", fr: "Un compte Twilio d'essai ne texte que les numéros vérifiés chez Twilio. Passez au compte payant." },
   "21610": { en: "They replied STOP: Twilio sends them no more texts until they write START.", fr: "Cette personne a répondu STOP : Twilio ne lui envoie plus de textos tant qu'elle n'écrit pas START." },
   "21612": { en: "Twilio can't text this number from the studio's number.", fr: "Twilio ne peut pas texter ce numéro depuis le numéro du studio." },

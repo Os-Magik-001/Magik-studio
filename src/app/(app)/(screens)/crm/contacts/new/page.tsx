@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Card, PageHeader } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
 import { crmViewer, sellers } from "@/lib/crm/data";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
+import { CrmShell } from "../../shell";
 import { ContactForm } from "../form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,10 +16,11 @@ export default async function NewContactPage() {
   const t = await getT();
   return (
     <WindowPage>
-      <PageHeader eyebrow={<Link href="/crm/contacts">CRM · Contacts</Link>} title={t("New contact", "Nouveau contact")} description={t("A name, and a phone number or an email. The rest can wait.", "Un nom, et un numéro ou un courriel. Le reste peut attendre.")} />
-      <Card className="max-w-[820px] p-6">
-        <ContactForm sellers={await sellers(db)} me={viewer.id} />
-      </Card>
+      <CrmShell active="contacts" title={t("New contact", "Nouveau contact")} back={{ href: "/crm/contacts", label: l("Contacts", "Contacts") }} action={<span />}>
+        <section className="lg mx-auto w-full max-w-[820px] rounded-[30px] p-6">
+          <ContactForm sellers={await sellers(db)} me={viewer.id} />
+        </section>
+      </CrmShell>
     </WindowPage>
   );
 }

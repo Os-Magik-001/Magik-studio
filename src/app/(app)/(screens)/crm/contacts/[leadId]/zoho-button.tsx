@@ -23,13 +23,13 @@ export function ZohoSend({ leadId, link, problem: was }: { leadId: string; link:
           {pending ? t("Sending…", "Envoi…") : link ? t("Send again", "Renvoyer") : t("Send to Zoho", "Envoyer dans Zoho")}
         </Button>
         {link && (
-          <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
+          <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[16px] font-medium text-ink hover:bg-white/[0.13]">
             {t("Open the deal", "Ouvrir l'affaire")} <ExternalLink size={13} aria-hidden />
           </a>
         )}
       </div>
       {said && (
-        <p role={said.ok ? "status" : "alert"} className={said.ok ? "text-[13px] text-success" : "text-[13px] text-danger"}>
+        <p role={said.ok ? "status" : "alert"} className={said.ok ? "text-[15px] text-success" : "text-[15px] text-danger"}>
           {said.text}
         </p>
       )}

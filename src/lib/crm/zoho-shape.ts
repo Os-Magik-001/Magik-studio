@@ -86,9 +86,9 @@ export function problemOf(item: { code?: string; details?: { api_name?: string }
 export function problemText(problem: string): L {
   const [kind, field] = problem.split(":");
   const name = (field ?? "").replace(/_/g, " ");
-  if (kind === "not_linked") return l("Zoho isn't connected. A studio manager connects it in CRM › Zoho.", "Zoho n'est pas connecté. Un gestionnaire le connecte dans CRM › Zoho.");
-  if (kind === "no_stage") return l("Pick the Zoho stage for quotes in CRM › Zoho.", "Choisissez l'étape Zoho des soumissions dans CRM › Zoho.");
-  if (kind === "signed_out") return l("Zoho no longer accepts the connection. A studio manager connects it again in CRM › Zoho.", "Zoho n'accepte plus la connexion. Un gestionnaire la refait dans CRM › Zoho.");
+  if (kind === "not_linked") return l("Zoho isn't connected. A studio manager connects it in CRM › More › Zoho.", "Zoho n'est pas connecté. Un gestionnaire le connecte dans CRM › Plus › Zoho.");
+  if (kind === "no_stage") return l("Pick the Zoho stage for quotes in CRM › More › Zoho.", "Choisissez l'étape Zoho des soumissions dans CRM › Plus › Zoho.");
+  if (kind === "signed_out") return l("Zoho no longer accepts the connection. A studio manager connects it again in CRM › More › Zoho.", "Zoho n'accepte plus la connexion. Un gestionnaire la refait dans CRM › Plus › Zoho.");
   if (kind === "unreachable") return l("Zoho didn't answer. Try again in a minute.", "Zoho n'a pas répondu. Réessayez dans une minute.");
   if (kind === "mandatory") return l(`Zoho requires the field “${name}” on a deal. Make it optional in Zoho, or fill it there.`, `Zoho exige le champ « ${name} » sur une affaire. Rendez-le facultatif dans Zoho, ou remplissez-le là-bas.`);
   if (kind === "invalid") return l(`Zoho refused the value of “${name}”. Check it in the contact's details.`, `Zoho a refusé la valeur de « ${name} ». Vérifiez-la dans les coordonnées du contact.`);

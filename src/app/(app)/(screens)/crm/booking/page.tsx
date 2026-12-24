@@ -47,9 +47,9 @@ export default async function BookingPage() {
               <ul className="divide-y divide-white/[0.06]">
                 {(booked ?? []).map((b) => (
                   <li key={b.id}>
-                    <Link href={`/crm/contacts/${b.lead_id}`} className="flex items-center gap-3 px-5 py-3 text-[13.5px] hover:bg-white/[0.03]">
+                    <Link href={`/crm/contacts/${b.lead_id}`} className="flex items-center gap-3 px-5 py-3 text-[16px] hover:bg-white/[0.03]">
                       <span className="min-w-0 flex-1 truncate text-ink">{b.title}</span>
-                      <span className="shrink-0 text-[12.5px] text-muted">
+                      <span className="shrink-0 text-[14px] text-muted">
                         <LocalDate value={b.starts_at} preset="short" />
                       </span>
                     </Link>
@@ -57,9 +57,9 @@ export default async function BookingPage() {
                 ))}
               </ul>
             ) : (
-              <p className="p-5 text-[13px] text-muted">{t("Nothing booked yet.", "Aucune réservation pour l'instant.")}</p>
+              <p className="p-5 text-[15px] text-muted">{t("Nothing booked yet.", "Aucune réservation pour l'instant.")}</p>
             )}
-            <p className="border-t border-white/[0.06] px-5 py-3 text-[13px]">
+            <p className="border-t border-white/[0.06] px-5 py-3 text-[15px]">
               <Link href="/calendar" className="inline-flex items-center gap-1.5 font-medium text-accent">
                 {t("Open your full calendar", "Ouvrir tout votre calendrier")} <ArrowRight size={14} aria-hidden />
               </Link>

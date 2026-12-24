@@ -14,14 +14,14 @@ import { removePhone, savePhoneAccount, savePhoneNumber, setRecording } from "@/
 
 const CONSOLE = "https://console.twilio.com/";
 const BUY = "https://console.twilio.com/us1/develop/phone-numbers/manage/search";
-const CARD = "frost max-w-[820px] rounded-[20px] p-6";
+const CARD = "lg mx-auto w-full max-w-[860px] rounded-[30px] p-6";
 
 // A trial account rings verified numbers only: the one thing that surprises everybody.
 function Trial() {
   const t = useT();
   const fr = t.lang === "fr";
   return (
-    <p className="text-[13px] leading-relaxed text-warning">
+    <p className="text-[15px] leading-relaxed text-warning">
       {fr ? "Compte d'essai : il n'appelle que les numéros vérifiés chez Twilio. Appuyez sur" : "Trial account: it only calls numbers you verified at Twilio. Press"} <Click>Upgrade</Click> {fr ? "chez Twilio pour appeler tout le monde." : "at Twilio to call anyone."}
     </p>
   );
@@ -34,9 +34,9 @@ export function PhoneAccount({ replacing }: { replacing: boolean }) {
   const router = useRouter();
   return (
     <section className={CARD}>
-      <h2 className="mb-1 text-[17px] font-semibold text-ink">{t("Call from the CRM", "Appelez depuis le CRM")}</h2>
-      <p className="mb-6 text-[13.5px] text-muted">{t("Once for the whole team. About 10 minutes. Twilio bills the number and the minutes to your card.", "Une fois pour toute l'équipe. Environ 10 minutes. Twilio facture le numéro et les minutes sur votre carte.")}</p>
-      <ActionForm action={savePhoneAccount} onSuccess={() => router.replace("/crm/phone")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[13.5px]">
+      <h2 className="mb-1 text-[21px] font-semibold text-ink">{t("Call from the CRM", "Appelez depuis le CRM")}</h2>
+      <p className="mb-6 text-[16px] text-muted">{t("Once for the whole team. About 10 minutes. Twilio bills the number and the minutes to your card.", "Une fois pour toute l'équipe. Environ 10 minutes. Twilio facture le numéro et les minutes sur votre carte.")}</p>
+      <ActionForm action={savePhoneAccount} onSuccess={() => router.replace("/crm/phone")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[16px]">
         <ol className="flex flex-col gap-6">
           <Step n={1} title={t("Open an account at Twilio, the phone company", "Ouvrez un compte chez Twilio, la compagnie de téléphone")}>
             <Hint>
@@ -87,13 +87,13 @@ export function PhoneNumber({ numbers, problem, picked, forward, trial, back }: 
   if (!numbers.length) {
     return (
       <section className={CARD}>
-        <p className="text-[15px] font-semibold text-ink">{problem ?? t("This account has no phone number yet.", "Ce compte n'a pas encore de numéro.")}</p>
+        <p className="text-[18px] font-semibold text-ink">{problem ?? t("This account has no phone number yet.", "Ce compte n'a pas encore de numéro.")}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {!problem && <Open href={BUY}>{t("Buy one at Twilio", "En acheter un chez Twilio")}</Open>}
           <LinkButton href="/crm/phone?change=keys" variant="secondary" size="sm">
             {t("Change the keys", "Changer les clés")}
           </LinkButton>
-          <button type="button" onClick={() => router.refresh()} className="inline-flex h-8 items-center rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
+          <button type="button" onClick={() => router.refresh()} className="inline-flex h-10 items-center rounded-full bg-accent px-4 text-[15px] font-semibold text-accent-ink">
             {t("Look again", "Vérifier à nouveau")}
           </button>
         </div>
@@ -104,7 +104,7 @@ export function PhoneNumber({ numbers, problem, picked, forward, trial, back }: 
     <section className={CARD}>
       <ActionForm action={savePhoneNumber} onSuccess={() => router.replace("/crm/phone")} className="flex flex-col gap-5">
         <label className="flex max-w-[420px] flex-col gap-1.5">
-          <span className="text-[13.5px] font-medium text-ink">{t("People see this number", "Les gens voient ce numéro")}</span>
+          <span className="text-[16px] font-medium text-ink">{t("People see this number", "Les gens voient ce numéro")}</span>
           <Select name="number" defaultValue={picked ?? numbers[0].sid}>
             {numbers.map((n) => (
               <option key={n.sid} value={n.sid}>
@@ -114,9 +114,9 @@ export function PhoneNumber({ numbers, problem, picked, forward, trial, back }: 
           </Select>
         </label>
         <label className="flex max-w-[420px] flex-col gap-1.5">
-          <span className="text-[13.5px] font-medium text-ink">{t("When they call back, ring this phone", "S'ils rappellent, faire sonner ce téléphone")}</span>
+          <span className="text-[16px] font-medium text-ink">{t("When they call back, ring this phone", "S'ils rappellent, faire sonner ce téléphone")}</span>
           <Input name="forward" type="tel" defaultValue={forward} placeholder="514 555-0199" autoComplete="off" />
-          <span className="text-[12.5px] text-muted">{t("Your cell phone, or the studio's.", "Votre cellulaire, ou celui du studio.")}</span>
+          <span className="text-[14px] text-muted">{t("Your cell phone, or the studio's.", "Votre cellulaire, ou celui du studio.")}</span>
         </label>
         {trial && <Trial />}
         <div className="flex flex-wrap gap-2">
@@ -149,18 +149,18 @@ function Recording({ on }: { on: boolean }) {
   return (
     <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] p-4">
       <div className="flex items-center justify-between gap-4">
-        <p className="flex items-center gap-2 text-[14.5px] font-medium text-ink">
+        <p className="flex items-center gap-2 text-[17px] font-medium text-ink">
           <Mic size={16} aria-hidden className="text-accent" /> {t("Record calls", "Enregistrer les appels")}
         </p>
         <Switch checked={checked} onChange={change} disabled={pending} label={t("Record calls", "Enregistrer les appels")} />
       </div>
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-[13px] text-ink-2">
+      <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-ink-2">
         <li>{t("The contact first hears: “This call is recorded.”", "Le contact entend d'abord : « Cet appel est enregistré. »")}</li>
         <li>{t("The recording, what was said and a short summary go into the contact's file.", "L'enregistrement, ce qui a été dit et un court résumé vont dans le dossier du contact.")}</li>
         <li>{t("Twilio bills it to your account: a few cents a minute.", "Twilio le facture à votre compte : quelques cents la minute.")}</li>
       </ul>
       <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
-        <p className="text-[13px] text-ink">
+        <p className="text-[15px] text-ink">
           {t("Before switching it on, once at Twilio:", "Avant de l'activer, une fois chez Twilio :")} <Click>Privacy & Security</Click> → {t("tick", "cochez")} <Click>Predictive and Generative AI/ML Features Addendum</Click> → <Click>Save</Click>
         </p>
         <div>
@@ -168,7 +168,7 @@ function Recording({ on }: { on: boolean }) {
         </div>
       </div>
       {said && (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[15px] text-muted">
           {said}
         </p>
       )}
@@ -180,10 +180,10 @@ export function PhoneReady({ number, forward, trial, recording }: { number: stri
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
-      <p className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
+      <p className="flex items-center gap-2.5 text-[18px] font-semibold text-ink">
         <CircleCheck size={20} aria-hidden className="text-success" /> {t("Your team can call and text from the CRM.", "Votre équipe peut appeler et texter depuis le CRM.")}
       </p>
-      <dl className="grid max-w-[460px] grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[14px]">
+      <dl className="grid max-w-[460px] grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-[16px]">
         <dt className="text-muted">{t("Calls and texts come from", "Les appels et textos viennent du")}</dt>
         <dd className="text-ink tabular-nums">{number}</dd>
         <dt className="text-muted">{t("Call-backs ring", "Les rappels sonnent au")}</dt>

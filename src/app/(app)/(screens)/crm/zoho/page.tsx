@@ -36,7 +36,7 @@ export default async function ZohoPage({ searchParams }: { searchParams: Promise
     <WindowPage>
       <CrmShell active="zoho">
         {said && (
-          <p role="status" className="frost mb-4 max-w-[820px] rounded-[14px] px-4 py-3 text-[13.5px] text-ink">
+          <p role="status" className="lg mx-auto mb-4 w-full max-w-[860px] rounded-[22px] px-4 py-3 text-[16px] text-ink">
             {said}
           </p>
         )}

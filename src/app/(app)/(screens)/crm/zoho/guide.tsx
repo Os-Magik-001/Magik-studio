@@ -13,7 +13,7 @@ import { ZOHO_REGIONS, zohoHosts, type ZohoRegion } from "@/lib/crm/zoho-shape";
 // Linking the studio's Zoho CRM, in two short screens: the client made at Zoho, then the sign-in.
 // After that, the stage a quote takes in Zoho.
 
-const CARD = "frost max-w-[820px] rounded-[20px] p-6";
+const CARD = "lg mx-auto w-full max-w-[860px] rounded-[30px] p-6";
 
 export function ZohoKeys({ origin, studio, region: saved, replacing }: { origin: string; studio: string; region: ZohoRegion | null; replacing: boolean }) {
   const t = useT();
@@ -23,14 +23,14 @@ export function ZohoKeys({ origin, studio, region: saved, replacing }: { origin:
   const hosts = zohoHosts(region);
   return (
     <section className={CARD}>
-      <h2 className="mb-1 text-[17px] font-semibold text-ink">{t("Send quotes to Zoho", "Envoyez les soumissions dans Zoho")}</h2>
-      <p className="mb-6 text-[13.5px] text-muted">
+      <h2 className="mb-1 text-[21px] font-semibold text-ink">{t("Send quotes to Zoho", "Envoyez les soumissions dans Zoho")}</h2>
+      <p className="mb-6 text-[16px] text-muted">
         {t(
           "Once for the whole team, by someone who can sign in to your Zoho CRM. About 5 minutes. A contact moved to Quote then goes to Zoho as a contact and a deal.",
           "Une fois pour toute l'équipe, par une personne qui a accès à votre Zoho CRM. Environ 5 minutes. Un contact placé à Soumission passe ensuite dans Zoho comme contact et affaire.",
         )}
       </p>
-      <ActionForm action={saveZohoKeys} onSuccess={() => router.replace("/crm/zoho")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[13.5px]">
+      <ActionForm action={saveZohoKeys} onSuccess={() => router.replace("/crm/zoho")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[16px]">
         <ol className="flex flex-col gap-6">
           <Step n={1} title={t("Where is your Zoho account?", "Où est votre compte Zoho ?")}>
             <Hint>{t("The end of the address you sign in at: zoho.ca, zoho.com…", "La fin de l'adresse où vous vous connectez : zoho.ca, zoho.com…")}</Hint>
@@ -83,9 +83,9 @@ export function ZohoSignIn() {
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
-      <p className="text-[15px] font-semibold text-ink">{t("Last step: sign in at Zoho and press Accept.", "Dernière étape : connectez-vous chez Zoho et appuyez sur Accepter.")}</p>
+      <p className="text-[18px] font-semibold text-ink">{t("Last step: sign in at Zoho and press Accept.", "Dernière étape : connectez-vous chez Zoho et appuyez sur Accepter.")}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <a href="/api/zoho/start" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-semibold text-accent-ink">
+        <a href="/api/zoho/start" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-[16px] font-semibold text-accent-ink">
           {t("Connect Zoho", "Connecter Zoho")}
         </a>
         <LinkButton href="/crm/zoho?change=keys" variant="ghost">
@@ -100,10 +100,10 @@ export function ZohoReady({ account, stages, stage, problems }: { account: strin
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-5`}>
-      <p className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
+      <p className="flex items-center gap-2.5 text-[18px] font-semibold text-ink">
         <CircleCheck size={20} aria-hidden className="text-success" /> {account ? t(`Linked to ${account} in Zoho.`, `Relié à ${account} dans Zoho.`) : t("Linked to Zoho.", "Relié à Zoho.")}
       </p>
-      <p className="text-[13.5px] text-ink-2">
+      <p className="text-[16px] text-ink-2">
         {t(
           "A contact moved to Quote goes to Zoho: the person, their company, and a deal with the amount and a note of the calls. “Send to Zoho” on a contact sends it again.",
           "Un contact placé à Soumission passe dans Zoho : la personne, son entreprise, et une affaire avec le montant et une note des appels. « Envoyer dans Zoho » sur un contact le renvoie.",
@@ -111,7 +111,7 @@ export function ZohoReady({ account, stages, stage, problems }: { account: strin
       </p>
       <ActionForm action={saveQuoteStage} className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[12.5px] font-medium text-ink-2">{t("Stage of the deal in Zoho", "Étape de l'affaire dans Zoho")}</span>
+          <span className="text-[14px] font-medium text-ink-2">{t("Stage of the deal in Zoho", "Étape de l'affaire dans Zoho")}</span>
           <Select name="stage" defaultValue={stage ?? ""} className="min-w-[260px]" required>
             {!stage && <option value="">{t("Pick a stage", "Choisissez une étape")}</option>}
             {stages.map((s) => (
@@ -125,13 +125,13 @@ export function ZohoReady({ account, stages, stage, problems }: { account: strin
           {t("Save", "Enregistrer")}
         </SubmitButton>
       </ActionForm>
-      {!stages.length && <p className="text-[13px] text-warning">{t("Zoho's stages couldn't be read. Try again in a minute.", "Les étapes de Zoho n'ont pas pu être lues. Réessayez dans une minute.")}</p>}
+      {!stages.length && <p className="text-[15px] text-warning">{t("Zoho's stages couldn't be read. Try again in a minute.", "Les étapes de Zoho n'ont pas pu être lues. Réessayez dans une minute.")}</p>}
       {problems.length > 0 && (
         <div className="flex flex-col gap-2">
-          <p className="text-[13.5px] font-medium text-ink">{t("Not sent yet", "Pas encore envoyés")}</p>
+          <p className="text-[16px] font-medium text-ink">{t("Not sent yet", "Pas encore envoyés")}</p>
           <ul className="flex flex-col divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
             {problems.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13px]">
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[15px]">
                 <span className="min-w-0">
                   <span className="font-medium text-ink">{p.name}</span> <span className="text-muted">· {p.why}</span>
                 </span>

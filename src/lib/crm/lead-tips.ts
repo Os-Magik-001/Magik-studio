@@ -161,8 +161,8 @@ export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: Tip
         ? `${w.count(waiting.length, "lead attend", "leads attendent")} un premier appel. Le plus ancien attend depuis ${w.wait(oldestWait)}.`
         : `${w.count(waiting.length, "lead is", "leads are")} waiting for a first call. The oldest has waited ${w.wait(oldestWait)}.`,
       action: fr
-        ? "Appelez-les maintenant, en commençant par les plus récents : ils ont encore votre pub en tête. Ils sont en haut de la liste d'appels d'Aujourd'hui."
-        : "Call them now, newest first: they still have your ad in mind. They are at the top of Today's call list.",
+        ? "Appelez-les maintenant, en commençant par les plus récents : ils ont encore votre pub en tête. Ils sont en haut de la liste dans Appeler."
+        : "Call them now, newest first: they still have your ad in mind. They are at the top of the list in Call.",
     });
   }
 
@@ -184,8 +184,8 @@ export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: Tip
         weight: 800 + Math.min(150, firstCall / 10),
         title: fr ? `Un nouveau lead attend ${w.wait(firstCall)} en moyenne avant votre premier appel.${proof}` : `A new lead waits ${w.wait(firstCall)} on average before your first call.${proof}`,
         action: fr
-          ? "Visez moins de 5 minutes : gardez le CRM ouvert pendant les heures de travail. Chaque nouveau lead arrive dans les notifications et en haut de la liste d'appels."
-          : "Aim for under 5 minutes: keep the CRM open during work hours. Each new lead shows up in your notifications and at the top of the call list.",
+          ? "Visez moins de 5 minutes : gardez l'app ouverte pendant les heures de travail. Chaque nouveau lead s'affiche en haut de l'écran, avec le bouton Appeler."
+          : "Aim for under 5 minutes: keep the app open during work hours. Each new lead drops down at the top of the screen, with a Call button.",
       });
     } else if (firstCall <= 5) {
       add({
@@ -240,7 +240,7 @@ export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: Tip
       group: "try",
       weight: 300 + unowned.length,
       title: fr ? `${unowned.length} leads ouverts n'ont personne d'assigné.` : `${unowned.length} open leads have nobody assigned.`,
-      action: fr ? "Donnez chaque lead à un vendeur dans sa fiche (Coordonnées) : chacun sait qui il doit rappeler." : "Give each lead to a seller on its page (Details): everyone knows who they must call back.",
+      action: fr ? "La première personne qui appelle un lead le garde. Vous pouvez aussi les répartir vous-même, dans leur fiche (Coordonnées)." : "The first person who calls a lead keeps it. You can also share them out yourself, on their page (Details).",
     });
   }
 

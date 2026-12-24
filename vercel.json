@@ -4,5 +4,8 @@
   "crons": [
     { "path": "/api/analytics/sync", "schedule": "0 9 * * *" },
     { "path": "/api/calendar/google/sync", "schedule": "30 9 * * *" }
-  ]
+  ],
+  "schedules": {
+    "meta-leads": { "schedule": "*/15 * * * *", "path": "/api/crm/leads", "requestMethod": "GET" }
+  }
 }

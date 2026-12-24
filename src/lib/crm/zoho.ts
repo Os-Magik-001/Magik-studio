@@ -90,7 +90,7 @@ export async function connectZoho(agencyId: string, link: ZohoLink, code: string
   if (!res.body?.access_token || !res.body.refresh_token) {
     console.error("[zoho] connect", res.status, res.body?.error ?? "");
     return res.body?.error === "invalid_client"
-      ? l("Zoho refused the client. Check the region and the two values in CRM › Zoho.", "Zoho a refusé le client. Vérifiez la région et les deux valeurs dans CRM › Zoho.")
+      ? l("Zoho refused the client. Check the region and the two values in CRM › More › Zoho.", "Zoho a refusé le client. Vérifiez la région et les deux valeurs dans CRM › Plus › Zoho.")
       : l("Zoho didn't finish the sign-in. Try again.", "Zoho n'a pas terminé la connexion. Réessayez.");
   }
   const access = res.body.access_token;

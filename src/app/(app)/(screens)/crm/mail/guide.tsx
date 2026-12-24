@@ -12,7 +12,7 @@ import { checkMyMail, removeMailApp, saveMailKeys, unlinkMyMailbox } from "@/app
 // Emails with contacts, from Outlook: the studio's app registered once by a manager, then each
 // person's own mailbox.
 
-const CARD = "frost max-w-[820px] rounded-[20px] p-6";
+const CARD = "lg mx-auto w-full max-w-[860px] rounded-[30px] p-6";
 const ENTRA = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade/quickStartType~/null/sourceType/Microsoft_AAD_IAM";
 
 export function MailKeys({ origin, studio, replacing }: { origin: string; studio: string; replacing: boolean }) {
@@ -21,14 +21,14 @@ export function MailKeys({ origin, studio, replacing }: { origin: string; studio
   const router = useRouter();
   return (
     <section className={CARD}>
-      <h2 className="mb-1 text-[17px] font-semibold text-ink">{t("See your emails in each contact's file", "Voyez vos courriels dans le dossier de chaque contact")}</h2>
-      <p className="mb-6 text-[13.5px] text-muted">
+      <h2 className="mb-1 text-[21px] font-semibold text-ink">{t("See your emails in each contact's file", "Voyez vos courriels dans le dossier de chaque contact")}</h2>
+      <p className="mb-6 text-[16px] text-muted">
         {t(
           "Once for the whole team, by a Microsoft 365 administrator. About 10 minutes. Then each person connects their own Outlook.",
           "Une fois pour toute l'équipe, par un administrateur Microsoft 365. Environ 10 minutes. Ensuite, chaque personne connecte son propre Outlook.",
         )}
       </p>
-      <ActionForm action={saveMailKeys} onSuccess={() => router.replace("/crm/mail")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[13.5px]">
+      <ActionForm action={saveMailKeys} onSuccess={() => router.replace("/crm/mail")} className="[&>p[role=alert]]:ml-11 [&>p[role=alert]]:text-[16px]">
         <ol className="flex flex-col gap-6">
           <Step n={1} title={t("Open Microsoft Entra and add an app", "Ouvrez Microsoft Entra et ajoutez une app")}>
             <Hint>
@@ -95,15 +95,15 @@ export function MyMailbox({ address, ended }: { address: string | null; ended: b
   if (!address || ended) {
     return (
       <section className={`${CARD} flex flex-col gap-4`}>
-        <p className="text-[15px] font-semibold text-ink">{ended ? t("Your Outlook sign-in has ended. Connect it again.", "Votre connexion Outlook a pris fin. Reconnectez-la.") : t("Connect your Outlook", "Connectez votre Outlook")}</p>
-        <p className="text-[13.5px] text-ink-2">
+        <p className="text-[18px] font-semibold text-ink">{ended ? t("Your Outlook sign-in has ended. Connect it again.", "Votre connexion Outlook a pris fin. Reconnectez-la.") : t("Connect your Outlook", "Connectez votre Outlook")}</p>
+        <p className="text-[16px] text-ink-2">
           {t(
             "Your emails with CRM contacts show up in their file, and you write to them from there. Only those emails are copied: nothing else in your mailbox.",
             "Vos courriels avec les contacts du CRM s'affichent dans leur dossier, et vous leur écrivez de là. Seuls ces courriels sont copiés : rien d'autre de votre boîte.",
           )}
         </p>
         <div>
-          <a href="/api/mail/start" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-[14px] font-semibold text-accent-ink">
+          <a href="/api/mail/start" className="inline-flex h-10 items-center rounded-full bg-accent px-5 text-[16px] font-semibold text-accent-ink">
             {t("Connect my Outlook", "Connecter mon Outlook")}
           </a>
         </div>
@@ -112,10 +112,10 @@ export function MyMailbox({ address, ended }: { address: string | null; ended: b
   }
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
-      <p className="flex items-center gap-2.5 text-[15px] font-semibold text-ink">
+      <p className="flex items-center gap-2.5 text-[18px] font-semibold text-ink">
         <CircleCheck size={20} aria-hidden className="text-success" /> {t(`Your Outlook is linked: ${address}`, `Votre Outlook est relié : ${address}`)}
       </p>
-      <p className="text-[13.5px] text-ink-2">
+      <p className="text-[16px] text-ink-2">
         {t("Your emails with CRM contacts go into their file a few minutes after they're sent or received.", "Vos courriels avec les contacts du CRM vont dans leur dossier quelques minutes après l'envoi ou la réception.")}
       </p>
       <ActionForm action={unlinkMyMailbox}>
@@ -132,10 +132,10 @@ export function MailTeam({ people }: { people: { id: string; name: string; addre
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
-      <p className="text-[15px] font-semibold text-ink">{t("Your team", "Votre équipe")}</p>
+      <p className="text-[18px] font-semibold text-ink">{t("Your team", "Votre équipe")}</p>
       <ul className="flex flex-col divide-y divide-white/[0.06] rounded-[14px] bg-white/[0.04]">
         {people.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[13.5px]">
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-[16px]">
             <span className="font-medium text-ink">{p.name}</span>
             <span className={p.address && !p.ended ? "text-success" : p.ended ? "text-warning" : "text-muted"}>{p.ended ? t("Sign-in ended", "Connexion terminée") : (p.address ?? t("Not connected yet", "Pas encore connecté"))}</span>
           </li>

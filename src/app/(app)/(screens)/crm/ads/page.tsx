@@ -12,6 +12,7 @@ import { metaBoard } from "@/lib/crm/meta-board";
 import { COSTS_NEED, canReadLeads } from "@/lib/crm/meta-leads";
 import { stageName } from "@/lib/crm/types";
 import { l, type L } from "@/lib/i18n";
+import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { CrmShell } from "../shell";
 import { LeadPagesForm, LeadsConnectButton, RefreshLeads } from "./tools";
@@ -46,7 +47,7 @@ const GROUP = {
 const PLATFORM = { facebook: "Facebook", instagram: "Instagram" } as const;
 
 export default async function MetaAdsPage({ searchParams }: { searchParams: Promise<{ connect?: string; missed?: string }> }) {
-  const [{ viewer, db }, t, q] = await Promise.all([crmViewer(), getT(), searchParams]);
+  const [{ viewer, db }, t, q, brand] = await Promise.all([crmViewer(), getT(), searchParams, getBrand()]);
   const admin = viewer.role === "admin";
   const now = nowMs();
   const [keys, { data: sources }, { data: connections }] = await Promise.all([
@@ -76,14 +77,14 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
   };
   const wait = (minutes: number | null) => (minutes === null ? "–" : minutes < 60 ? `${Math.round(minutes)} min` : minutes < 2880 ? `${Math.floor(minutes / 60)} h${Math.round(minutes % 60) ? ` ${String(Math.round(minutes % 60)).padStart(2, "0")}` : ""}` : t(`${Math.round(minutes / 1440)} days`, `${Math.round(minutes / 1440)} jours`));
   const pct = (share: number | null) => (share === null ? "–" : `${Math.round(share * 100)}${t.lang === "fr" ? " %" : "%"}`);
-  const step = "flex gap-3 text-[13.5px] leading-relaxed text-ink-2";
-  const num = (n: number) => <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-[12px] font-semibold text-ink">{n}</span>;
+  const step = "flex gap-3 text-[16px] leading-relaxed text-ink-2";
+  const num = (n: number) => <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-[14px] font-semibold text-ink">{n}</span>;
 
   return (
     <WindowPage>
       <CrmShell active="ads">
         {outcome && (
-          <p role="status" className={cx("mb-5 rounded-[16px] px-4 py-3 text-[13px] leading-relaxed text-ink", outcome.tone === "good" ? "bg-success-soft" : "bg-warning-soft")}>
+          <p role="status" className={cx("mb-5 rounded-[16px] px-4 py-3 text-[15px] leading-relaxed text-ink", outcome.tone === "good" ? "bg-success-soft" : "bg-warning-soft")}>
             {t(outcome.text)}
             {missed.includes("leads") && ` ${t("Facebook didn't give access to the leads: check step 3, then connect again and keep every box ticked.", "Facebook n'a pas donné l'accès aux leads : vérifiez l'étape 3, puis reconnectez-vous en gardant toutes les cases cochées.")}`}
             {!missed.includes("leads") && missed.includes("costs") && ` ${t("The cost of the ads is missing (ads_read): the leads still come.", "Le coût des pubs manque (ads_read) : les leads arrivent quand même.")}`}
@@ -93,7 +94,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
         {!pages.length || lacksLeads ? (
           <div className="grid gap-5 @min-[62rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <Panel icon={<Megaphone />} tone="blue" title={t("Bring your Meta ad leads into the CRM", "Faites entrer les leads de vos pubs Meta dans le CRM")}>
-              <p className="mb-4 text-[13.5px] text-ink-2">
+              <p className="mb-4 text-[16px] text-ink-2">
                 {t("Each person who fills in one of your Facebook or Instagram lead forms becomes a contact here, at the top of the call list, and everyone is told.", "Chaque personne qui remplit un de vos formulaires Facebook ou Instagram devient un contact ici, en haut de la liste d'appels, et l'équipe est avertie.")}
               </p>
               {admin ? (
@@ -133,7 +134,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                       {t("On that use case, press Customize. Each of these must say “Ready for testing”; press “+ Add” on any that doesn't:", "Sur ce cas d'utilisation, appuyez sur Personnaliser. Chacune de ces autorisations doit dire « Prête pour le test » ; appuyez sur « + Ajouter » pour celles qui ne le disent pas :")}
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
                         {PERMISSIONS.map((p) => (
-                          <span key={p} className="rounded-[8px] bg-white/[0.07] px-2 py-0.5 font-mono text-[12px] text-ink">
+                          <span key={p} className="rounded-[8px] bg-white/[0.07] px-2 py-0.5 font-mono text-[14px] text-ink">
                             {p}
                           </span>
                         ))}
@@ -150,7 +151,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                   </li>
                 </ol>
               ) : (
-                <p className="text-[13.5px] text-ink-2">{t("The studio's manager connects Meta here. Then the leads show up in your call list.", "Le gestionnaire du studio connecte Meta ici. Les leads arrivent ensuite dans votre liste d'appels.")}</p>
+                <p className="text-[16px] text-ink-2">{t("The studio's manager connects Meta here. Then the leads show up in your call list.", "Le gestionnaire du studio connecte Meta ici. Les leads arrivent ensuite dans votre liste d'appels.")}</p>
               )}
               {admin && app && (
                 <div className="mt-5">
@@ -160,7 +161,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
             </Panel>
             {admin && (
               <Panel icon={<LifeBuoy />} tone="orange" title={t("If no lead comes in", "Si aucun lead n'arrive")}>
-                <ul className="flex list-disc flex-col gap-2 pl-4 text-[13px] leading-relaxed text-ink-2">
+                <ul className="flex list-disc flex-col gap-2 pl-4 text-[15px] leading-relaxed text-ink-2">
                   <li>{t("In Meta Business Suite › Settings › Leads access: if it is limited, give access to the person who connects.", "Dans Meta Business Suite › Paramètres › Accès aux prospects : s'il est limité, donnez l'accès à la personne qui se connecte.")}</li>
                   <li>{t("The person who connects needs a role on the Meta app (App roles) while it is in development.", "La personne qui se connecte doit avoir un rôle dans l'app Meta (Rôles de l'app) tant qu'elle est en développement.")}</li>
                   <li>{t("Leads older than 90 days aren't given by Meta.", "Meta ne donne pas les leads de plus de 90 jours.")}</li>
@@ -171,7 +172,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
         ) : (
           <div className="flex flex-col gap-6">
             {(ended || lacksCosts || on.some((p) => p.sync_error)) && (
-              <p role="status" className="rounded-[16px] bg-warning-soft px-4 py-3 text-[13px] leading-relaxed text-ink">
+              <p role="status" className="rounded-[16px] bg-warning-soft px-4 py-3 text-[15px] leading-relaxed text-ink">
                 {ended
                   ? t("Facebook's access ended. The studio's manager connects again below.", "L'accès Facebook a pris fin. Le gestionnaire du studio se reconnecte ci-dessous.")
                   : on.find((p) => p.sync_error)
@@ -181,9 +182,9 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[13px] text-muted">
+              <p className="text-[15px] text-muted">
                 {on.length
-                  ? t(`${on.length === 1 ? on[0].name : `${on.length} Pages`} · read every 2 minutes while the CRM is open`, `${on.length === 1 ? on[0].name : `${on.length} Pages`} · lues toutes les 2 minutes quand le CRM est ouvert`)
+                  ? t(`${on.length === 1 ? on[0].name : `${on.length} Pages`} · read every 2 minutes while ${brand.product} is open, every 15 otherwise`, `${on.length === 1 ? on[0].name : `${on.length} Pages`} · lues toutes les 2 minutes quand ${brand.product} est ouvert, toutes les 15 sinon`)
                   : t("No Page ticked yet.", "Aucune Page cochée pour l'instant.")}
                 {lastRead && (
                   <>
@@ -216,15 +217,15 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                           <li key={tip.id} className="lg-row flex gap-3 rounded-[18px] p-3.5">
                             <IconChip icon={GROUP[tip.group].icon} tone={GROUP[tip.group].tone} size={30} />
                             <div className="flex min-w-0 flex-col gap-1">
-                              <span className="text-[11px] font-semibold tracking-[0.06em] text-ink-2 uppercase">{t(GROUP[tip.group].label)}</span>
-                              <p className="text-[14px] leading-snug font-semibold text-ink">{tip.title}</p>
-                              <p className="text-[13px] leading-relaxed text-ink-2">{tip.action}</p>
+                              <span className="text-[13px] font-semibold tracking-[0.06em] text-ink-2 uppercase">{t(GROUP[tip.group].label)}</span>
+                              <p className="text-[16px] leading-snug font-semibold text-ink">{tip.title}</p>
+                              <p className="text-[15px] leading-relaxed text-ink-2">{tip.action}</p>
                             </div>
                           </li>
                         ))}
                       </ol>
                     ) : (
-                      <p className="py-6 text-[13px] text-muted">{board.stats.month ? t("Nothing to fix: every lead is followed up.", "Rien à corriger : chaque lead est suivi.") : t("Tips come with your first leads.", "Les conseils arrivent avec vos premiers leads.")}</p>
+                      <p className="py-6 text-[15px] text-muted">{board.stats.month ? t("Nothing to fix: every lead is followed up.", "Rien à corriger : chaque lead est suivi.") : t("Tips come with your first leads.", "Les conseils arrivent avec vos premiers leads.")}</p>
                     )}
                   </Panel>
 
@@ -233,15 +234,15 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                       <ul className="flex flex-col divide-y divide-white/[0.06]">
                         {board.recent.slice(0, 12).map((r) => (
                           <li key={r.id}>
-                            <Link href={`/crm/contacts/${r.leadId}`} className="flex items-center gap-3 py-2.5 text-[13.5px]">
+                            <Link href={`/crm/contacts/${r.leadId}`} className="flex items-center gap-3 py-2.5 text-[16px]">
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate font-medium text-ink">
                                   {r.name}
-                                  {r.again && <span className="ml-1.5 text-[12px] font-normal text-muted">· {t("again", "à nouveau")}</span>}
+                                  {r.again && <span className="ml-1.5 text-[14px] font-normal text-muted">· {t("again", "à nouveau")}</span>}
                                 </span>
-                                <span className="block truncate text-[12.5px] text-muted">{[r.platform ? PLATFORM[r.platform] : null, r.ad ?? r.form].filter(Boolean).join(" · ")}</span>
+                                <span className="block truncate text-[14px] text-muted">{[r.platform ? PLATFORM[r.platform] : null, r.ad ?? r.form].filter(Boolean).join(" · ")}</span>
                               </span>
-                              <span className="shrink-0 text-right text-[12.5px]">
+                              <span className="shrink-0 text-right text-[14px]">
                                 <span className="block text-muted">
                                   <LocalDate value={r.at} preset="short" />
                                 </span>
@@ -258,10 +259,10 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                         ))}
                       </ul>
                     ) : (
-                      <p className="py-6 text-[13px] text-muted">{t("No lead in the last 30 days. New ones show up here and in Today's call list.", "Aucun lead depuis 30 jours. Les nouveaux s'affichent ici et dans la liste d'appels d'Aujourd'hui.")}</p>
+                      <p className="py-6 text-[15px] text-muted">{t("No lead in the last 30 days. New ones show up here and in Call.", "Aucun lead depuis 30 jours. Les nouveaux s'affichent ici et dans Appeler.")}</p>
                     )}
-                    <Link href="/crm" className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]">
-                      {t("Open the call list", "Ouvrir la liste d'appels")} <ArrowRight size={14} aria-hidden />
+                    <Link href="/crm" className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[0.08] px-4 text-[16px] font-medium text-ink hover:bg-white/[0.13]">
+                      {t("Call them", "Les appeler")} <ArrowRight size={14} aria-hidden />
                     </Link>
                   </Panel>
                 </div>
@@ -286,7 +287,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
                 <LeadPagesForm pages={pages.map((p) => ({ id: p.id, name: p.name, picture: p.picture_url, active: p.active, error: readingNote(p.sync_error, t.lang) }))} />
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-4">
                   <LeadsConnectButton variant="secondary">{t("Connect again", "Reconnecter")}</LeadsConnectButton>
-                  <span className="text-[12.5px] text-muted">{used.map((c) => c.label).join(", ")}</span>
+                  <span className="text-[14px] text-muted">{used.map((c) => c.label).join(", ")}</span>
                 </div>
               </Panel>
             )}

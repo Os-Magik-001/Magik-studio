@@ -40,11 +40,3 @@ export async function refreshLeads(): Promise<ActionResult> {
   const n = got.added + got.again;
   return done(n ? t(`${n} new ${n === 1 ? "lead" : "leads"}.`, `${n} ${n === 1 ? "nouveau lead" : "nouveaux leads"}.`) : t("Up to date: no new lead.", "À jour : aucun nouveau lead."));
 }
-
-// While someone has the CRM open: the Pages not read in the last two minutes are read. Says how
-// many leads came in, so the screen can show them.
-export async function pulseLeads(): Promise<{ added: number }> {
-  const { viewer } = await crmViewer();
-  const got = await syncLeads(viewer.agencyId, { olderThan: 2 * 60_000 });
-  return { added: got.added + got.again };
-}

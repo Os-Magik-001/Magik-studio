@@ -105,13 +105,13 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-full bg-white/[0.07] p-[3px]">
             {PERIODS.map((p) => (
-              <Link key={p.key} href={link({ period: p.key })} aria-current={p.key === period.key ? "true" : undefined} className={cx("flex h-[28px] items-center rounded-full px-3.5 text-[12.5px] font-medium", p.key === period.key ? "bg-white/[0.16] text-ink" : "text-muted hover:text-ink")}>
+              <Link key={p.key} href={link({ period: p.key })} aria-current={p.key === period.key ? "true" : undefined} className={cx("flex h-[38px] items-center rounded-full px-3.5 text-[14px] font-medium", p.key === period.key ? "bg-white/[0.16] text-ink" : "text-muted hover:text-ink")}>
                 {t(p.label)}
               </Link>
             ))}
           </div>
           {manager && who && (
-            <Link href={link({ who: null })} className="inline-flex h-8 items-center rounded-full bg-accent-soft px-3.5 text-[13px] font-medium text-accent">
+            <Link href={link({ who: null })} className="inline-flex h-10 items-center rounded-full bg-accent-soft px-3.5 text-[15px] font-medium text-accent">
               {name(who)} · {t("show everyone", "voir tout le monde")}
             </Link>
           )}
@@ -119,7 +119,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
 
         {manager && !who && (
           <section className="mb-6" aria-labelledby="callers-title">
-            <h2 id="callers-title" className="mb-3 text-[17px] font-semibold text-ink">
+            <h2 id="callers-title" className="mb-3 text-[21px] font-semibold text-ink">
               {t("Your callers", "Vos vendeurs")}
             </h2>
             <ul className="grid gap-3 @min-[52rem]:grid-cols-2 @min-[80rem]:grid-cols-3">
@@ -127,8 +127,8 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                 <li key={p.id}>
                   <Link href={link({ who: p.id })} className="frost flex flex-col gap-3 rounded-[18px] p-4">
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="truncate text-[15px] font-semibold text-ink">{p.name}</span>
-                      <span className="shrink-0 text-[12px] text-muted">{p.last ? <LocalDate value={p.last} preset="short" /> : t("No call yet", "Aucun appel")}</span>
+                      <span className="truncate text-[18px] font-semibold text-ink">{p.name}</span>
+                      <span className="shrink-0 text-[14px] text-muted">{p.last ? <LocalDate value={p.last} preset="short" /> : t("No call yet", "Aucun appel")}</span>
                     </div>
                     <dl className="grid grid-cols-4 gap-2 text-center">
                       {[
@@ -138,8 +138,8 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                         [t("Talk time", "Temps parlé"), time(p.seconds)],
                       ].map(([label, value]) => (
                         <div key={label}>
-                          <dd className="text-[19px] leading-none font-semibold text-ink tabular-nums">{value}</dd>
-                          <dt className="mt-1 text-[11.5px] text-muted">{label}</dt>
+                          <dd className="text-[23px] leading-none font-semibold text-ink tabular-nums">{value}</dd>
+                          <dt className="mt-1 text-[13px] text-muted">{label}</dt>
                         </div>
                       ))}
                     </dl>
@@ -150,7 +150,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                             <span key={o.id} className="h-full rounded-full" style={{ width: `${(p.by[o.id] / p.calls) * 100}%`, background: SHADE[o.id] }} />
                           ))}
                         </span>
-                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] text-ink-2">
+                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink-2">
                           {OUTCOMES.filter((o) => p.by[o.id]).map((o) => (
                             <span key={o.id} className="inline-flex items-center gap-1.5">
                               <span aria-hidden className="h-[7px] w-[7px] rounded-[2px]" style={{ background: SHADE[o.id] }} />
@@ -180,7 +180,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
           </Panel>
         )}
 
-        <h2 className="mt-7 mb-3 text-[17px] font-semibold text-ink">{t("Call log", "Journal des appels")}</h2>
+        <h2 className="mt-7 mb-3 text-[21px] font-semibold text-ink">{t("Call log", "Journal des appels")}</h2>
         {lines.length ? <CallLog lines={lines} manager={manager} /> : <EmptyState title={t("No calls in this period", "Aucun appel sur cette période")}>{manager ? t("Your sellers' calls show up here, with how each one ended.", "Les appels de vos vendeurs s'affichent ici, avec leur résultat.") : t("Open Today and make the first one.", "Ouvrez Aujourd'hui et faites le premier.")}</EmptyState>}
       </CrmShell>
     </WindowPage>

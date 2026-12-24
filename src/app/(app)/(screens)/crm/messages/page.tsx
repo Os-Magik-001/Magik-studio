@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertCircle, MessageSquareText, UserRound } from "lucide-react";
-import { Avatar, Card, EmptyState, LinkButton, cx } from "@/components/ui";
-import { LocalDate } from "@/components/local-date";
+import { AlertCircle, MessageSquareText } from "lucide-react";
+import { Card, EmptyState, LinkButton, cx } from "@/components/ui";
 import { WindowPage } from "@/components/desktop/window-page";
 import { crmViewer, sellers } from "@/lib/crm/data";
 import { fullName } from "@/lib/crm/types";
@@ -12,6 +11,8 @@ import { getT } from "@/lib/i18n-server";
 import { readCell } from "@/lib/phone/cells";
 import { phoneLine } from "@/lib/phone/line";
 import { readable } from "@/lib/phone/number";
+import { Ago } from "../ago";
+import { Face } from "../call-card";
 import { CellCard } from "../cell";
 import { CrmShell } from "../shell";
 
@@ -63,11 +64,11 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
                 {t("Set up the phone", "Configurer le téléphone")}
               </LinkButton>
             ) : (
-              <p className="mt-2">{t("A studio manager sets up the phone first (CRM › Phone).", "Un gestionnaire du studio configure d'abord le téléphone (CRM › Téléphone).")}</p>
+              <p className="mt-2">{t("A studio manager sets up the phone first (CRM › More › Phone).", "Un gestionnaire du studio configure d'abord le téléphone (CRM › Plus › Téléphone).")}</p>
             )}
           </EmptyState>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="mx-auto flex w-full max-w-[1080px] flex-col gap-4">
             {line?.number && (
               <CellCard
                 cell={cell && { number: readable(cell.number), active: cell.active }}
@@ -77,20 +78,20 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
               />
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <nav className="inline-flex rounded-full bg-white/[0.07] p-[3px]" aria-label={t("Which conversations", "Quelles conversations")}>
+              <nav className="crm-seg" aria-label={t("Which conversations", "Quelles conversations")}>
                 {SHOW.map((s) => (
-                  <Link key={s.key} href={s.key === "all" ? "/crm/messages" : `/crm/messages?show=${s.key}`} aria-current={s.key === show ? "page" : undefined} className={cx("flex h-[28px] items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium", s.key === show ? "bg-white/[0.16] text-ink" : "text-muted hover:text-ink")}>
+                  <Link key={s.key} href={s.key === "all" ? "/crm/messages" : `/crm/messages?show=${s.key}`} aria-current={s.key === show ? "page" : undefined} className={cx(s.key === show && "is-on")}>
                     {t(s.label)}
-                    {s.key === "unread" && unreadTotal > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] leading-[17px] font-semibold text-accent-ink tabular-nums">{unreadTotal}</span>}
+                    {s.key === "unread" && unreadTotal > 0 && <span className="rounded-full bg-accent px-1.5 text-[13px] leading-[17px] font-semibold text-accent-ink tabular-nums">{unreadTotal}</span>}
                   </Link>
                 ))}
               </nav>
-              {line?.number && <p className="text-[12.5px] text-muted">{t(`Texts go from ${readable(line.number)}.`, `Les textos partent du ${readable(line.number)}.`)}</p>}
+              {line?.number && <p className="text-[14px] text-muted">{t(`Texts go from ${readable(line.number)}.`, `Les textos partent du ${readable(line.number)}.`)}</p>}
             </div>
 
             {shown.length ? (
-              <Card>
-                <ul className="divide-y divide-white/[0.06]">
+              <Card className="rounded-[30px]!">
+                <ul className="divide-y divide-white/[0.08]">
                   {shown.map(({ last, unread }) => {
                     const lead = last.leads;
                     const name = lead ? fullName(lead) : t("Contact", "Contact");
@@ -98,38 +99,31 @@ export default async function TextsPage({ searchParams }: { searchParams: Promis
                     return (
                       <li key={last.lead_id}>
                         <Link href={`/crm/contacts/${last.lead_id}#textos`} className="flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-white/[0.04]">
-                          {/^[+(\d]/.test(name) ? (
-                            // Someone the CRM only knows by their number.
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-white/80 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.24)]" aria-hidden>
-                              <UserRound size={17} />
-                            </span>
-                          ) : (
-                            <Avatar name={name} size={36} />
-                          )}
+                          <Face name={name} size={52} />
                           <div className="min-w-0 flex-1">
                             <p className="flex items-baseline gap-2">
-                              <span className={cx("truncate text-[14px] text-ink", unread ? "font-semibold" : "font-medium")}>{name}</span>
-                              {lead?.business && lead.business !== name && <span className="truncate text-[12.5px] text-muted">{lead.business}</span>}
+                              <span className={cx("truncate text-[18px] text-ink", unread ? "font-semibold" : "font-medium")}>{name}</span>
+                              {lead?.business && lead.business !== name && <span className="truncate text-[14px] text-muted">{lead.business}</span>}
                             </p>
-                            <p className={cx("mt-0.5 truncate text-[13px]", unread ? "text-ink" : "text-ink-2")}>
+                            <p className={cx("mt-0.5 truncate text-[16px]", unread ? "text-ink" : "text-ink-2")}>
                               {last.direction === "out" && <span className="text-muted">{who(last.seller_id)}{t(": ", " : ")}</span>}
                               {preview}
                             </p>
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-1">
-                            <span className="text-[12px] text-muted">
-                              <LocalDate value={last.created_at} preset="short" />
+                            <span className="text-[14px] text-muted">
+                              <Ago value={last.created_at} />
                             </span>
                             {unread > 0 ? (
-                              <span className="rounded-full bg-accent px-2 text-[11.5px] leading-[19px] font-semibold text-accent-ink tabular-nums" aria-label={t(`${unread} unread`, `${unread} non lu${unread > 1 ? "s" : ""}`)}>
+                              <span className="rounded-full bg-accent px-2 text-[13px] leading-[19px] font-semibold text-accent-ink tabular-nums" aria-label={t(`${unread} unread`, `${unread} non lu${unread > 1 ? "s" : ""}`)}>
                                 {unread}
                               </span>
                             ) : last.direction === "out" && last.status === "failed" ? (
-                              <span className="flex items-center gap-1 text-[11.5px] text-danger">
+                              <span className="flex items-center gap-1 text-[13px] text-danger">
                                 <AlertCircle size={12} aria-hidden /> {t("Not sent", "Non envoyé")}
                               </span>
                             ) : lead?.texts_stopped_at ? (
-                              <span className="text-[11.5px] text-warning">{t("No more texts", "Plus de textos")}</span>
+                              <span className="text-[13px] text-warning">{t("No more texts", "Plus de textos")}</span>
                             ) : null}
                           </div>
                         </Link>

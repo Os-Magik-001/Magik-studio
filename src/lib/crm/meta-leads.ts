@@ -13,10 +13,10 @@ import { instantOf, leadsCounted, parseLead, phoneKey, type FormInfo, type Parse
 // Leads from the studio's Meta lead ads, into the CRM. The studio's manager signs in to Facebook
 // from CRM > Meta ads (the sign-in is an analytics_connections row of the studio, its key shared
 // with the Analytics app) and ticks the Pages whose forms feed the CRM (lead_sources). Their new
-// leads are read every few minutes while someone has the CRM open, when someone presses Refresh,
-// and in the daily round: each one becomes a contact (or joins the contact with the same email or
-// phone), its answers and ad kept in meta_leads, and the sellers are told. What the ads cost is
-// read alongside (lead_ads), for the tips.
+// leads are read every two minutes while a manager or a seller has Magik OS open, every 15
+// minutes otherwise, and when someone presses Refresh: each one becomes a contact (or joins the
+// contact with the same email or phone), its answers and ad kept in meta_leads, and the sellers
+// are told. What the ads cost is read alongside (lead_ads), for the tips.
 
 // Without these, Meta gives no leads (and the sign-in has to be made again).
 export const LEADS_NEED = ["leads_retrieval", "pages_manage_ads"];
@@ -281,7 +281,7 @@ async function tellEnded(db: Db) {
         user_id: p.id,
         kind: "crm_meta_ended",
         title: fr ? "Leads Meta : reconnectez Facebook" : "Meta leads: connect Facebook again",
-        body: fr ? "Les nouveaux leads des pubs n'arrivent plus dans le CRM. CRM › Pubs Meta › Reconnecter." : "New leads from the ads no longer reach the CRM. CRM › Meta ads › Connect again.",
+        body: fr ? "Les nouveaux leads des pubs n'arrivent plus dans le CRM. CRM › Plus › Pubs Meta › Reconnecter." : "New leads from the ads no longer reach the CRM. CRM › More › Meta ads › Connect again.",
       };
     });
   if (rows.length) await db.from("notifications").insert(rows);
@@ -359,6 +359,9 @@ async function claim(db: Db, id: string) {
 
 export type LeadsReading = { added: number; again: number; skipped: number; failed: string | null };
 
+const REFUSED_MS = 10 * 60_000;
+const refusedAt = new Map<string, number>();
+
 // Reads the new leads of one studio's Pages. `olderThan`: only Pages last read at least that long
 // ago. `costs`: read what the ads cost too, even if it was read lately.
 export async function syncLeads(agencyId: string, options: { olderThan?: number; costs?: boolean } = {}): Promise<LeadsReading> {
@@ -367,7 +370,8 @@ export async function syncLeads(agencyId: string, options: { olderThan?: number;
   const { data: sources } = await db.from("lead_sources").select("id, connection_id, page_id, name, last_lead_at, synced_at").eq("active", true);
   if (!sources?.length) return out;
   const cutoff = Date.now() - (options.olderThan ?? 0);
-  const due = sources.filter((s) => !s.synced_at || Date.parse(s.synced_at) <= cutoff);
+  // A Page Meta has just refused is left alone a while, unless someone asks for it.
+  const due = sources.filter((s) => (!s.synced_at || Date.parse(s.synced_at) <= cutoff) && !(options.olderThan && Date.now() - (refusedAt.get(s.id) ?? 0) < REFUSED_MS));
   const { data: connections } = await db.from("analytics_connections").select("id, secrets, scopes, status").in("id", [...new Set(sources.map((s) => s.connection_id))]);
   const byId = new Map<string, Connection>((connections ?? []).map((c) => [c.id, c]));
 
@@ -383,6 +387,7 @@ export async function syncLeads(agencyId: string, options: { olderThan?: number;
       const got = await store(db, source.page_id, parsed);
       arrived.push(...got);
       out.skipped += skipped;
+      refusedAt.delete(source.id);
       const newest = parsed.at(-1)?.createdAt;
       await db
         .from("lead_sources")
@@ -393,6 +398,7 @@ export async function syncLeads(agencyId: string, options: { olderThan?: number;
       if (!known) console.error("[crm] meta leads", source.id, e);
       const message = known ? (e.status === 403 ? LEADS_REFUSED : e.message) : LEADS_FAILED;
       out.failed = message;
+      refusedAt.set(source.id, Date.now());
       await db.from("lead_sources").update({ sync_started_at: null, ...(known && e.busy ? {} : { sync_error: message }) }).eq("id", source.id);
       if (known && e.expired) {
         const { data: turned } = await db.from("analytics_connections").update({ status: "expired", error: e.message }).eq("id", connection.id).eq("status", "active").select("id");
@@ -421,10 +427,11 @@ export async function syncLeads(agencyId: string, options: { olderThan?: number;
   return out;
 }
 
-// The daily round: every studio with Pages feeding its CRM. Returns how many studios were read.
-export async function syncAllLeads() {
+// Every studio with Pages feeding its CRM: every 15 minutes on a timer, and once a day with what
+// the ads cost. Returns how many studios were read.
+export async function syncAllLeads(options: { olderThan: number; costs?: boolean } = { olderThan: 30 * 60_000, costs: true }) {
   const { data } = await createPlatformClient().from("lead_sources").select("agency_id").eq("active", true).limit(1000);
   const agencies = [...new Set((data ?? []).map((s) => s.agency_id))];
-  for (const agency of agencies) await syncLeads(agency, { olderThan: 30 * 60_000, costs: true }).catch((e) => console.error("[crm] meta leads round", e));
+  for (const agency of agencies) await syncLeads(agency, options).catch((e) => console.error("[crm] meta leads round", e));
   return agencies.length;
 }

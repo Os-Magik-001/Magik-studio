@@ -13,7 +13,7 @@ export function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-wrap gap-2">
-      <Input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t("Your booking link", "Votre lien de réservation")} className="h-9 min-w-0 flex-1 basis-[200px] font-mono text-[12.5px]" />
+      <Input readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t("Your booking link", "Votre lien de réservation")} className="h-9 min-w-0 flex-1 basis-[200px] font-mono text-[14px]" />
       <button
         type="button"
         onClick={async () => {
@@ -21,11 +21,11 @@ export function CopyLink({ url }: { url: string }) {
           setCopied(true);
           setTimeout(() => setCopied(false), 1800);
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.14]"
+        className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-[15px] font-medium text-ink hover:bg-white/[0.14]"
       >
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? t("Copied", "Copié") : t("Copy", "Copier")}
       </button>
-      <a href={url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-[13px] font-medium text-ink hover:bg-white/[0.14]">
+      <a href={url} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-1.5 rounded-full bg-white/[0.09] px-3.5 text-[15px] font-medium text-ink hover:bg-white/[0.14]">
         <ExternalLink size={14} aria-hidden /> {t("Open", "Ouvrir")}
       </a>
     </div>
@@ -50,7 +50,7 @@ export function StageSelect({ leadId, stage, compact }: { leadId: string; stage:
           if (answer.error) setValue(stage);
         });
       }}
-      className={compact ? "h-8 w-auto! text-[12.5px]" : "w-auto!"}
+      className={compact ? "h-8 w-auto! text-[14px]" : "w-auto!"}
     >
       {STAGES.map((s) => (
         <option key={s.id} value={s.id}>
@@ -76,7 +76,7 @@ export function FollowUp({ leadId, at }: { leadId: string; at: string | null }) 
     });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input type="datetime-local" aria-label={t("Call again on", "Rappeler le")} value={value} disabled={pending} onChange={(e) => setValue(e.target.value)} onBlur={() => value !== local(at) && save(value)} className="h-9 w-[210px]! text-[13px]" />
+      <Input type="datetime-local" aria-label={t("Call again on", "Rappeler le")} value={value} disabled={pending} onChange={(e) => setValue(e.target.value)} onBlur={() => value !== local(at) && save(value)} className="h-9 w-[210px]! text-[15px]" />
       {value && (
         <button
           type="button"
@@ -85,13 +85,13 @@ export function FollowUp({ leadId, at }: { leadId: string; at: string | null }) 
             setValue("");
             save("");
           }}
-          className="text-[12.5px] text-muted hover:text-ink"
+          className="text-[14px] text-muted hover:text-ink"
         >
           {t("Remove", "Retirer")}
         </button>
       )}
       {note && (
-        <span role="status" className="text-[12.5px] text-muted">
+        <span role="status" className="text-[14px] text-muted">
           {note}
         </span>
       )}

@@ -105,7 +105,7 @@ const MIC: Record<string, L> = {
   NotReadableError: l("Another app is using the microphone. Close it, then call again.", "Une autre application utilise le micro. Fermez-la, puis rappelez."),
 };
 const NO_CALLS = l("This browser can't make calls. Use Chrome, Safari or Edge.", "Ce navigateur ne permet pas d'appeler. Utilisez Chrome, Safari ou Edge.");
-const REFUSED = l("The phone line refused the call. Ask your studio manager to check CRM, Phone.", "La ligne a refusé l'appel. Demandez au gestionnaire du studio de vérifier CRM, Téléphone.");
+const REFUSED = l("The phone line refused the call. Ask your studio manager to check CRM › More › Phone.", "La ligne a refusé l'appel. Demandez au gestionnaire du studio de vérifier CRM › Plus › Téléphone.");
 const DROPPED = l("The line dropped. Check your internet, then call again.", "La ligne a coupé. Vérifiez votre connexion internet, puis rappelez.");
 
 // Twilio's error numbers: 201xx and 313xx are about the pass and the account.

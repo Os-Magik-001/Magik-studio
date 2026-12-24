@@ -26,6 +26,20 @@ export function CallState({ call }: { call: PhoneCall }) {
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
 const round = "flex h-11 w-11 items-center justify-center rounded-full active:scale-95";
 
+// The keypad, for a menu or an extension.
+export function Keypad() {
+  const t = useT();
+  return (
+    <div className="grid basis-full grid-cols-3 gap-1.5" role="group" aria-label={t("Keypad", "Clavier")}>
+      {KEYS.map((key) => (
+        <button key={key} type="button" onClick={() => press(key)} className="h-12 rounded-[14px] bg-white/[0.1] text-[19px] font-medium text-ink hover:bg-white/[0.16] active:bg-white/[0.26]">
+          {key}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 // Mute, the keypad, hang up.
 export function CallControls({ call }: { call: PhoneCall }) {
   const t = useT();
@@ -48,15 +62,7 @@ export function CallControls({ call }: { call: PhoneCall }) {
           <PhoneOff size={18} aria-hidden />
         </button>
       </div>
-      {talking && keypad && (
-        <div className="grid basis-full grid-cols-3 gap-1.5" role="group" aria-label={t("Keypad", "Clavier")}>
-          {KEYS.map((key) => (
-            <button key={key} type="button" onClick={() => press(key)} className="h-10 rounded-[12px] bg-white/[0.1] text-[16px] font-medium text-ink hover:bg-white/[0.16] active:bg-white/[0.26]">
-              {key}
-            </button>
-          ))}
-        </div>
-      )}
+      {talking && keypad && <Keypad />}
     </>
   );
 }

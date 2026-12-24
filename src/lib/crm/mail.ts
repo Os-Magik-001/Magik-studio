@@ -114,7 +114,7 @@ async function signedOut(agencyId: string, box: Mailbox) {
   box.problem = "signed_out";
   const { data: p } = await db.from("profiles").select("preferences").eq("id", box.userId).maybeSingle();
   const fr = (readPreferences(p?.preferences).lang ?? "fr") === "fr";
-  await deliver([{ user_id: box.userId, kind: "crm_mail_ended", title: fr ? "Votre boîte Outlook n'est plus reliée au CRM" : "Your Outlook mailbox is no longer linked to the CRM", body: fr ? "Reconnectez-la dans CRM › Courriels." : "Connect it again in CRM › Emails." }]).catch(() => null);
+  await deliver([{ user_id: box.userId, kind: "crm_mail_ended", title: fr ? "Votre boîte Outlook n'est plus reliée au CRM" : "Your Outlook mailbox is no longer linked to the CRM", body: fr ? "Reconnectez-la dans CRM › Plus › Courriels." : "Connect it again in CRM › More › Emails." }]).catch(() => null);
 }
 
 async function accessToken(agencyId: string, app: MailApp, box: Mailbox, renew = false): Promise<string> {
@@ -252,7 +252,7 @@ export async function searchContactMail(agencyId: string, leadId: string, force 
 // Sent Items) and kept in the file at once.
 export async function sendMail(agencyId: string, userId: string, leadId: string, to: string, subject: string, text: string): Promise<L | null> {
   const [app, box] = await Promise.all([mailApp(agencyId), mailboxOf(agencyId, userId)]);
-  if (!app || !box) return l("Connect your Outlook mailbox first (CRM › Emails).", "Connectez d'abord votre boîte Outlook (CRM › Courriels).");
+  if (!app || !box) return l("Connect your Outlook mailbox first (CRM › More › Emails).", "Connectez d'abord votre boîte Outlook (CRM › Plus › Courriels).");
   try {
     const draft = await graphCall<GraphMessage>(agencyId, app, box, graph("/me/messages"), { method: "POST", body: { subject, body: { contentType: "Text", content: text }, toRecipients: [{ emailAddress: { address: to } }] } });
     if (draft.status !== 201 || !draft.body?.id) {
@@ -275,7 +275,7 @@ export async function sendMail(agencyId: string, userId: string, leadId: string,
     }
     return null;
   } catch (e) {
-    if (e instanceof SignedOut) return l("Your mailbox's sign-in has ended. Connect it again in CRM › Emails.", "La connexion à votre boîte a pris fin. Reconnectez-la dans CRM › Courriels.");
+    if (e instanceof SignedOut) return l("Your mailbox's sign-in has ended. Connect it again in CRM › More › Emails.", "La connexion à votre boîte a pris fin. Reconnectez-la dans CRM › Plus › Courriels.");
     console.error("[mail] send", e instanceof Error ? e.message.slice(0, 200) : e);
     return l("Couldn't reach Outlook. Try again in a minute.", "Impossible de joindre Outlook. Réessayez dans une minute.");
   }

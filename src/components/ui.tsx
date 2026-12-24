@@ -20,8 +20,8 @@ const variantClass: Record<Variant, string> = {
 
 export function buttonClass(variant: Variant = "secondary", size: "sm" | "md" = "md") {
   return cx(
-    "inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-[color,background-color,box-shadow,filter,transform] duration-200 ease-out disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap select-none",
-    size === "sm" ? "h-8 px-3.5 text-[13px]" : "h-[38px] px-5 text-[14px]",
+    "btn inline-flex items-center justify-center gap-1.5 rounded-full font-medium transition-[color,background-color,box-shadow,filter,transform] duration-200 ease-out disabled:opacity-45 disabled:pointer-events-none whitespace-nowrap select-none",
+    size === "sm" ? "btn-sm h-8 px-3.5 text-[13px]" : "h-[38px] px-5 text-[14px]",
     variantClass[variant],
   );
 }

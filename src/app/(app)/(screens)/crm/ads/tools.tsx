@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button } from "@/components/ui";
 import { useT } from "@/components/i18n";
-import { pulseLeads, refreshLeads, saveLeadPages } from "@/app/actions/meta-leads";
+import { refreshLeads, saveLeadPages } from "@/app/actions/meta-leads";
 
 // CRM > Meta ads: its small controls.
 
@@ -50,7 +49,7 @@ export type LeadPage = { id: string; name: string; picture: string | null; activ
 function Picture({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] text-[12px] font-semibold text-muted">
+    <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] text-[14px] font-semibold text-muted">
       {src && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailed(true)} />
@@ -73,8 +72,8 @@ export function LeadPagesForm({ pages }: { pages: LeadPage[] }) {
               <input type="checkbox" name="page" value={p.id} defaultChecked={p.active} className="h-[17px] w-[17px] shrink-0 accent-[var(--accent)]" />
               <Picture src={p.picture} name={p.name} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-medium text-ink">{p.name}</span>
-                {p.error && p.active && <span className="mt-0.5 block text-[12px] text-warning">{p.error}</span>}
+                <span className="block truncate text-[16px] font-medium text-ink">{p.name}</span>
+                {p.error && p.active && <span className="mt-0.5 block text-[14px] text-warning">{p.error}</span>}
               </span>
             </label>
           </li>
@@ -107,35 +106,10 @@ export function RefreshLeads() {
         <RefreshCw size={14} aria-hidden className={pending ? "animate-spin" : undefined} /> {pending ? t("Reading…", "Lecture…") : t("Refresh", "Actualiser")}
       </Button>
       {note && (
-        <p role="status" className={note.ok ? "text-[13px] text-ink-2" : "text-[13px] text-danger"}>
+        <p role="status" className={note.ok ? "text-[15px] text-ink-2" : "text-[15px] text-danger"}>
           {note.text}
         </p>
       )}
     </div>
   );
-}
-
-const EVERY_MS = 2 * 60_000;
-
-// While a CRM screen is open and seen, the new leads of the studio's Meta ads are read every two
-// minutes, and the screen shows them when some came in.
-export function LeadsPulse() {
-  const router = useRouter();
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const beat = async () => {
-      if (!stopped && document.visibilityState === "visible") {
-        const answer = await pulseLeads().catch(() => ({ added: 0 }));
-        if (!stopped && answer.added) router.refresh();
-      }
-      if (!stopped) timer = setTimeout(beat, EVERY_MS);
-    };
-    timer = setTimeout(beat, 1500);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [router]);
-  return null;
 }

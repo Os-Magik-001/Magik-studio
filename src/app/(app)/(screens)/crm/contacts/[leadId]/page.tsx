@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, CalendarClock, Mail, MessageSquareText, PhoneCall } from "lucide-react";
-import { Badge, Card, CardHeader, LinkButton, PageHeader } from "@/components/ui";
+import { ArrowRight, CalendarClock, Mail, MessageCircle, PhoneCall } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
 import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -11,7 +10,9 @@ import { displayName } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
 import { bookingCalendar, contactById, crmViewer, sellers } from "@/lib/crm/data";
 import { scriptFacts } from "@/lib/crm/facts";
-import { fullName, outcomeName, stageName } from "@/lib/crm/types";
+import { originOf } from "@/lib/crm/origin";
+import { l } from "@/lib/i18n";
+import { fullName, outcomeName } from "@/lib/crm/types";
 import { STANDARD, type Answer } from "@/lib/crm/meta-parse";
 import { getT } from "@/lib/i18n-server";
 import { siteOrigin } from "@/lib/invites";
@@ -19,7 +20,9 @@ import { isReady, phoneLine } from "@/lib/phone/line";
 import { e164, readable } from "@/lib/phone/number";
 import { readConversation } from "@/lib/phone/texts";
 import { deleteContact } from "@/app/actions/crm";
-import { CallPanel } from "../../call-panel";
+import { CallCard } from "../../call-card";
+import { Pane } from "../../pane";
+import { CrmShell } from "../../shell";
 import { FollowUp, StageSelect } from "../../tools";
 import { TextThread, type TextBlock } from "../../texts";
 import { ContactForm } from "../form";
@@ -43,7 +46,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const [{ viewer, db }, { leadId }, t] = await Promise.all([crmViewer(), params, getT()]);
   const contact = await contactById(db, leadId);
   if (!contact) notFound();
-  const [people, { data: calls }, { data: meetings }, calendar, brand, line, { data: forms }, texts, origin, { data: placed }, { data: zoho }, { data: lead }, { data: mailApp }, { data: myBox }, { data: emailRows }] = await Promise.all([
+  const [people, { data: calls }, { data: meetings }, calendar, brand, line, { data: forms }, texts, site, { data: placed }, { data: zoho }, { data: lead }, { data: mailApp }, { data: myBox }, { data: emailRows }] = await Promise.all([
     sellers(db),
     db.from("lead_calls").select("id, outcome, seconds, notes, called_at, seller_id, phone_call_id").eq("lead_id", contact.id).order("called_at", { ascending: false }).limit(100),
     db.from("calendar_events").select("id, title, starts_at, ends_at, owner_id").eq("lead_id", contact.id).order("starts_at", { ascending: false }).limit(30),
@@ -111,194 +114,156 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
     ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? t("Coming up", "À venir") : "", comments: [] as ReturnType<typeof said>, record: null })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const writing = history.some((h) => h.record?.state === "waiting" || h.record?.state === "working");
-  const pill = "inline-flex h-9 items-center gap-2 rounded-full bg-white/[0.08] px-4 text-[13.5px] font-medium text-ink hover:bg-white/[0.13]";
+
+  const origin = originOf(contact, (forms ?? [])[0] ?? null);
 
   return (
     <WindowPage>
-      <PageHeader
-        eyebrow={<Link href="/crm/contacts">CRM · Contacts</Link>}
-        title={name}
-        description={[contact.business !== name ? contact.business : null, contact.fromQuiz ? t("From the quiz", "Venu du quiz") : contact.source === "booking" ? t("Booked on a link", "Réservé par lien") : sentForms.length ? t("From a Meta ad", "Venu d'une pub Meta") : null].filter(Boolean).join(" · ") || undefined}
-        actions={<Badge tone={contact.status === "won" ? "success" : contact.status === "new" ? "accent" : "neutral"}>{t(stageName(contact.status))}</Badge>}
-      />
+      <CrmShell
+        active="contacts"
+        title={null}
+        back={{ href: "/crm/contacts", label: l("Contacts", "Contacts") }}
+      >
+        <div className="grid grid-cols-1 gap-4 @min-[60rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <CallCard target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script, origin, at: forms?.[0]?.created_at ?? contact.createdAt }} inApp={inApp} textsHere />
 
-      <div className="grid gap-5 @min-[62rem]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Card>
-            <CardHeader title={t("Call", "Appel")} description={contact.lastContactAt ? undefined : t("Not reached yet.", "Pas encore joint.")} />
-            <div className="p-4">
-              <CallPanel target={{ id: contact.id, name, business: contact.business, phone: contact.phone, script }} inApp={inApp} texts={textBlock === null} />
-            </div>
-          </Card>
+            <Pane
+              id="textos"
+              flush
+              icon={<MessageCircle />}
+              tone="green"
+              title={t("Texts", "Textos")}
+              note={line?.number ? t(`From the studio's number, ${readable(line.number)}`, `Depuis le numéro du studio, ${readable(line.number)}`) : undefined}
+            >
+              <TextThread
+                leadId={contact.id}
+                initial={texts?.lines ?? []}
+                stopped={!!texts?.stopped}
+                block={textBlock}
+                manager={viewer.role === "admin"}
+                me={viewer.id}
+                people={people.map((p) => ({ id: p.id, name: p.name }))}
+                facts={script?.facts ?? null}
+                tongue={script?.tongue ?? t.lang}
+                link={calendar?.active ? `${site}/book/${calendar.slug}` : null}
+              />
+            </Pane>
 
-          <Card id="textos" className="scroll-mt-4">
-            <CardHeader
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <MessageSquareText size={16} className="text-accent" aria-hidden /> {t("Texts", "Textos")}
-                </span>
-              }
-              description={line?.number ? t(`From the studio's number, ${readable(line.number)}.`, `Depuis le numéro du studio, ${readable(line.number)}.`) : undefined}
-            />
-            <TextThread
-              leadId={contact.id}
-              initial={texts?.lines ?? []}
-              stopped={!!texts?.stopped}
-              block={textBlock}
-              manager={viewer.role === "admin"}
-              me={viewer.id}
-              people={people.map((p) => ({ id: p.id, name: p.name }))}
-              facts={script?.facts ?? null}
-              tongue={script?.tongue ?? t.lang}
-              link={calendar?.active ? `${origin}/book/${calendar.slug}` : null}
-            />
-          </Card>
+            <Pane id="courriels" flush icon={<Mail />} tone="blue" title={t("Emails", "Courriels")}>
+              <EmailThread leadId={contact.id} initial={emails} setup={mailSetup} to={contact.email} manager={viewer.role === "admin"} />
+            </Pane>
+          </div>
 
-          <Card id="courriels" className="scroll-mt-4">
-            <CardHeader
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <Mail size={16} className="text-accent" aria-hidden /> {t("Emails", "Courriels")}
-                </span>
-              }
-            />
-            <EmailThread leadId={contact.id} initial={emails} setup={mailSetup} to={contact.email} manager={viewer.role === "admin"} />
-          </Card>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Pane title={t("Where it stands", "Où en est la vente")}>
+              <div className="flex flex-col gap-4">
+                <StageSelect leadId={contact.id} stage={contact.status} />
+                <div>
+                  <p className="mb-2 text-[15px] font-medium text-ink-2">{t("Call again on", "Rappeler le")}</p>
+                  <FollowUp leadId={contact.id} at={contact.followUpAt} />
+                </div>
+                {contact.clientId ? (
+                  <Link href={`/onboarding/${contact.clientId}`} className="crm-chip w-full">
+                    {t("Open their onboarding", "Ouvrir son accueil client")} <ArrowRight size={18} aria-hidden />
+                  </Link>
+                ) : (
+                  <Link href={`/onboarding/new?lead=${contact.id}`} className="crm-chip w-full">
+                    {t("Make them a client", "En faire un client")} <ArrowRight size={18} aria-hidden />
+                  </Link>
+                )}
+              </div>
+            </Pane>
 
-          <Card>
-            {writing && <SummaryWatch />}
-            <CardHeader title={t("What happened", "Historique")} />
-            {history.length ? (
-              <ul className="divide-y divide-white/[0.06]">
-                {history.map((h) => (
-                  <li key={h.key} className="flex gap-3 px-5 py-3 text-[13.5px]">
-                    {h.kind === "call" ? <PhoneCall size={15} className="mt-0.5 shrink-0 text-accent" aria-hidden /> : <CalendarClock size={15} className="mt-0.5 shrink-0 text-success" aria-hidden />}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-ink">
-                        <span className="font-medium">{h.title}</span> <span className="text-muted">· {h.by}</span>
-                      </p>
-                      {h.detail && <p className="mt-0.5 whitespace-pre-line text-ink-2">{h.detail}</p>}
-                      {h.record && <CallRecord call={h.record} />}
-                      {h.comments.map((m) => (
-                        <p key={m.id} className="mt-1.5 rounded-[10px] bg-white/[0.06] px-3 py-1.5 whitespace-pre-line text-ink-2">
-                          <span className="font-medium text-ink">{m.by}{t(":", " :")}</span> {m.body}
+            <Pane flush title={t("What happened", "Historique")}>
+              {writing && <SummaryWatch />}
+              {history.length ? (
+                <ul className="divide-y divide-white/[0.08]">
+                  {history.map((h) => (
+                    <li key={h.key} className="flex gap-3.5 px-5.5 py-3.5 text-[16px]">
+                      {h.kind === "call" ? <PhoneCall size={19} className="mt-0.5 shrink-0 text-success" aria-hidden /> : <CalendarClock size={19} className="mt-0.5 shrink-0 text-[#9887ef]" aria-hidden />}
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-ink">{h.title}</p>
+                        <p className="text-[15px] text-muted">
+                          {h.by} · <LocalDate value={h.at} preset="short" />
                         </p>
-                      ))}
-                      {h.comments.length > 0 && (
-                        <Link href="/crm/calls?period=30" className="mt-1.5 inline-block text-[12.5px] font-medium text-accent">
-                          {t("Answer in Calls", "Répondre dans Appels")}
-                        </Link>
+                        {h.detail && <p className="mt-1 whitespace-pre-line text-ink-2">{h.detail}</p>}
+                        {h.record && <CallRecord call={h.record} />}
+                        {h.comments.map((m) => (
+                          <p key={m.id} className="mt-2 rounded-[14px] bg-white/[0.07] px-3.5 py-2 whitespace-pre-line text-ink-2">
+                            <span className="font-semibold text-ink">
+                              {m.by}
+                              {t(":", " :")}
+                            </span>{" "}
+                            {m.body}
+                          </p>
+                        ))}
+                        {h.comments.length > 0 && (
+                          <Link href="/crm/calls?period=30" className="mt-2 inline-block text-[15px] font-medium text-accent">
+                            {t("Answer in the call log", "Répondre dans le journal")}
+                          </Link>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-5.5 pt-1 pb-5 text-[16px] text-muted">{t("The first call shows up here.", "Le premier appel s'affichera ici.")}</p>
+              )}
+            </Pane>
+
+            {sentForms.length > 1 && (
+              <Pane flush title={t("Earlier forms", "Formulaires précédents")}>
+                <div className="flex flex-col divide-y divide-white/[0.08]">
+                  {sentForms.slice(1).map((f) => (
+                    <div key={f.id} className="px-5.5 py-3.5">
+                      <p className="text-[16px] font-semibold text-ink">{f.form_name ?? t("Lead form", "Formulaire de lead")}</p>
+                      <p className="text-[15px] text-muted">
+                        {[f.platform === "instagram" ? "Instagram" : f.platform === "facebook" ? "Facebook" : null, f.organic ? t("from the Page, no ad", "depuis la Page, sans pub") : f.ad_name].filter(Boolean).join(" · ")}
+                        {" · "}
+                        <LocalDate value={f.created_at} preset="short" />
+                      </p>
+                      {f.answers.length > 0 && (
+                        <dl className="mt-2.5 flex flex-col gap-2 text-[16px]">
+                          {f.answers.map((a, i) => (
+                            <div key={`${a.key}${i}`}>
+                              <dt className="text-[15px] text-muted">{a.label || (STANDARD[a.key] ? t(STANDARD[a.key]) : a.key)}</dt>
+                              <dd className="whitespace-pre-line text-ink">{a.value}</dd>
+                            </div>
+                          ))}
+                        </dl>
                       )}
                     </div>
-                    <span className="shrink-0 text-[12.5px] text-muted">
-                      <LocalDate value={h.at} preset="short" />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="p-5 text-[13px] text-muted">{t("Nothing yet. The first call shows up here.", "Rien pour l'instant. Le premier appel s'affichera ici.")}</p>
+                  ))}
+                </div>
+              </Pane>
             )}
-          </Card>
 
-          <Card>
-            <CardHeader title={t("Details", "Coordonnées")} />
-            <div className="p-5">
+            {zohoLinked && (
+              <Pane title="Zoho" note={t("Moved to Quote, it goes to Zoho for the invoice.", "Placé à Soumission, il passe dans Zoho pour la facture.")}>
+                <ZohoSend leadId={contact.id} link={dealLink} problem={lead?.zoho_problem ? t(problemText(lead.zoho_problem)) : null} />
+              </Pane>
+            )}
+
+            <Pane title={t("Details", "Coordonnées")}>
               <ContactForm
                 sellers={people}
                 me={viewer.id}
                 contact={{ id: contact.id, firstName: contact.firstName, lastName: contact.lastName ?? "", business: contact.business === name ? "" : contact.business, email: contact.email ?? "", phone: contact.phone ?? "", value: contact.valueCents ? String(contact.valueCents / 100) : "", ownerId: contact.ownerId ?? "", notes: contact.notes ?? "" }}
               />
-            </div>
-          </Card>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-5">
-          <Card>
-            <CardHeader title={t("Where it stands", "Où en est la vente")} />
-            <div className="flex flex-col gap-4 p-5">
-              <StageSelect leadId={contact.id} stage={contact.status} />
-              <div>
-                <p className="mb-1.5 text-[13px] font-medium text-ink-2">{t("Call again on", "Rappeler le")}</p>
-                <FollowUp leadId={contact.id} at={contact.followUpAt} />
-              </div>
-            </div>
-          </Card>
-
-          {zohoLinked && (
-            <Card>
-              <CardHeader title="Zoho" description={t("Moved to Quote, it goes to Zoho for the invoice.", "Placé à Soumission, il passe dans Zoho pour la facture.")} />
-              <div className="p-5">
-                <ZohoSend leadId={contact.id} link={dealLink} problem={lead?.zoho_problem ? t(problemText(lead.zoho_problem)) : null} />
-              </div>
-            </Card>
-          )}
-
-          {sentForms.length > 0 && (
-            <Card>
-              <CardHeader title={sentForms.length > 1 ? t(`Their Meta forms (${sentForms.length})`, `Ses formulaires Meta (${sentForms.length})`) : t("Their Meta form", "Son formulaire Meta")} />
-              <div className="flex flex-col divide-y divide-white/[0.06]">
-                {sentForms.map((f) => (
-                  <div key={f.id} className="px-5 py-3.5">
-                    <p className="text-[13.5px] font-medium text-ink">{f.form_name ?? t("Lead form", "Formulaire de lead")}</p>
-                    <p className="mt-0.5 text-[12.5px] text-muted">
-                      {[f.platform === "instagram" ? "Instagram" : f.platform === "facebook" ? "Facebook" : null, f.organic ? t("from the Page, no ad", "depuis la Page, sans pub") : [f.ad_name, f.campaign_name].filter(Boolean).join(" · ") || null].filter(Boolean).join(" · ")}
-                      {" · "}
-                      <LocalDate value={f.created_at} preset="short" />
-                    </p>
-                    {f.answers.length > 0 && (
-                      <dl className="mt-2.5 flex flex-col gap-1.5 text-[13px]">
-                        {f.answers.map((a, i) => (
-                          <div key={`${a.key}${i}`}>
-                            <dt className="text-muted">{a.label || (STANDARD[a.key] ? t(STANDARD[a.key]) : a.key)}</dt>
-                            <dd className="whitespace-pre-line text-ink">{a.value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader title={t("Reach them", "Joindre")} />
-            <div className="flex flex-wrap gap-2 p-5">
-              {contact.email && (
-                <a href={`mailto:${contact.email}`} className={pill}>
-                  <Mail size={14} aria-hidden /> {contact.email}
-                </a>
-              )}
               {contact.fromQuiz && (
-                <Link href={`/sales/${contact.id}`} className={pill}>
-                  {t("Their quiz answers", "Ses réponses au quiz")} <ArrowRight size={14} aria-hidden />
+                <Link href={`/sales/${contact.id}`} className="crm-chip mt-4">
+                  {t("Their quiz answers", "Ses réponses au quiz")} <ArrowRight size={18} aria-hidden />
                 </Link>
               )}
-              {!contact.email && !contact.fromQuiz && <p className="text-[13px] text-muted">{t("No email yet.", "Aucun courriel pour l'instant.")}</p>}
-            </div>
-          </Card>
+            </Pane>
 
-          <Card>
-            <CardHeader title={t("Make them a client", "En faire un client")} description={t("Their details go straight into onboarding.", "Ses coordonnées passent directement à l'accueil client.")} />
-            <div className="p-5">
-              {contact.clientId ? (
-                <LinkButton href={`/onboarding/${contact.clientId}`} variant="secondary">
-                  {t("Open their onboarding", "Ouvrir son accueil client")} <ArrowRight size={15} aria-hidden />
-                </LinkButton>
-              ) : (
-                <LinkButton href={`/onboarding/new?lead=${contact.id}`} variant="primary">
-                  {t("Start onboarding", "Commencer l'accueil client")} <ArrowRight size={15} aria-hidden />
-                </LinkButton>
-              )}
-            </div>
-          </Card>
-
-          {viewer.role === "admin" && (
-            <DeleteButton action={deleteContact} field="leadId" id={contact.id} to="/crm/contacts" className="self-start" label={t("Delete this contact", "Supprimer ce contact")} ask={t("Delete this contact and its calls? It can't be undone.", "Supprimer ce contact et ses appels? C'est définitif.")} />
-          )}
+            {viewer.role === "admin" && (
+              <DeleteButton action={deleteContact} field="leadId" id={contact.id} to="/crm/contacts" className="self-start" label={t("Delete this contact", "Supprimer ce contact")} ask={t("Delete this contact and its calls? It can't be undone.", "Supprimer ce contact et ses appels? C'est définitif.")} />
+            )}
+          </div>
         </div>
-      </div>
+      </CrmShell>
     </WindowPage>
   );
 }

@@ -1,78 +1,83 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Plus } from "lucide-react";
-import { LinkButton, PageHeader, cx } from "@/components/ui";
+import { ChevronLeft, ContactRound, Ellipsis, MessageCircle, Phone, Plus, SquareKanban } from "lucide-react";
+import { cx } from "@/components/ui";
 import { getViewer } from "@/lib/auth";
-import { l } from "@/lib/i18n";
+import { l, type L } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
-import { LeadsPulse } from "./ads/tools";
 import { MailPulse } from "./mail/guide";
 
+// The CRM is laid out like the phone app of an iPhone: five places, named by an icon and a word,
+// in one bar of glass (at the bottom on a phone, at the top on a wide window). What is set up
+// once, or looked at now and then, is one step further, under More.
 const TABS = [
-  { key: "today", href: "/crm", label: l("Today", "Aujourd'hui") },
-  { key: "pipeline", href: "/crm/pipeline", label: l("Pipeline", "Pipeline") },
-  { key: "contacts", href: "/crm/contacts", label: l("Contacts", "Contacts") },
-  { key: "calls", href: "/crm/calls", label: l("Calls", "Appels") },
-  // Texts with contacts, through the studio's number.
-  { key: "texts", href: "/crm/messages", label: l("Texts", "Textos") },
-  { key: "booking", href: "/crm/booking", label: l("My calendar", "Mon calendrier") },
-  // The leads of the studio's Meta lead ads, and what to do about them.
-  { key: "ads", href: "/crm/ads", label: l("Meta ads", "Pubs Meta") },
-  // Emails with contacts, from each person's own mailbox.
-  { key: "mail", href: "/crm/mail", label: l("Emails", "Courriels") },
-  // The studio's Zoho CRM, where quotes go: the manager's.
-  { key: "zoho", href: "/crm/zoho", label: l("Zoho", "Zoho") },
-  // The studio's phone line: the manager's.
-  { key: "phone", href: "/crm/phone", label: l("Phone", "Téléphone") },
+  { key: "call", href: "/crm", label: l("Call", "Appeler"), icon: <Phone aria-hidden /> },
+  { key: "contacts", href: "/crm/contacts", label: l("Contacts", "Contacts"), icon: <ContactRound aria-hidden /> },
+  { key: "pipeline", href: "/crm/pipeline", label: l("Pipeline", "Pipeline"), icon: <SquareKanban aria-hidden /> },
+  { key: "texts", href: "/crm/messages", label: l("Texts", "Textos"), icon: <MessageCircle aria-hidden /> },
+  { key: "more", href: "/crm/more", label: l("More", "Plus"), icon: <Ellipsis aria-hidden /> },
 ] as const;
-export type CrmTab = (typeof TABS)[number]["key"];
+// The pages under More.
+const UNDER = {
+  calls: l("Call log", "Journal des appels"),
+  booking: l("My calendar", "Mon calendrier"),
+  ads: l("Meta ads", "Pubs Meta"),
+  mail: l("Emails", "Courriels"),
+  zoho: l("Zoho", "Zoho"),
+  phone: l("Phone", "Téléphone"),
+};
+export type CrmTab = (typeof TABS)[number]["key"] | keyof typeof UNDER;
 
-// The top of every CRM screen: its name, the way to add a contact, and the tabs.
-export async function CrmShell({ active, children }: { active: CrmTab; children: ReactNode }) {
+// Every CRM screen: its name in large type, the bar, and the way to add a contact. `back`: the
+// page is opened from another one (a contact, from Contacts). `fill`: on a wide window the page
+// takes exactly the window, and its own panes scroll.
+export async function CrmShell({ active, title, back, action, fill, children }: { active: CrmTab; title?: ReactNode; back?: { href: string; label: L }; action?: ReactNode; fill?: boolean; children: ReactNode }) {
   const [t, viewer, db] = await Promise.all([getT(), getViewer(), agencyDb()]);
-  const tabs = TABS.filter((tab) => (tab.key !== "phone" && tab.key !== "zoho") || viewer.role === "admin");
-  // Pages feed the CRM: their new leads are read while a CRM screen is open.
-  const [{ count: feeding }, { count: unread }, { data: box }] = await Promise.all([
-    db.from("lead_sources").select("id", { count: "exact", head: true }).eq("active", true),
+  const [{ count: unread }, { data: box }] = await Promise.all([
     // Replies by text nobody has read yet.
     db.from("lead_messages").select("id", { count: "exact", head: true }).eq("direction", "in").is("read_at", null),
     // The person's Outlook, read while they're here.
     db.from("mail_boxes").select("problem").eq("user_id", viewer.id).maybeSingle(),
   ]);
+  const under = active in UNDER ? UNDER[active as keyof typeof UNDER] : null;
+  const tab = under ? "more" : active;
+  const from = back ?? (under ? { href: "/crm/more", label: l("More", "Plus") } : null);
   return (
-    <>
-      {!!feeding && <LeadsPulse />}
+    <div className="crm" data-fill={fill || undefined}>
+      <div aria-hidden className="crm-light" />
       {box && !box.problem && <MailPulse />}
-      <PageHeader
-        title="CRM"
-        description={t("Who to call, where each deal stands, and your booking calendar.", "Qui appeler, où en est chaque vente, et votre calendrier de rendez-vous.")}
-        actions={
-          <LinkButton href="/crm/contacts/new" variant="primary">
-            <Plus size={16} aria-hidden /> {t("Add contact", "Ajouter un contact")}
-          </LinkButton>
-        }
-      />
-      <div className="-mx-1 mb-6 overflow-x-auto px-1 pb-1">
-        <nav className="inline-flex rounded-full bg-white/[0.07] p-[3px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" aria-label="CRM">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.key}
-              href={tab.href}
-              aria-current={tab.key === active ? "page" : undefined}
-              className={cx("flex h-[30px] items-center rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-colors", tab.key === active ? "bg-white/[0.16] text-ink shadow-[0_1px_3px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.12)]" : "text-muted hover:text-ink")}
-            >
-              {t(tab.label)}
-              {tab.key === "texts" && !!unread && (
-                <span className="ml-1.5 rounded-full bg-accent px-1.5 text-[11px] leading-[17px] font-semibold text-accent-ink tabular-nums" aria-label={t(`${unread} unread`, `${unread} non lu${unread > 1 ? "s" : ""}`)}>
+      <header className="crm-head">
+        <div className="min-w-0">
+          {from && (
+            <Link href={from.href} className="crm-back">
+              <ChevronLeft size={21} strokeWidth={2.4} aria-hidden /> {t(from.label)}
+            </Link>
+          )}
+          {title !== null && <h1 className="crm-title">{title ?? t(under ?? TABS.find((x) => x.key === active)!.label)}</h1>}
+        </div>
+        {action ?? (
+          <Link href="/crm/contacts/new" aria-label={t("Add a contact", "Ajouter un contact")} title={t("Add a contact", "Ajouter un contact")} className="crm-round">
+            <Plus size={24} aria-hidden />
+          </Link>
+        )}
+      </header>
+      <nav className="crm-tabs" aria-label="CRM">
+        {TABS.map((x) => (
+          <Link key={x.key} href={x.href} aria-current={x.key === tab ? "page" : undefined} className={cx("crm-tab", x.key === tab && "is-on")}>
+            <span className="relative">
+              {x.icon}
+              {x.key === "texts" && !!unread && (
+                <span className="crm-badge" aria-label={t(`${unread} unread`, `${unread} non lu${unread > 1 ? "s" : ""}`)}>
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      {children}
-    </>
+            </span>
+            <span>{t(x.label)}</span>
+          </Link>
+        ))}
+      </nav>
+      <div className="crm-body">{children}</div>
+    </div>
   );
 }

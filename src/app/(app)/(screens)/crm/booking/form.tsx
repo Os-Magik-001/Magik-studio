@@ -26,14 +26,14 @@ export function BookingForm({ calendar, origin, isNew }: { calendar: BookingCale
       <input type="hidden" name="active" value={active ? "1" : "0"} />
       <div className="flex items-center gap-3">
         <Switch checked={active} onChange={setActive} label={t("Open my booking link", "Ouvrir mon lien de réservation")} />
-        <span className="text-[14px] font-medium text-ink">{active ? t("Your link is open", "Votre lien est ouvert") : t("Your link is closed", "Votre lien est fermé")}</span>
+        <span className="text-[16px] font-medium text-ink">{active ? t("Your link is open", "Votre lien est ouvert") : t("Your link is closed", "Votre lien est fermé")}</span>
       </div>
 
       {!isNew && calendar.active && <CopyLink url={`${origin}/book/${calendar.slug}`} />}
 
       <div className="grid gap-4 @min-[40rem]:grid-cols-2">
         <Field label={t("Your link ends with", "Votre lien se termine par")} hint={`${origin.replace(/^https?:\/\//, "")}/book/${slug || t("your-name", "votre-nom")}`}>
-          <Input name="slug" required maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-"))} className="font-mono text-[13px]" />
+          <Input name="slug" required maxLength={40} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-"))} className="font-mono text-[15px]" />
         </Field>
         <Field label={t("What people book", "Ce que les gens réservent")}>
           <Input name="title" required maxLength={80} defaultValue={calendar.title} />
@@ -52,7 +52,7 @@ export function BookingForm({ calendar, origin, isNew }: { calendar: BookingCale
             <Select name="notice" defaultValue={calendar.noticeHours}>
               {[0, 2, 4, 12, 24, 48].map((h) => (
                 <option key={h} value={h}>
-                  {h === 0 ? t("Right away", "Tout de suite") : t(`${h} hours ahead`, `${h} heures avant`)}
+                  {h === 0 ? t("Right away", "Tout de suite") : t(`${h} h ahead`, `${h} h avant`)}
                 </option>
               ))}
             </Select>
@@ -61,7 +61,7 @@ export function BookingForm({ calendar, origin, isNew }: { calendar: BookingCale
             <Select name="ahead" defaultValue={calendar.daysAhead}>
               {[7, 14, 21, 30, 60].map((d) => (
                 <option key={d} value={d}>
-                  {t(`${d} days ahead`, `${d} jours à l'avance`)}
+                  {t(`${d} days`, `${d} jours`)}
                 </option>
               ))}
             </Select>
@@ -70,22 +70,22 @@ export function BookingForm({ calendar, origin, isNew }: { calendar: BookingCale
       </div>
 
       <fieldset>
-        <legend className="mb-2 text-[13px] font-medium text-ink-2">{t("The hours you take calls", "Vos heures d'appels")} {zone && <span className="font-normal text-muted">({t(`${zone.replace(/_/g, " ")} time`, `heure de ${zone.split("/").pop()!.replace(/_/g, " ")}`)})</span>}</legend>
+        <legend className="mb-2 text-[15px] font-medium text-ink-2">{t("The hours you take calls", "Vos heures d'appels")} {zone && <span className="font-normal text-muted">({t(`${zone.replace(/_/g, " ")} time`, `heure de ${zone.split("/").pop()!.replace(/_/g, " ")}`)})</span>}</legend>
         <ul className="flex flex-col gap-2">
           {DAYS.map((day) => (
             <li key={day} className="flex flex-wrap items-center gap-3">
-              <label className="flex w-[130px] items-center gap-2.5 text-[14px] text-ink">
+              <label className="flex w-[130px] items-center gap-2.5 text-[16px] text-ink">
                 <input type="checkbox" name={`${day}On`} value="1" checked={days[day]} onChange={(e) => setDays({ ...days, [day]: e.target.checked })} className="h-4 w-4 accent-[var(--accent)]" />
                 {t(DAY_NAME[day])}
               </label>
               {days[day] ? (
-                <span className="flex items-center gap-2 text-[13px] text-muted">
-                  <Input type="time" name={`${day}From`} aria-label={t(`${DAY_NAME[day].en} from`, `${DAY_NAME[day].fr}, de`)} defaultValue={clock(calendar.hours[day]?.[0] ?? 540)} step={900} className="h-9 w-[120px]! text-[13px]" />
+                <span className="flex items-center gap-2 text-[15px] text-muted">
+                  <Input type="time" name={`${day}From`} aria-label={t(`${DAY_NAME[day].en} from`, `${DAY_NAME[day].fr}, de`)} defaultValue={clock(calendar.hours[day]?.[0] ?? 540)} step={900} className="h-9 w-[120px]! text-[15px]" />
                   {t("to", "à")}
-                  <Input type="time" name={`${day}To`} aria-label={t(`${DAY_NAME[day].en} to`, `${DAY_NAME[day].fr}, à`)} defaultValue={clock(calendar.hours[day]?.[1] ?? 1020)} step={900} className="h-9 w-[120px]! text-[13px]" />
+                  <Input type="time" name={`${day}To`} aria-label={t(`${DAY_NAME[day].en} to`, `${DAY_NAME[day].fr}, à`)} defaultValue={clock(calendar.hours[day]?.[1] ?? 1020)} step={900} className="h-9 w-[120px]! text-[15px]" />
                 </span>
               ) : (
-                <span className="text-[13px] text-muted">{t("Off", "Fermé")}</span>
+                <span className="text-[15px] text-muted">{t("Off", "Fermé")}</span>
               )}
             </li>
           ))}

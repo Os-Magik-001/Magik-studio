@@ -89,6 +89,8 @@ export async function startCall(leadId: string): Promise<{ error: string } | { c
   if (number === line.number) return { error: t("That's the studio's own number.", "C'est le numéro du studio.") };
   const { data, error } = await db.from("phone_calls").insert({ lead_id: contact.id, seller_id: viewer.id, number }).select("id").maybeSingle();
   if (error || !data) return { error: t("Couldn't start the call. Try again.", "Impossible de lancer l'appel. Réessayez.") };
+  // A lead nobody has is now this seller's: it leaves the others' lists, and isn't called twice.
+  if (!contact.ownerId) await db.from("leads").update({ owner_id: viewer.id }).eq("id", contact.id).is("owner_id", null);
   return { callId: data.id, token: voiceToken(line, viewer.id.replace(/-/g, "_")), recorded: line.recordCalls };
 }
 

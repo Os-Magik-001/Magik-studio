@@ -42,7 +42,7 @@ test("Zoho's refusals become something a manager can act on", () => {
   assert.equal(problemOf({ code: "DUPLICATE<script>" }), "refused:DUPLICATEscript");
   assert.equal(problemOf(null), "refused:UNKNOWN");
   assert.match(problemText("mandatory:Lead_Source").fr, /« Lead Source »/);
-  assert.match(problemText("not_linked").en, /CRM › Zoho/);
+  assert.match(problemText("not_linked").en, /CRM › More › Zoho/);
 });
 
 test("the note tells where they came from and what the calls said", () => {
