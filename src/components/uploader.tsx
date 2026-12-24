@@ -8,7 +8,7 @@ import { cx } from "@/components/ui";
 import { formatBytes } from "@/lib/workflow";
 import { useT } from "@/components/i18n";
 
-type Item = {
+export type UploadItem = {
   id: string;
   file: File;
   progress: number;
@@ -17,30 +17,30 @@ type Item = {
   upload?: tus.Upload;
 };
 
-type Props = {
+type Uploads = {
   bucket: "footage" | "versions" | "brand";
   // Storage folder: the video id (footage, versions) or client id (brand).
   folder: string;
-  accept?: string;
   multiple?: boolean;
-  label: string;
-  hint?: string;
   // Files over this size are stopped before uploading, with `tooBig` as the reason.
   maxBytes?: number;
   tooBig?: string;
+  // Any other reason not to take a file, said beside it.
+  refuse?: (file: File) => string | null;
   // Called after the bytes are in Storage; records the row server-side.
   onUploaded: (args: { path: string; file: File }) => Promise<{ error?: string }>;
 };
 
+type Props = Uploads & { accept?: string; label: string; hint?: string };
+
 const safeName = (name: string) => name.normalize("NFKD").replace(/[^\w.-]+/g, "_").slice(-120);
 
-export function Uploader({ bucket, folder, accept = "video/*", multiple, label, hint, maxBytes, tooBig, onUploaded }: Props) {
+// The files on their way up: `start` sends them, `cancel` stops one (or clears its line).
+export function useUploads({ bucket, folder, multiple, maxBytes, tooBig, refuse, onUploaded }: Uploads) {
   const t = useT();
-  const [items, setItems] = useState<Item[]>([]);
-  const [dragging, setDragging] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [items, setItems] = useState<UploadItem[]>([]);
 
-  const patch = (id: string, p: Partial<Item>) =>
+  const patch = (id: string, p: Partial<UploadItem>) =>
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
   async function start(files: File[]) {
@@ -51,9 +51,10 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
 
     for (const file of list) {
       const id = crypto.randomUUID();
-      const path = `${folder}/${id}-${safeName(file.name)}`;
-      if (maxBytes && file.size > maxBytes) {
-        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: tooBig ?? t("This file is too big to upload here.", "Ce fichier est trop lourd pour être téléversé ici.") }]);
+      let path = `${folder}/${id}-${safeName(file.name)}`;
+      const no = maxBytes && file.size > maxBytes ? (tooBig ?? t("This file is too big to upload here.", "Ce fichier est trop lourd pour être téléversé ici.")) : refuse?.(file);
+      if (no) {
+        setItems((xs) => [...xs, { id, file, progress: 0, state: "error", error: no }]);
         continue;
       }
       if (!token) {
@@ -66,6 +67,9 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
         headers: { authorization: `Bearer ${token}`, "x-upsert": "false" },
         uploadDataDuringCreation: true,
         removeFingerprintOnSuccess: true,
+        // An upload cut short is only picked up again for the same folder: the same file dropped
+        // in another video is that video's own upload.
+        fingerprint: async (f) => ["magik", bucket, folder, (f as File).name, (f as File).type, (f as File).size, (f as File).lastModified].join("/"),
         chunkSize: 6 * 1024 * 1024, // Supabase requires exactly 6 MB chunks.
         metadata: {
           bucketName: bucket,
@@ -96,11 +100,31 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
       });
       setItems((xs) => [...xs, { id, file, progress: 0, state: "uploading", upload }]);
       upload.findPreviousUploads().then((prev) => {
-        if (prev.length) upload.resumeFromPreviousUpload(prev[0]);
+        const before = prev[0]?.metadata?.objectName;
+        if (before) {
+          // It goes on under the name it started with.
+          path = before;
+          upload.options.metadata = { ...upload.options.metadata, objectName: before };
+          upload.resumeFromPreviousUpload(prev[0]);
+        }
         upload.start();
       });
     }
   }
+
+  const cancel = (id: string) => {
+    items.find((x) => x.id === id)?.upload?.abort(true);
+    setItems((xs) => xs.filter((x) => x.id !== id));
+  };
+
+  return { items, start, cancel };
+}
+
+export function Uploader({ accept = "video/*", multiple, label, hint, ...rest }: Props) {
+  const t = useT();
+  const { items, start, cancel } = useUploads({ multiple, ...rest });
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="flex flex-col gap-3">
@@ -146,7 +170,7 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
               <div className="flex items-center gap-3 text-[13px]">
                 <span className="min-w-0 flex-1 truncate text-ink">{item.file.name}</span>
                 <span className="shrink-0 text-muted">
-                  {item.state === "uploading" && t(`${Math.round(item.progress * 100)}% of ${formatBytes(item.file.size)}`, `${Math.round(item.progress * 100)} % de ${formatBytes(item.file.size)}`)}
+                  {item.state === "uploading" && t(`${Math.round(item.progress * 100)}% of ${formatBytes(item.file.size)}`, `${Math.round(item.progress * 100)} % de ${formatBytes(item.file.size, "fr")}`)}
                   {item.state === "saving" && t("Finishing…", "Finalisation…")}
                   {item.state === "done" && <span className="text-success">{t("Uploaded", "Téléversé")}</span>}
                 </span>
@@ -154,10 +178,7 @@ export function Uploader({ bucket, folder, accept = "video/*", multiple, label, 
                   <button
                     type="button"
                     aria-label={t(`Cancel ${item.file.name}`, `Annuler ${item.file.name}`)}
-                    onClick={() => {
-                      item.upload?.abort(true);
-                      setItems((xs) => xs.filter((x) => x.id !== item.id));
-                    }}
+                    onClick={() => cancel(item.id)}
                     className="text-muted hover:text-ink"
                   >
                     <X size={14} />

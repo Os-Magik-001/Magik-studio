@@ -48,6 +48,9 @@
 //   /__msexpire?on=1                               the mailboxes' sign-ins have ended
 //   /__msconsent?on=1                              sign-ins ask for an administrator's consent
 // The Claude API (ANTHROPIC_BASE_URL=http://127.0.0.1:3210/api.anthropic.com): a call summary.
+// Google Drive (footage): any service account key signs in; it holds what the test puts there.
+//   POST /__drive            {"<id>": {"name": "Vidéo 1", "in": "<folder id>", "folder": true}, ...}; a
+//                            file has "size" (and "mime", video/mp4 unless given). GET shows it.
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
 import { createHmac } from "node:crypto";
@@ -392,7 +395,21 @@ function calendar(method, path, q, body) {
   return cal.events.get(eventId);
 }
 
+let drive = {};
+function driveFile(id) {
+  const f = drive[id];
+  if (!f) return null;
+  return { id, name: f.name, mimeType: f.folder ? "application/vnd.google-apps.folder" : (f.mime ?? "video/mp4"), ...(f.folder ? {} : { size: String(f.size ?? 1e9) }), webViewLink: `https://drive.google.com/file/d/${id}/view`, trashed: !!f.trashed };
+}
+function driveApi(path, q) {
+  const id = path.match(/^\/drive\/v3\/files\/([\w-]+)$/)?.[1];
+  if (id) return driveFile(id) ?? { error: { code: 404, message: `File not found: ${id}.` } };
+  const parent = /'([\w-]+)' in parents/.exec(q.get("q") ?? "")?.[1];
+  return { files: Object.keys(drive).filter((k) => drive[k].in === parent && !drive[k].trashed).map(driveFile).sort((a, b) => a.name.localeCompare(b.name)) };
+}
+
 function google(host, path, q, body, method = "GET") {
+  if (host === "www.googleapis.com" && path.startsWith("/drive/v3/")) return driveApi(path, q);
   if (host === "oauth2.googleapis.com" && path === "/revoke") return {};
   if (host === "www.googleapis.com" && path.startsWith("/calendar/v3/")) return calendar(method, path, q, body);
   // Checking a Client ID and secret: a secret that starts with "wrong" is the wrong one; a
@@ -644,6 +661,7 @@ http.createServer(async (req, res) => {
     const fields = { AccountSid: `AC${"0".repeat(32)}`, MessageSid: msg.sid, MessageStatus: msg.status, To: msg.to, From: msg.from, ...(q.get("code") ? { ErrorCode: q.get("code") } : {}) };
     return json(res, { sent: fields, app: await playBack(msg.callback, fields) });
   }
+  if (host === "__drive") { if (raw) drive = JSON.parse(raw); return json(res, drive); }
   if (host === "__zoho") return json(res, zoho);
   if (host === "__zohomandatory") { zohoMandatory = q.get("on") === "1"; return json(res, { zohoMandatory }); }
   if (host === "__zohostale") { zohoStale = q.get("on") === "1"; return json(res, { zohoStale }); }

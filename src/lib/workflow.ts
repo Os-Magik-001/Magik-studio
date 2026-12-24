@@ -64,16 +64,17 @@ export function formatTimecode(ms: number) {
   return `${m}:${String(s).padStart(2, "0")}.${f}`;
 }
 
-export function formatBytes(n: number | null | undefined) {
+export function formatBytes(n: number | null | undefined, lang: "en" | "fr" = "en") {
   if (!n) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const units = lang === "fr" ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
   let v = n;
   while (v >= 1024 && i < units.length - 1) {
     v /= 1024;
     i++;
   }
-  return `${v.toFixed(v >= 10 || i === 0 ? 0 : 1)} ${units[i]}`;
+  const size = v.toFixed(v >= 10 || i === 0 ? 0 : 1);
+  return lang === "fr" ? `${size.replace(".", ",")}\u00a0${units[i]}` : `${size} ${units[i]}`;
 }
 
 // Script files the script fields can import (read on the server, see @/lib/script-files).

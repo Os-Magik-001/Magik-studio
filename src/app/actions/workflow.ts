@@ -6,6 +6,7 @@ import { clientVideo, visibleVideo, visibleVersion } from "@/lib/access";
 import { notify } from "@/lib/notify";
 import { objectExists } from "@/lib/storage";
 import { DriveError, driveConfigured, parseDriveLink, resolveDriveVideos } from "@/lib/drive";
+import { firstOfBatch, linkDriveFiles } from "@/lib/shoots/footage-data";
 import { claudeConfigured } from "@/lib/claude";
 import { notConnected } from "@/lib/brand";
 import { getBrand } from "@/lib/brand-server";
@@ -489,6 +490,7 @@ export async function registerFootage(input: {
   }
 
   const admin = await agencyDb();
+  const first = await firstOfBatch(admin, input.videoId);
   const { error } = await admin.from("footage").insert({
     video_id: input.videoId,
     storage_path: input.path,
@@ -500,10 +502,12 @@ export async function registerFootage(input: {
   if (error) return fail(t("Couldn't record the upload.", "Impossible d'enregistrer le fichier téléversé."));
 
   await advance(input.videoId, "footage_in");
-  await notify(
-    { videoId: input.videoId, editor: true, exclude: viewer.id },
-    { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: input.fileName },
-  );
+  if (first) {
+    await notify(
+      { videoId: input.videoId, editor: true, exclude: viewer.id },
+      { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: input.fileName },
+    );
+  }
   refresh();
   return done();
 }
@@ -532,35 +536,15 @@ export async function addDriveFootage(_: ActionResult, formData: FormData): Prom
   try {
     files = await resolveDriveVideos(id);
   } catch (err) {
-    return fail(err instanceof DriveError ? err.message : t("Couldn't reach Google Drive. Try again.", "Impossible de joindre Google Drive. Réessayez."));
+    return fail(err instanceof DriveError ? t(err.said) : t("Couldn't reach Google Drive. Try again.", "Impossible de joindre Google Drive. Réessayez."));
   }
   if (!files.length) return fail(t("No video files in that folder.", "Aucun fichier vidéo dans ce dossier."));
 
-  const admin = await agencyDb();
-  const { data: existing } = await admin.from("footage").select("drive_file_id").eq("video_id", videoId).not("drive_file_id", "is", null);
-  const known = new Set(existing?.map((f) => f.drive_file_id));
-  const fresh = files.filter((f) => !known.has(f.id));
-  if (!fresh.length) return done(t("Those files are already on this video.", "Ces fichiers sont déjà sur cette vidéo."));
-
-  const { error } = await admin.from("footage").insert(
-    fresh.map((f) => ({
-      video_id: videoId,
-      source: "drive" as const,
-      drive_file_id: f.id,
-      drive_url: f.webViewLink,
-      file_name: f.name,
-      size_bytes: f.size,
-      content_type: f.mimeType,
-      uploaded_by: viewer.id,
-    })),
-  );
-  if (error) return fail(t("Couldn't add the footage.", "Impossible d'ajouter les images."));
-
-  const summary = fresh.length === 1 ? fresh[0].name : `${fresh.length} files from Google Drive`;
-  await advance(videoId, "footage_in");
-  await notify({ videoId, editor: true, exclude: viewer.id }, { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: summary });
+  const r = await linkDriveFiles(await agencyDb(), video, files, viewer.id);
+  if (r.error) return fail(t("Couldn't add the footage.", "Impossible d'ajouter les images."));
+  if (!r.added) return done(t("Those files are already on this video.", "Ces fichiers sont déjà sur cette vidéo."));
   refresh();
-  return done(fresh.length === 1 ? t(`Added ${fresh[0].name}.`, `${fresh[0].name} ajouté.`) : t(`Added ${fresh.length} files.`, `${fresh.length} fichiers ajoutés.`));
+  return done(r.added === 1 ? t(`Added ${r.first}.`, `${r.first} ajouté.`) : t(`Added ${r.added} files.`, `${r.added} fichiers ajoutés.`));
 }
 
 export async function deleteFootage(_: ActionResult, formData: FormData): Promise<ActionResult> {

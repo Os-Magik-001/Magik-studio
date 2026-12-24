@@ -3374,6 +3374,86 @@ export type Database = {
           },
         ]
       }
+      shoot_ratings: {
+        Row: {
+          agency_id: string
+          arrival: string | null
+          attitude: number | null
+          client_id: string
+          comment: string | null
+          created_at: string
+          direction: number | null
+          held: boolean
+          id: string
+          overall: number | null
+          preparation: number | null
+          rated_by: string | null
+          starts_at: string
+          videographer_id: string
+        }
+        Insert: {
+          agency_id?: string
+          arrival?: string | null
+          attitude?: number | null
+          client_id: string
+          comment?: string | null
+          created_at?: string
+          direction?: number | null
+          held?: boolean
+          id?: string
+          overall?: number | null
+          preparation?: number | null
+          rated_by?: string | null
+          starts_at: string
+          videographer_id: string
+        }
+        Update: {
+          agency_id?: string
+          arrival?: string | null
+          attitude?: number | null
+          client_id?: string
+          comment?: string | null
+          created_at?: string
+          direction?: number | null
+          held?: boolean
+          id?: string
+          overall?: number | null
+          preparation?: number | null
+          rated_by?: string | null
+          starts_at?: string
+          videographer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shoot_ratings_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shoot_ratings_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shoot_ratings_rated_by_fkey"
+            columns: ["rated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "shoot_ratings_videographer_id_fkey"
+            columns: ["videographer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       shoots: {
         Row: {
           agency_id: string

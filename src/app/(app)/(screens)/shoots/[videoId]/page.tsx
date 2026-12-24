@@ -4,18 +4,17 @@ import { videoTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Check } from "lucide-react";
+import { Check, UploadCloud } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { clientVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
-import { driveServiceEmail } from "@/lib/drive";
-import { formatBytes, parseShotList, FORMAT_LABEL } from "@/lib/workflow";
-import { Card, CardHeader, EmptyState, PageHeader, cx } from "@/components/ui";
+import { footageDone } from "@/lib/shoots/footage-data";
+import { parseShotList, FORMAT_LABEL } from "@/lib/workflow";
+import { Card, CardHeader, EmptyState, LinkButton, PageHeader, cx } from "@/components/ui";
 import { PageFace } from "@/components/analytics/page-face";
 import { clientFaces } from "@/lib/client-pictures";
 import { toggleShot } from "@/app/actions/workflow";
 import { LocalDate } from "@/components/local-date";
-import { FootageCompleteForm, FootageDrop } from "@/app/(app)/(screens)/videos/[videoId]/forms";
 import { ShootPlanView } from "@/components/agents/views";
 import { asShootPlan } from "@/lib/agent-types";
 import { readBeats } from "@/lib/script-view";
@@ -43,12 +42,12 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
     supabase.from("clients").select("name").eq("id", video.client_id).single(),
     supabase.from("scripts").select("body, beats, shot_list, status, shoot_plan").eq("video_id", videoId).maybeSingle(),
     supabase.from("shoots").select("*").eq("video_id", videoId).order("starts_at"),
-    supabase.from("footage").select("id, file_name, size_bytes, created_at").eq("video_id", videoId).order("created_at"),
+    supabase.from("footage").select("id").eq("video_id", videoId),
   ]);
   const shots = parseShotList(script?.shot_list);
   const doneCount = shots.filter((s) => s.done).length;
   const plan = asShootPlan(script?.shoot_plan);
-  const { data: complete } = await supabase.from("videos").select("footage_complete_at").eq("id", videoId).single();
+  const done = footageDone(video);
   // The Director films this video from its script, shot by shot, unless the studio turned it off.
   const director = !(await getBrand()).hiddenApps.includes("director");
 
@@ -57,7 +56,7 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
       <PageHeader
         eyebrow={
           <Link href="/shoots" className="hover:text-ink">
-            {t("Shoot calendar", "Calendrier des tournages")}
+            {t("Shoots", "Tournages")}
           </Link>
         }
         lead={<PageFace src={(await clientFaces()).get(video.client_id) ?? null} name={client?.name ?? "?"} size={52} />}
@@ -162,18 +161,14 @@ export default async function ShootDetail({ params }: { params: Promise<{ videoI
             </div>
           </Card>
           <Card>
-            <CardHeader title={t("Footage drop", "Dépôt des images")} description={t("Goes straight into the client's project. The editor is told it arrived.", "Va directement dans le projet du client. Le monteur est averti de son arrivée.")} />
-            <div className="flex flex-col gap-3 p-5">
-              {footage?.map((f) => (
-                <div key={f.id} className="flex items-center gap-2 text-[13px]">
-                  <span className="min-w-0 flex-1 truncate text-ink">{f.file_name}</span>
-                  <span className="text-muted">{formatBytes(f.size_bytes)}</span>
-                </div>
-              ))}
-              <FootageDrop videoId={video.id} driveEmail={driveServiceEmail()} />
-              <div className="border-t border-line pt-3">
-                <FootageCompleteForm videoId={video.id} completedAt={complete?.footage_complete_at ?? null} hasFootage={!!footage?.length} />
-              </div>
+            <CardHeader
+              title={t("Footage", "Images")}
+              description={done ? t("Handed over.", "Remises.") : footage?.length ? t(footage.length === 1 ? "1 file so far." : `${footage.length} files so far.`, footage.length === 1 ? "1 fichier pour l'instant." : `${footage.length} fichiers pour l'instant.`) : t("Nothing yet.", "Rien encore.")}
+            />
+            <div className="p-5">
+              <LinkButton href={`/shoots/drop/${video.id}`} variant={done ? "secondary" : "primary"} className="w-full">
+                <UploadCloud size={17} aria-hidden /> {done ? t("See the files", "Voir les fichiers") : t("Hand over the footage", "Remettre les images")}
+              </LinkButton>
             </div>
           </Card>
         </div>

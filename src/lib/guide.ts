@@ -8,14 +8,17 @@ import type { Lang } from "@/lib/i18n";
 // app is built or run. Clients' answers never mention how the studio works inside.
 
 export type QA = [string, string];
+// "shoots": only where the studio works with videographers.
+type Entry = [string, string, "shoots"?];
 
-const FAQ: Record<Role, QA[]> = {
+const FAQ: Record<Role, Entry[]> = {
   client: [
     ["Where do I see my videos?", "Open Your videos in the Dock. Each video shows its latest cut; click it to watch, comment on the exact moment you'd like changed, then approve it or ask for changes."],
     ["How do I follow where each video is?", "Open Pipeline: every video is in a column, from the script to the shoot, the edit, your review and posting. Anything waiting for you is marked."],
     ["How do I approve a script?", "In Pipeline or Your videos, open the video: its script is at the top. Read it, then approve it or ask for changes in a few words."],
     ["When will my videos be posted?", "Open Calendar: posting dates are in gold, shoots in orange. You can also add your own events and share them with the studio."],
-    ["How do I book my shoot?", "Pipeline, then Book a shoot: pick a day and a free time with your videographer, tick the videos to film, add the address, and book. Your videographer gets a notification right away. You can cancel it there until the notice your videographer set."],
+    ["How do I book my shoot?", "Pipeline, then Book a shoot: pick a day and a free time with your videographer, tick the videos to film, add the address, and book. Your videographer gets a notification right away. You can cancel it there until the notice your videographer set.", "shoots"],
+    ["How do I rate my shoot?", "Right after a shoot, {short} asks you how it went: on time or not, then a few stars. Press Later to answer another day. Only the studio's managers read it.", "shoots"],
     ["How do I see how my pages are doing?", "Open Analytics and connect your pages: one sign-in with Facebook for Instagram and Facebook, one with Google for your website, Google Search and YouTube. It only reads; nothing is ever posted. Your numbers then update every day."],
     ["How do I see how one video did?", "Analytics, then Content: press the video's picture. You see its views since the day it came out, its reach, likes, comments, shares, saves, how long people watched, and how it did next to your usual post."],
     ["What should I post, and when?", "Analytics, then Plan: the week's posts with the day, the time and the format, taken from what works on your own pages. Add this week to my calendar puts them in Calendar."],
@@ -42,6 +45,7 @@ const FAQ: Record<Role, QA[]> = {
     ["How do I delete a client or a video?", "Clients: the bin on a client's card, or Delete this client at the bottom of their folder. Type their name to confirm. For several at once: Select, above the list, tick them, then Delete. Their videos, files, invoices, contract and sign-ins go for good, so download the invoices first if you need them. For one video: the bin beside it in the client's folder, or Delete this video at the bottom of its page. Files in Google Drive stay there."],
     ["How do I pause or remove someone?", "Team, then Manage on their row: pause stops them signing in until you resume them; delete removes their account for good (their work stays)."],
     ["How do posting dates reach clients?", "Set the posting date on a video's page, or drag it in Calendar. The client sees it in their calendar."],
+    ["What do clients say about our videographers?", "Shoots, then Ratings: each videographer's average, how often they are on time, and every client's answer. Clients are asked right after each shoot; you get a notification for each answer.", "shoots"],
     ["Where do referral credits come from?", "Referrals: when you mark a referral signed, its referrer gets the credits set in Settings, Studio."],
     ["How do I make a video quickly, without the client steps?", "Open Make a video: name it, choose the client (or the studio), add the footage and press Make the video. It comes out in the client's brand; to dress it differently, open Styles, Fonts or Colors. Clients never see these videos."],
     ["How do I choose the fonts and colors of an edit?", "Every video wears the client's brand, and keeps it from one video to the next. To change it, use the Style picker before you launch, or the Style tab of a finished video: 59 ready-made styles, or your own fonts, colors and gradients. It counts for that video only, unless you switch it to all of the client's videos."],
@@ -59,8 +63,9 @@ const FAQ: Record<Role, QA[]> = {
     ["How do I get the cover (thumbnail) of a video?", "In the editor, tab Cover: a few options are ready with the first version. Pick one, rewrite its words, ask for more, or make one from the frame you're on, then download it."],
   ],
   videographer: [
-    ["Where are my shoots?", "Shoots lists them with their shot lists; Calendar shows them in orange."],
-    ["How do I send the footage?", "Open the shoot, then upload the files or link the Drive folder, and mark the footage complete."],
+    ["Where are my shoots?", "Shoots lists them: first the ones whose footage is still expected, then the next ones. Press a video for its script and shot list. Calendar shows them in orange."],
+    ["How do I hand over the footage?", "Shoots, then Hand over the footage on the shoot. Each video has its own page: paste the link of its Drive folder or drop its files, then press That's all for this video, and the next one opens. If the whole day is in one Drive folder with one folder per video, choose One folder for the whole day: each folder is matched to its video and you check before anything is added."],
+    ["I put a file in the wrong video. How do I fix it?", "Shoots, then Hand over the footage. Open the video, press the three dots beside the file, then pick the right video under Move to, or Remove. It works until the edit of that video starts."],
     ["How do clients book a shoot with me?", "Shoots, then My availability: switch it on, set how long a shoot is, your days and hours and how much notice you need. Clients pick a free time for their videos; you get a notification and the shoot lands in Shoots and your Calendar. Your other shoots and events are never offered."],
   ],
   seller: [
@@ -77,13 +82,14 @@ const FAQ: Record<Role, QA[]> = {
 };
 
 // The same questions in French, in the same order, for the Help window (Motchi reads the English).
-const FAQ_FR: Record<Role, QA[]> = {
+const FAQ_FR: Record<Role, Entry[]> = {
   client: [
     ["Où voir mes vidéos?", "Ouvrez Vos vidéos dans le Dock. Chaque vidéo montre son dernier montage; cliquez pour la regarder, commentez le moment exact à changer, puis approuvez-la ou demandez des changements."],
     ["Comment suivre où en est chaque vidéo?", "Ouvrez Production : chaque vidéo est dans une colonne, du script au tournage, au montage, à votre révision et à la publication. Ce qui vous attend est signalé."],
     ["Comment approuver un script?", "Dans Production ou Vos vidéos, ouvrez la vidéo : son script est en haut. Lisez-le, puis approuvez-le ou demandez des changements en quelques mots."],
     ["Quand mes vidéos seront-elles publiées?", "Ouvrez Calendrier : les dates de publication sont en or, les tournages en orange. Vous pouvez aussi ajouter vos propres événements et les partager avec le studio."],
-    ["Comment réserver mon tournage?", "Production, puis Réserver un tournage : choisissez un jour et une heure libre avec votre vidéaste, cochez les vidéos à filmer, ajoutez l'adresse et réservez. Votre vidéaste reçoit une notification tout de suite. Vous pouvez l'annuler au même endroit jusqu'au délai fixé par votre vidéaste."],
+    ["Comment réserver mon tournage?", "Production, puis Réserver un tournage : choisissez un jour et une heure libre avec votre vidéaste, cochez les vidéos à filmer, ajoutez l'adresse et réservez. Votre vidéaste reçoit une notification tout de suite. Vous pouvez l'annuler au même endroit jusqu'au délai fixé par votre vidéaste.", "shoots"],
+    ["Comment évaluer mon tournage?", "Juste après un tournage, {short} vous demande comment ça s'est passé : à l'heure ou non, puis quelques étoiles. Appuyez sur Plus tard pour répondre un autre jour. Seuls les gestionnaires du studio lisent vos réponses.", "shoots"],
     ["Comment voir les résultats de mes pages?", "Ouvrez Statistiques et connectez vos pages : une connexion avec Facebook pour Instagram et Facebook, une avec Google pour votre site web, la recherche Google et YouTube. C'est en lecture seule : rien n'est jamais publié. Vos chiffres se mettent ensuite à jour chaque jour."],
     ["Comment voir les résultats d'une vidéo?", "Statistiques, puis Contenu : cliquez sur l'image de la vidéo. Vous voyez ses vues depuis sa sortie, sa portée, ses j'aime, commentaires, partages et enregistrements, le temps de visionnage, et sa place face à votre publication habituelle."],
     ["Quoi publier, et quand?", "Statistiques, puis Plan : les publications de la semaine avec le jour, l'heure et le format, d'après ce qui fonctionne sur vos propres pages. Ajouter cette semaine à mon calendrier les place dans Calendrier."],
@@ -110,9 +116,12 @@ const FAQ_FR: Record<Role, QA[]> = {
     ["Comment supprimer un client ou une vidéo?", "Clients : la corbeille sur la carte du client, ou Supprimer ce client au bas de son dossier. Tapez son nom pour confirmer. Ses vidéos, fichiers, factures, contrat et accès sont supprimés pour de bon : téléchargez d'abord les factures si vous en avez besoin. Pour une seule vidéo : la corbeille à côté d'elle dans le dossier du client, ou Supprimer cette vidéo au bas de sa page. Les fichiers dans Google Drive y restent."],
     ["Comment mettre quelqu'un en pause ou le retirer?", "Équipe, puis Gérer sur sa ligne : la pause l'empêche de se connecter jusqu'à sa réactivation; la suppression retire son compte pour de bon (son travail reste)."],
     ["Comment les dates de publication arrivent-elles aux clients?", "Indiquez la date de publication sur la page de la vidéo, ou glissez-la dans Calendrier. Le client la voit dans son calendrier."],
+    ["Que disent les clients de nos vidéastes?", "Tournages, puis Évaluations : la moyenne de chaque vidéaste, sa ponctualité et la réponse de chaque client. Les clients sont invités à répondre juste après chaque tournage; vous recevez une notification à chaque réponse.", "shoots"],
     ["D'où viennent les crédits de parrainage?", "Parrainage : quand vous marquez un parrainage comme signé, son parrain reçoit les crédits définis dans Réglages, Studio."],
     ["Comment faire une vidéo rapidement, sans les étapes client?", "Ouvrez Créer une vidéo : nommez-la, choisissez un client ou le studio, ajoutez les images, dites ce qu'elle doit être, choisissez les polices et les couleurs et cliquez sur Faire la vidéo. Le moteur la fait; regardez-la, téléchargez-la ou demandez des changements sur la même page. Les clients ne voient jamais ces vidéos."],
     ["Comment choisir les polices et les couleurs d'un montage?", "Sur la page de la vidéo, étape Montage : avant Lancer le montage, choisissez un point de départ (l'identité de marque du client ou un préréglage), puis les trois polices (titres, mots d'accent, texte) et les cinq couleurs. L'aperçu montre le titre de la vidéo avec ces choix. Les corrections et les changements du client gardent le même choix."],
+    ["Comment changer quelque chose dans une vidéo terminée?", "Ouvrez l'éditeur depuis la page de la vidéo. Lisez-la, ou avancez image par image avec les flèches du clavier, arrêtez-vous sur une image et écrivez quoi changer; Dessiner permet de marquer l'image. Toute la vidéo sert à un changement qui touche tout. Appuyez ensuite sur Faire les changements : une nouvelle version arrive, et l'ancienne reste."],
+    ["Comment obtenir la miniature d'une vidéo?", "Dans l'éditeur, onglet Miniature : quelques options sont prêtes avec la première version. Choisissez-en une, réécrivez ses mots, demandez-en d'autres ou faites-en une avec l'image à l'écran, puis téléchargez-la."],
   ],
   editor: [
     ["Par où commencer ma journée?", "Production montre chaque vidéo par étape et ce qu'elle attend; vos vidéos portent vos initiales."],
@@ -121,10 +130,13 @@ const FAQ_FR: Record<Role, QA[]> = {
     ["Comment inviter quelqu'un à une réunion?", "Calendrier, Créer : ajoutez un titre et une heure, puis Inviter l'équipe."],
     ["Comment faire une vidéo rapidement, sans les étapes client?", "Ouvrez Créer une vidéo : nommez-la, choisissez un client ou le studio, ajoutez les images, dites ce qu'elle doit être, choisissez les polices et les couleurs et cliquez sur Faire la vidéo. Le moteur la fait; regardez-la, téléchargez-la ou demandez des changements sur la même page. Les clients ne voient jamais ces vidéos."],
     ["Comment choisir les polices et les couleurs d'un montage?", "Sur la page de la vidéo, étape Montage : avant Lancer le montage, choisissez un point de départ (l'identité de marque du client ou un préréglage), puis les trois polices (titres, mots d'accent, texte) et les cinq couleurs. L'aperçu montre le titre de la vidéo avec ces choix. Les corrections et les changements du client gardent le même choix."],
+    ["Comment changer quelque chose dans une vidéo terminée?", "Ouvrez l'éditeur depuis la page de la vidéo. Lisez-la, ou avancez image par image avec les flèches du clavier, arrêtez-vous sur une image et écrivez quoi changer; Dessiner permet de marquer l'image. Toute la vidéo sert à un changement qui touche tout. Appuyez ensuite sur Faire les changements : une nouvelle version arrive, et l'ancienne reste."],
+    ["Comment obtenir la miniature d'une vidéo?", "Dans l'éditeur, onglet Miniature : quelques options sont prêtes avec la première version. Choisissez-en une, réécrivez ses mots, demandez-en d'autres ou faites-en une avec l'image à l'écran, puis téléchargez-la."],
   ],
   videographer: [
-    ["Où sont mes tournages?", "Tournages les liste avec leurs listes de plans; Calendrier les montre en orange."],
-    ["Comment envoyer les images?", "Ouvrez le tournage, puis téléversez les fichiers ou liez le dossier Drive, et marquez les images comme complètes."],
+    ["Où sont mes tournages?", "Tournages les liste : d'abord ceux dont les images sont encore attendues, puis les prochains. Appuyez sur une vidéo pour son script et sa liste de plans. Calendrier les montre en orange."],
+    ["Comment remettre les images?", "Tournages, puis Remettre les images sur le tournage. Chaque vidéo a sa page : collez le lien de son dossier Drive ou déposez ses fichiers, puis appuyez sur C'est tout pour cette vidéo, et la suivante s'ouvre. Si toute la journée est dans un seul dossier Drive avec un dossier par vidéo, choisissez Un dossier pour toute la journée : chaque dossier est associé à sa vidéo et vous vérifiez avant que quoi que ce soit soit ajouté."],
+    ["J'ai mis un fichier dans la mauvaise vidéo. Que faire?", "Tournages, puis Remettre les images. Ouvrez la vidéo, appuyez sur les trois points à côté du fichier, puis choisissez la bonne vidéo sous Déplacer vers, ou Retirer. C'est possible jusqu'au début du montage de cette vidéo."],
     ["Comment les clients réservent-ils un tournage avec moi?", "Tournages, puis Mes disponibilités : activez-les, choisissez la durée d'un tournage, vos jours et vos heures, et le délai dont vous avez besoin. Les clients choisissent une heure libre pour leurs vidéos; vous recevez une notification et le tournage s'ajoute à Tournages et à votre Calendrier. Vos autres tournages et événements ne sont jamais proposés."],
   ],
   seller: [
@@ -172,7 +184,7 @@ const DETAILS: Record<string, string> = {
   library: "The reference videos clients can pick from.",
   sounds: "The studio's music and sound-effect libraries.",
   prompts: "The team's library of motion prompts.",
-  shoots: "Every shoot with its date, place and shot list. Open a shoot to upload the footage or link its Drive folder, then mark the footage complete.",
+  shoots: "Every shoot with its date, place and videos; press a video for its script and shot list. Hand over the footage opens one page per video: its Drive folder link or its files, then That's all for this video. A Drive folder of the whole day, with one folder per video, can be sorted in one go. After a shoot, the client is asked how it went (on time or not, then stars); managers read the answers in Shoots, Ratings.",
   brand: "Your logo, your colours and fonts, and your answers to the brand questions.",
   website: "Your website made with {short} opens right here when it's live. While it's being built you'll see that; if you don't have one with {short} yet, ask the studio from Help.",
   team: "Everyone who uses {product}, with their role. Manage on a row lets you set a new password, pause the account (they can't sign in until you resume it) or delete it for good (their work stays).",
@@ -214,7 +226,8 @@ const ROLE_NAMES: Record<Role, string> = {
 export const roleName = (role: Role) => ROLE_NAMES[role];
 
 // The questions for one role, in the studio's own names and the viewer's language (Help window).
-export const faqFor = (role: Role, brand: Brand, lang: Lang = "en"): QA[] => (lang === "fr" ? FAQ_FR : FAQ)[role].map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
+const entries = (role: Role, brand: Brand, lang: Lang = "en") => (lang === "fr" ? FAQ_FR : FAQ)[role].filter(([, , about]) => about !== "shoots" || (brand.crew && !brand.hiddenApps.includes("shoots")));
+export const faqFor = (role: Role, brand: Brand, lang: Lang = "en"): QA[] => entries(role, brand, lang).map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
 
 // Everything Motchi knows, for one role: only that role's apps and answers.
 export function guideFor(role: Role, brand: Brand): string {
@@ -235,7 +248,7 @@ function guideText(role: Role, brand: Brand): string {
       .map((s) => `- ${s.label}: ${s.text}.`)
       .join("\n"),
     "## Questions people ask",
-    FAQ[role].map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n"),
+    entries(role, brand).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n"),
   ].join("\n\n");
 }
 
@@ -270,14 +283,14 @@ const terms = (text: string) =>
 const PRIVATE = /\b(api|secrets?|tokens?|database|bases? de donn\w*|env|environment|environnement|supabase|vercel|anthropic|claude|apify|servers?|serveurs?|source code|code source|cl[eé]s?)\b/i;
 
 export function answerFromGuide(role: Role, question: string, brand: Brand): string {
-  return brandText(answerText(role, question), brand);
+  return brandText(answerText(role, question, brand), brand);
 }
 
-function answerText(role: Role, question: string): string {
+function answerText(role: Role, question: string, brand: Brand): string {
   if (PRIVATE.test(question)) return "That's private to the studio, so I can't share it. I'm here to help with how {product} works: ask me about your apps, your windows or your settings.";
   const asked = new Set(terms(question));
   const passages = [
-    ...FAQ[role].map(([q, a]) => ({ text: a, words: new Set(terms(`${q} ${a}`)), boost: new Set(terms(q)) })),
+    ...entries(role, brand).map(([q, a]) => ({ text: a, words: new Set(terms(`${q} ${a}`)), boost: new Set(terms(q)) })),
     ...APPS.filter((a) => a.id !== "home" && a.roles.includes(role)).map((a) => {
       const text = `**${a.name.en}**: ${a.hint.en}.${DETAILS[a.id] ? ` ${DETAILS[a.id]}` : ""}`;
       return { text, words: new Set(terms(`${a.name.en} ${text}`)), boost: new Set(terms(a.name.en)) };

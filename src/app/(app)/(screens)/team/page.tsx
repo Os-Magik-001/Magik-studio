@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Star } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -13,6 +15,9 @@ import { AddMemberForm } from "./add-member-form";
 import { MemberActions } from "./member-actions";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
+import { bookingOpen } from "@/lib/shoots/booking";
+import { starNumber, summarize } from "@/lib/shoots/rating";
+import { allRatings } from "@/lib/shoots/rating-data";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -37,7 +42,11 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
   const all = people ?? [];
   const list = all.filter((p) => (show === "studio" ? p.role !== "client" : show === "clients" ? p.role === "client" : show === "paused" ? !!p.paused_at : true));
   const paused = all.filter((p) => p.paused_at).length;
-  const [{ product }, faces] = await Promise.all([getBrand(), clientFaces()]);
+  const [brand, faces] = await Promise.all([getBrand(), clientFaces()]);
+  const { product } = brand;
+  // What the clients say of each videographer, where the studio works with some.
+  const ratings = bookingOpen(brand) ? (await allRatings(await agencyDb())).rows : [];
+  const fr = t.lang === "fr";
 
   return (
     <WindowPage>
@@ -64,6 +73,7 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
             <ul className="divide-y divide-line">
               {list.map((p) => {
                 const seen = lastSeen.get(p.id);
+                const rated = summarize(ratings.filter((r) => r.videographerId === p.id));
                 return (
                   <li key={p.id} className={cx("flex flex-col gap-3 px-5 py-3.5 @min-[40rem]:flex-row @min-[40rem]:items-start", p.paused_at && "opacity-75")}>
                     <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -80,6 +90,13 @@ export default async function TeamPage({ searchParams }: { searchParams: Promise
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 @min-[40rem]:pt-1">
+                      {rated && (
+                        <Link href="/shoots/ratings" className="flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[13px] font-semibold text-ink hover:bg-white/10" aria-label={t(`Rated ${starNumber(rated.overall, fr)} out of 5 by clients`, `Note des clients : ${starNumber(rated.overall, fr)} sur 5`)}>
+                          <Star size={14} fill="currentColor" strokeWidth={0} className="text-accent" aria-hidden />
+                          {starNumber(rated.overall, fr)}
+                          <span className="font-normal text-muted">({rated.count})</span>
+                        </Link>
+                      )}
                       {p.paused_at && <Badge tone="warning">{t("Paused", "En pause")}</Badge>}
                       <Badge tone={p.role === "admin" ? "accent" : "neutral"}>
                         {t(ROLE_LABEL[p.role])}

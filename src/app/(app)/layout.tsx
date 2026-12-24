@@ -10,6 +10,10 @@ import { ROLE_LABEL } from "@/lib/workflow";
 import { Desktop } from "@/components/desktop/desktop";
 import { HomeDashboard } from "@/components/home/dashboard";
 import { Wallpaper } from "@/components/shell/wallpaper";
+import { RateShoot } from "@/components/shoots/rate";
+import { bookingOpen } from "@/lib/shoots/booking";
+import { pendingRatings } from "@/lib/shoots/rating-data";
+import { agencyDb } from "@/lib/supabase/agency";
 import { getT } from "@/lib/i18n-server";
 
 // Every page here is per-user and checked against the session at request time.
@@ -22,9 +26,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // A client uses Magik OS once their onboarding is finished; until then, the setup assistant.
   if (viewer.role === "client" && (await setupPending(viewer))) redirect("/setup");
   const supabase = await createClient();
-  const [{ count }, face] = await Promise.all([
+  const clientId = viewer.role === "client" ? viewer.clientId : null;
+  const [{ count }, face, toRate] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
-    viewer.role === "client" && viewer.clientId ? clientFaces().then((f) => f.get(viewer.clientId!) ?? null) : null,
+    clientId ? clientFaces().then((f) => f.get(clientId) ?? null) : null,
+    // After a shoot, the client is asked how it went (where the studio has videographers).
+    clientId && bookingOpen(brand) ? agencyDb().then((db) => pendingRatings(db, clientId)) : [],
   ]);
   return (
     <>
@@ -42,6 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       >
         {children}
       </Desktop>
+      {clientId && <RateShoot viewerId={viewer.id} shoots={toRate} />}
     </>
   );
 }

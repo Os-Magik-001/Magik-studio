@@ -19,7 +19,6 @@ import {
   draftScriptWithClaude,
   fastTrackScript,
   launchEdit,
-  markFootageComplete,
   registerDraftVersion,
   registerFootage,
   reviseScriptWithClaude,
@@ -463,21 +462,6 @@ export function FastTrackForm({ videoId, script, footageCount, hasStrategy }: { 
 }
 
 // The videographer's last step: the edit starts as soon as this is pressed.
-export function FootageCompleteForm({ videoId, completedAt, hasFootage }: { videoId: string; completedAt: string | null; hasFootage: boolean }) {
-  const t = useT();
-  return (
-    <ActionForm action={markFootageComplete} className="flex flex-col gap-2">
-      <input type="hidden" name="videoId" value={videoId} />
-      <SubmitButton pendingText={t("Starting the edit…", "Lancement du montage…")} variant={completedAt ? "secondary" : "primary"}>
-        {completedAt ? t("Footage complete ✓ (press again after adding more)", "Images complètes ✓ (appuyez de nouveau après en avoir ajouté)") : t("All footage is in: start the edit", "Toutes les images sont là : lancer le montage")}
-      </SubmitButton>
-      <p className="text-xs text-muted">
-        {hasFootage ? t("The edit engine starts right away with the scriptwriter's edit prompt.", "Le moteur de montage démarre aussitôt avec le prompt de montage du scénariste.") : t("Upload or link the footage first.", "Téléversez ou liez d'abord les images.")}
-      </p>
-    </ActionForm>
-  );
-}
-
 export function DeliverButton({ videoId }: { videoId: string }) {
   const t = useT();
   return (

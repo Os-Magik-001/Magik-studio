@@ -1887,3 +1887,285 @@ a.prod-phone:hover {
     animation: none;
   }
 }
+
+/* The footage of a shoot, video by video (components/shoots/drop): the list of videos, each a
+   place to drop files, and the two ways to hand them over. */
+.drop-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin-inline: -20px;
+  padding: 4px 20px 8px;
+  scrollbar-width: none;
+}
+.drop-list::-webkit-scrollbar {
+  display: none;
+}
+.drop-line {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 14px;
+  padding: 5px;
+  border-radius: 24px;
+  text-align: left;
+  transition:
+    background-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease),
+    transform 0.3s var(--ease-spring);
+}
+.drop-words {
+  display: none;
+}
+.drop-line:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.drop-line[aria-current] {
+  background-color: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.drop-line[data-over] {
+  background-color: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  transform: scale(1.03);
+}
+.drop-line > * {
+  pointer-events: none;
+}
+.drop-number {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background-color: rgba(255, 255, 255, 0.08);
+  background-image: radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.24), transparent 62%);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 10px 22px -14px rgba(0, 0, 0, 0.8);
+}
+.drop-number[data-state="some"] {
+  color: var(--accent-ink);
+  background-color: var(--accent);
+  background-image: radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.6), transparent 62%);
+}
+.drop-number[data-state="done"] {
+  color: var(--success-ink);
+  background-color: var(--success);
+  background-image: radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.55), transparent 62%);
+}
+@container (min-width: 56rem) {
+  .drop-list {
+    flex-direction: column;
+    gap: 4px;
+    overflow: visible;
+    margin-inline: 0;
+    padding: 0;
+  }
+  .drop-line {
+    padding: 9px 14px 9px 9px;
+  }
+  .drop-words {
+    display: block;
+  }
+}
+.drop-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 268px;
+  padding: 22px;
+  border-radius: 30px;
+  transition:
+    box-shadow 0.2s var(--ease),
+    transform 0.3s var(--ease-spring);
+}
+.drop-tile[data-over] {
+  transform: scale(1.02);
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    0 30px 60px -30px rgb(var(--accent-rgb) / 0.6);
+}
+button.drop-tile > * {
+  pointer-events: none;
+}
+.drop-well {
+  display: flex;
+  width: 100%;
+  min-height: 104px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 20px;
+  border-radius: 20px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.26);
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-2);
+  transition:
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+}
+button.drop-tile:hover .drop-well,
+.drop-tile[data-over] .drop-well {
+  color: var(--ink);
+  border-color: rgba(255, 255, 255, 0.5);
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Once files are in, "that's all" stays in sight at the foot of the page. */
+.drop-bar {
+  position: sticky;
+  z-index: 5;
+  bottom: 14px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px;
+  border-radius: 36px;
+  background-color: rgba(44, 44, 48, 0.96);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 22px 44px -22px rgba(0, 0, 0, 0.8);
+}
+/* After a shoot, how it went (components/shoots/rate): one question at a time over the desktop. */
+.rate-veil {
+  background-color: rgba(8, 8, 10, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  animation: fade-in 0.3s var(--ease) both;
+}
+.rate-card {
+  width: min(480px, 100%);
+  margin-block: auto;
+  padding: 18px 24px 26px;
+  border-radius: 40px;
+  overflow: hidden;
+  background-color: rgba(36, 36, 40, 0.95);
+  background-image:
+    radial-gradient(90% 46% at 50% 0%, rgb(var(--accent-rgb) / 0.2), transparent 78%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.01));
+  animation: rate-rise 0.55s var(--ease-spring) both;
+}
+@keyframes rate-rise {
+  from { opacity: 0; transform: translateY(34px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes rate-page {
+  from { opacity: 0; transform: translateX(26px); }
+  to { opacity: 1; transform: none; }
+}
+.rate-page {
+  animation: rate-page 0.38s var(--ease) both;
+}
+.rate-dot {
+  width: 20px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background-color 0.3s var(--ease);
+}
+.rate-dot[data-on] {
+  background: var(--accent);
+}
+.rate-face {
+  display: inline-flex;
+  margin-top: 6px;
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 6px rgba(255, 255, 255, 0.07),
+    0 18px 44px -14px rgb(var(--accent-rgb) / 0.6);
+}
+.rate-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 138px;
+  padding: 18px 8px 14px;
+  border-radius: 26px;
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--ink);
+  transition:
+    transform 0.3s var(--ease-spring),
+    background-color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
+}
+.rate-tile:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+.rate-tile:active {
+  transform: scale(0.95);
+}
+.rate-tile[aria-pressed="true"] {
+  transform: scale(1.03);
+  box-shadow:
+    inset 0 0 0 2px var(--tint),
+    0 20px 40px -22px var(--tint);
+}
+.rate-star {
+  width: clamp(50px, 15vw, 64px);
+  aspect-ratio: 1;
+  padding: 6px;
+  color: rgba(255, 255, 255, 0.15);
+  transition:
+    color 0.18s var(--ease),
+    transform 0.35s var(--ease-spring);
+}
+.rate-star > svg {
+  width: 100%;
+  height: 100%;
+}
+.rate-star[data-lit] {
+  color: var(--accent);
+  transform: scale(1.06);
+  transition-delay: calc(var(--i) * 26ms);
+}
+.rate-star[data-lit] > svg {
+  filter: drop-shadow(0 6px 14px rgb(var(--accent-rgb) / 0.45));
+}
+.rate-star:active {
+  transform: scale(0.86);
+}
+.rate-done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 116px;
+  height: 116px;
+  border-radius: 999px;
+  color: var(--success-ink);
+  background-color: var(--success);
+  background-image: radial-gradient(90% 70% at 30% 0%, rgba(255, 255, 255, 0.6), transparent 62%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    0 30px 60px -24px var(--success);
+  animation: prod-pop 0.6s var(--ease-spring) both;
+}
+@media (max-width: 420px) {
+  .rate-card {
+    padding: 14px 16px 22px;
+    border-radius: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rate-veil,
+  .rate-card,
+  .rate-page,
+  .rate-done {
+    animation: none;
+  }
+}

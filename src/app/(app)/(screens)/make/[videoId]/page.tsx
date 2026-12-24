@@ -70,7 +70,7 @@ export default async function MadeVideoPage({ params }: { params: Promise<{ vide
               <span className="min-w-0 flex-1 truncate text-ink" title={f.file_name}>
                 {f.file_name}
               </span>
-              <span className="text-muted">{formatBytes(f.size_bytes)}</span>
+              <span className="text-muted">{formatBytes(f.size_bytes, t.lang)}</span>
               {f.drive_url ? (
                 <a href={f.drive_url} target="_blank" rel="noreferrer" className={buttonClass("ghost", "sm")} aria-label={t(`Open ${f.file_name} in Google Drive`, `Ouvrir ${f.file_name} dans Google Drive`)}>
                   <ExternalLink size={14} />
