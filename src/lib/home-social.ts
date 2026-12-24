@@ -30,7 +30,6 @@ export type SocialScope = {
   name: string;
   face: string | null;
   kinds: Kind[];
-  sample: boolean;
   // A sign-in has ended: the numbers have stopped.
   ended: boolean;
   labels: string[];
@@ -49,7 +48,7 @@ const socialPages = cache(async (agencyId: string) => {
     .eq("active", true)
     .order("created_at")
     .limit(300);
-  const pages = (data ?? []).filter((a) => isKind(a.kind) && KIND[a.kind].social).map((a) => ({ ...a, kind: a.kind as Kind, sample: false }) satisfies AccountRow);
+  const pages = (data ?? []).filter((a) => isKind(a.kind) && KIND[a.kind].social).map((a) => ({ ...a, kind: a.kind as Kind }) satisfies AccountRow);
   return { pages, faces: pages.length ? await pagePictures(agencyId, pages) : new Map<string, string>() };
 });
 
@@ -65,7 +64,7 @@ export async function socialHome(viewer: Viewer): Promise<SocialHome> {
   const connections: Connection[] = (signIns ?? []).map((c) => ({ id: c.id, provider: c.provider as Provider, label: c.label, status: c.status, error: c.error, createdAt: c.created_at }));
   const signIn = new Map(connections.map((c) => [c.id, c]));
   const groups = [{ id: null as string | null, name: t("The studio", "Le studio") }, ...(clients ?? [])]
-    .map((c) => ({ ...c, accounts: pages.filter((p) => p.client_id === c.id).map((p) => ({ ...p, sample: signIn.get(p.connection_id)?.provider === "sample" })) }));
+    .map((c) => ({ ...c, accounts: pages.filter((p) => p.client_id === c.id) }));
   const connected = groups.filter((g) => g.accounts.length);
   const missing = groups.filter((g) => g.id && !g.accounts.length).map((g) => ({ id: g.id!, name: g.name, face: pictures.get(g.id!) ?? null }));
   if (!connected.length) return { scopes: [], missing, meta: true };
@@ -102,7 +101,6 @@ export async function socialHome(viewer: Viewer): Promise<SocialHome> {
         name: g.name,
         face: (g.id && pictures.get(g.id)) || faceOf(g.accounts, faces),
         kinds: order.filter((k) => g.accounts.some((a) => a.kind === k)) as Kind[],
-        sample: g.accounts.some((a) => a.sample),
         ended: g.accounts.some((a) => signIn.get(a.connection_id)?.status === "expired"),
         labels: period.map((d) => shortDay(d, t.lang)),
         views: await Promise.all([view(g.accounts, null), ...apart.map((a) => view([a], a))]),

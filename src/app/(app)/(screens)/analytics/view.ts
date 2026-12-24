@@ -13,6 +13,8 @@ export type Ctx = {
   // "studio" or a client's id, as the address carries it.
   scope: string;
   canManage: boolean;
+  // Made-up numbers, for whoever asked to see an example.
+  example: boolean;
   // The one page picked in Overview and Content, if any; and each page's own picture.
   page?: string;
   faces: Map<string, string>;

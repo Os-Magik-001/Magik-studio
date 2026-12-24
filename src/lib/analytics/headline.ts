@@ -29,6 +29,9 @@ export type Headline = {
   lines: { page: string | null; values: (number | null)[] }[];
 };
 
+// Whether there is anything to show: pages just connected, or ones that never gave a number, have none.
+export const hasNumbers = (list: Headline[]) => list.some((h) => h.value !== null || h.gained !== null || h.lines.some((line) => has(line.values)));
+
 // `apart`: a curve per page; else one for all. Numbers no page gives are left out.
 export function headlines(index: DayIndex, accounts: AccountRow[], end: string, days: number, keys: HeadlineKey[], apart: boolean): Headline[] {
   const ids = accounts.map((a) => a.id);

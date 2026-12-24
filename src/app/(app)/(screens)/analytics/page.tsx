@@ -1,12 +1,12 @@
-import { requireApp } from "@/lib/brand-server";
+import { getBrand, requireApp } from "@/lib/brand-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Info, Settings2, TriangleAlert } from "lucide-react";
+import { Eye, Info, Settings2, TriangleAlert } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { siteOrigin } from "@/lib/invites";
 import { appKeys } from "@/lib/analytics/apps";
-import { loadBoard } from "@/lib/analytics/board";
+import { exampleBoard, loadBoard } from "@/lib/analytics/board";
 import { canManage, resolveScope, syncSoon } from "@/lib/analytics/connect";
 import { freshness, loadScopes } from "@/lib/analytics/data";
 import { readingNote } from "@/lib/analytics/http";
@@ -18,13 +18,15 @@ import { LinkButton, PageHeader, cx } from "@/components/ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LocalDate } from "@/components/local-date";
 import { SegmentedNav } from "@/components/segmented";
+import { NoStats } from "@/components/analytics/no-stats";
 import { WindowPage } from "@/components/desktop/window-page";
 import { Audience } from "./audience";
 import { ConnectRows } from "./connect-cards";
 import { Content } from "./content";
+import { ExampleNote } from "./example-note";
 import { Overview } from "./overview";
 import { Plan } from "./plan";
-import { RefreshButton, RemoveSample, SampleButton, ScopePicker } from "./tools";
+import { RefreshButton, ScopePicker } from "./tools";
 import { TABS, type Ctx, type Tab } from "./view";
 import { Website } from "./website";
 
@@ -35,7 +37,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // The Analytics app: how a client's pages (or the studio's own) are doing on Instagram,
 // Facebook, YouTube, their website and Google, what to do about it, and the week's posting plan.
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ for?: string; tab?: string; days?: string; p?: string; connect?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ for?: string; tab?: string; days?: string; p?: string; connect?: string; example?: string }> }) {
   await requireApp("analytics");
   const viewer = await requireRole("admin", "editor", "client");
   const q = await searchParams;
@@ -46,7 +48,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const wanted = q.for ?? (scopes && !scopes.studio ? scopes.clients.find((c) => c.pages)?.id : undefined);
   const scope = await resolveScope(viewer, wanted);
   if (!scope) notFound();
-  const [board, keys] = await Promise.all([loadBoard(scope, t.lang), appKeys(viewer.agencyId)]);
+  const [own, keys] = await Promise.all([loadBoard(scope, t.lang), appKeys(viewer.agencyId)]);
+  // The example lives in the address only: nothing is stored, and a connected page always wins.
+  const example = q.example === "1" && viewer.role === "admin" && !own.accounts.length;
+  const board = example ? exampleBoard(scope, scope.name ?? (await getBrand()).studio, t.lang) : own;
   const ready = { meta: { on: !!keys.meta, own: !!keys.meta?.own }, google: { on: !!keys.google, own: !!keys.google?.own } };
   const manage = canManage(viewer, scope);
   const at = scopeParam(scope);
@@ -57,18 +62,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const tabs = TABS.filter((x) => (x.key === "website" ? kinds.has("website") || kinds.has("search") : x.key === "overview" ? true : social));
   const tab: Tab = tabs.find((x) => x.key === q.tab)?.key ?? "overview";
   const link = (patch: Record<string, string | undefined>) => {
-    const next = { for: at, tab, days: String(days), p: q.p, ...patch };
+    const next = { for: at, tab, days: String(days), p: q.p, example: example ? "1" : undefined, ...patch };
     const query = Object.entries(next).filter(([k, v]) => v !== undefined && !(k === "p" && next.tab !== "content" && next.tab !== "overview"));
     return `/analytics?${new URLSearchParams(query as [string, string][])}`;
   };
   const faces = await pagePictures(viewer.agencyId, board.active);
-  const ctx: Ctx = { board, days, role: viewer.role, scope: at, canManage: manage, page: q.p, faces, link, t };
+  const ctx: Ctx = { board, days, role: viewer.role, scope: at, canManage: manage, example, page: q.p, faces, link, t };
 
   // Numbers a few hours old are read again while the person looks at them.
   const fresh = freshness(board.accounts, board.connections);
   if (fresh.stale && !fresh.busy) syncSoon(await siteOrigin(), viewer.agencyId, scope.clientId, STALE_MS);
 
-  const sample = board.active.some((a) => a.sample);
   const expired = board.connections.filter((c) => c.status === "expired");
   const failing = board.active.filter((a) => a.sync_error);
 
@@ -79,9 +83,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <div aria-hidden className="lg-aurora" />
       <PageHeader
         title={t("Analytics", "Statistiques")}
-        description={board.active.length ? undefined : t("Your numbers, what to do next, and a posting plan.", "Vos chiffres, quoi faire ensuite et un plan de publication.")}
         actions={
-          board.accounts.length ? (
+          own.accounts.length ? (
             <>
               {board.active.length > 0 && <RefreshButton scope={at} />}
               <LinkButton href={`/analytics/pages?for=${at}`} variant="secondary">
@@ -92,13 +95,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         }
       />
 
+      {example && <ExampleNote leave={`/analytics?for=${at}`} />}
       {q.connect === "done" && (
         <Notice tone="good">{t("Connected. Your numbers arrive in about a minute.", "Connecté. Vos chiffres arrivent dans une minute environ.")}</Notice>
-      )}
-      {sample && (
-        <Notice tone="info" action={viewer.role === "admin" ? <RemoveSample scope={at} /> : undefined}>
-          {t("Example numbers, not real.", "Chiffres d'exemple, pas réels.")}
-        </Notice>
       )}
       {expired.length > 0 && (
         <Notice tone="warn" action={manage ? <LinkButton href={`/analytics/pages?for=${at}`} size="sm" variant="secondary">{t("Connect again", "Reconnecter")}</LinkButton> : undefined}>
@@ -119,14 +118,24 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
       {board.accounts.length === 0 ? (
         <div className="flex max-w-[860px] flex-col gap-4">
-          <h2 className="text-[17px] font-semibold text-ink">{staff ? (scope.clientId ? t(`Connect ${scope.name}'s pages`, `Connecter les pages de ${scope.name}`) : t("Connect the studio's pages", "Connecter les pages du studio")) : t("Connect your pages", "Connectez vos pages")}</h2>
+          <section className="lg rounded-[28px]">
+            <NoStats
+              action={
+                viewer.role === "admin" ? (
+                  <LinkButton href={link({ example: "1" })} variant="secondary">
+                    <Eye size={15} aria-hidden /> {t("See an example", "Voir un exemple")}
+                  </LinkButton>
+                ) : undefined
+              }
+            >
+              {!staff
+                ? t("Your pages aren't connected yet.", "Vos pages ne sont pas encore connectées.")
+                : scope.clientId
+                  ? t(`${scope.name} hasn't connected any pages yet.`, `${scope.name} n'a pas encore connecté ses pages.`)
+                  : t("The studio's pages aren't connected yet.", "Les pages du studio ne sont pas encore connectées.")}
+            </NoStats>
+          </section>
           <ConnectRows scope={at} canManage={manage} isManager={viewer.role === "admin"} connections={board.connections} ready={ready} />
-          {viewer.role === "admin" && (
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <span className="text-[13px] text-muted">{t("Just looking?", "Simple curiosité ?")}</span>
-              <SampleButton scope={at} />
-            </div>
-          )}
         </div>
       ) : board.active.length === 0 ? (
         <section className="lg rounded-[24px] p-8 text-center">
@@ -154,7 +163,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               ))}
             </nav>
             <p className="ml-auto text-[12.5px] text-muted">
-              {fresh.busy ? t("Updating…", "Mise à jour…") : fresh.latest ? <LocalDate value={fresh.latest} preset="short" prefix={t("Updated ", "Mis à jour ")} /> : null}
+              {example ? null : fresh.busy ? t("Updating…", "Mise à jour…") : fresh.latest ? <LocalDate value={fresh.latest} preset="short" prefix={t("Updated ", "Mis à jour ")} /> : null}
             </p>
           </div>
           {fresh.busy && <AutoRefresh seconds={5} />}

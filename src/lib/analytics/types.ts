@@ -6,12 +6,12 @@ import { l, type L } from "@/lib/i18n";
 
 export const KINDS = ["instagram", "facebook", "youtube", "website", "search"] as const;
 export type Kind = (typeof KINDS)[number];
-export type Provider = "meta" | "google" | "sample";
+export type Provider = "meta" | "google";
 
 // The colour a page keeps in every chart. The order is the one the palette was checked in
 // (colour-blind safe side by side on the windows' dark glass): don't reorder or add without
 // checking again. Names in English and French: show them with t().
-export const KIND: Record<Kind, { name: L; color: string; social: boolean; provider: Exclude<Provider, "sample">; audience: L }> = {
+export const KIND: Record<Kind, { name: L; color: string; social: boolean; provider: Provider; audience: L }> = {
   instagram: { name: l("Instagram", "Instagram"), color: "#d55181", social: true, provider: "meta", audience: l("followers", "abonnés") },
   facebook: { name: l("Facebook", "Facebook"), color: "#3987e5", social: true, provider: "meta", audience: l("followers", "abonnés") },
   youtube: { name: l("YouTube", "YouTube"), color: "#d95926", social: true, provider: "google", audience: l("subscribers", "abonnés") },
@@ -151,7 +151,6 @@ export type AccountRow = {
   synced_at: string | null;
   sync_error: string | null;
   sync_started_at: string | null;
-  sample: boolean;
 };
 
 export type DayRow = { account_id: string; day: string; metrics: DayMetrics };

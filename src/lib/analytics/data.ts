@@ -27,12 +27,11 @@ export async function loadPages(scope: Scope): Promise<{ accounts: AccountRow[];
     connectionsQuery = connectionsQuery.is("client_id", null);
   }
   const [{ data: accounts }, { data: connections }] = await Promise.all([accountsQuery, connectionsQuery]);
-  const provider = new Map((connections ?? []).map((c) => [c.id, c.provider]));
   const order = Object.keys(KIND);
   return {
     accounts: (accounts ?? [])
       .filter((a) => isKind(a.kind))
-      .map((a) => ({ ...a, kind: a.kind as AccountRow["kind"], sample: provider.get(a.connection_id) === "sample" }))
+      .map((a) => ({ ...a, kind: a.kind as AccountRow["kind"] }))
       .sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)),
     connections: (connections ?? []).map((c) => ({ id: c.id, provider: c.provider as Provider, label: c.label, status: c.status, error: c.error, createdAt: c.created_at })),
   };

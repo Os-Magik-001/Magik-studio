@@ -14,7 +14,7 @@ import { Card, CardHeader, LinkButton, PageHeader, cx } from "@/components/ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { WindowPage } from "@/components/desktop/window-page";
 import { ConnectRows } from "../connect-cards";
-import { PagesForm, RemoveSample, SampleButton } from "../tools";
+import { PagesForm } from "../tools";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -49,8 +49,6 @@ export default async function AnalyticsPagesPage({ searchParams }: { searchParam
   const manage = canManage(viewer, scope);
   const at = scopeParam(scope);
   const outcome = q.connect ? OUTCOME[q.connect] : undefined;
-  const sample = connections.some((c) => c.provider === "sample");
-  const real = accounts.filter((a) => !a.sample);
   const fresh = freshness(accounts, connections);
 
   return (
@@ -77,30 +75,23 @@ export default async function AnalyticsPagesPage({ searchParams }: { searchParam
       {fresh.busy && <AutoRefresh seconds={5} />}
 
       <div className="flex flex-col gap-5">
-        <ConnectRows scope={at} canManage={manage} isManager={viewer.role === "admin"} connections={connections.filter((c) => c.provider !== "sample")} ready={ready} />
+        <ConnectRows scope={at} canManage={manage} isManager={viewer.role === "admin"} connections={connections} ready={ready} />
 
-        {real.length > 0 && (
+        {accounts.length > 0 && (
           <Card>
             <CardHeader title={t("Your pages", "Vos pages")} description={manage ? t("Tick the ones to follow.", "Cochez celles à suivre.") : undefined} />
             <div className="p-5">
               {manage ? (
-                <PagesForm scope={at} zone={zoneOf(accounts)} pages={real.map((a) => ({ id: a.id, kind: a.kind, name: a.name, handle: a.handle, picture: a.picture_url, active: a.active, followers: a.followers, error: readingNote(a.sync_error, t.lang) }))} />
+                <PagesForm scope={at} zone={zoneOf(accounts)} pages={accounts.map((a) => ({ id: a.id, kind: a.kind, name: a.name, handle: a.handle, picture: a.picture_url, active: a.active, followers: a.followers, error: readingNote(a.sync_error, t.lang) }))} />
               ) : (
                 <ul className="flex flex-col gap-1.5 text-[13.5px] text-ink-2">
-                  {real.filter((a) => a.active).map((a) => (
+                  {accounts.filter((a) => a.active).map((a) => (
                     <li key={a.id}>{a.name}</li>
                   ))}
                 </ul>
               )}
             </div>
           </Card>
-        )}
-
-        {viewer.role === "admin" && (
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[13px] text-muted">{sample ? t("Example numbers are showing.", "Des chiffres d'exemple sont affichés.") : t("Just looking?", "Simple curiosité ?")}</span>
-            {sample ? <RemoveSample scope={at} /> : <SampleButton scope={at} />}
-          </div>
         )}
       </div>
     </WindowPage>

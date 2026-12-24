@@ -1,12 +1,14 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Viewer } from "@/lib/auth";
+import { getBrand } from "@/lib/brand-server";
 import { median, place, score, within } from "./compute";
 import { resolveScope } from "./connect";
-import { asPost, lastDay, loadPages, POST_COLUMNS, zoneOf } from "./data";
+import { asPost, lastDay, loadPages, POST_COLUMNS, zoneOf, type StoredPost } from "./data";
 import { pagePictures, postPictures } from "./pictures";
+import { exampleNumbers, exampleScope, isExample } from "./sample";
 import { addDays, daysBetween, daysEnding } from "./time";
-import type { PostMetrics, Standing } from "./types";
+import type { AccountRow, PostMetrics, PostRow, Scope, Standing } from "./types";
 
 // One post on its own: its numbers, how it grew since it went out, and what the page's usual
 // post of that kind does.
@@ -37,7 +39,14 @@ function byAge(posted: string, history: Standing[], length: number): Growth {
   return out;
 }
 
-export async function loadPost(viewer: Viewer, id: string) {
+type Kept = { row: PostRow; history: Standing[] };
+// `alike`: the page's posts of the same kind that went out between two instants.
+type Source = { scope: Scope; accounts: AccountRow[]; account: AccountRow; one: Kept; alike: (from: string, to: string) => Promise<Kept[]> };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function storedPost(viewer: Viewer, id: string): Promise<Source | null> {
+  if (!UUID.test(id)) return null;
   const supabase = await createClient();
   // Through the person's own access: a post they can't see isn't found.
   const { data: found } = await supabase.from("analytics_posts").select(`${POST_COLUMNS}, history, analytics_accounts(client_id)`).eq("id", id).maybeSingle();
@@ -47,27 +56,56 @@ export async function loadPost(viewer: Viewer, id: string) {
   const { accounts } = await loadPages(scope);
   const account = accounts.find((a) => a.id === found.account_id);
   if (!account) return null;
+  const kept = ({ history, ...row }: StoredPost & { history: unknown }): Kept => ({ row: asPost(row), history: standings(history) });
+  return {
+    scope,
+    accounts,
+    account,
+    one: kept(found),
+    alike: async (from, to) => {
+      const { data } = await supabase.from("analytics_posts").select(`${POST_COLUMNS}, history`).eq("account_id", account.id).eq("kind", found.kind).gte("posted_at", from).lte("posted_at", to).order("posted_at", { ascending: false }).limit(400);
+      return (data ?? []).map(kept);
+    },
+  };
+}
+
+// A post of the example: only for a manager, and only while no real page is connected.
+async function examplePost(viewer: Viewer, id: string): Promise<Source | null> {
+  if (viewer.role !== "admin") return null;
+  const scope = await resolveScope(viewer, exampleScope(id));
+  if (!scope || (await loadPages(scope)).accounts.length) return null;
+  const { accounts, numbers, histories } = exampleNumbers(scope, scope.name ?? (await getBrand()).studio);
+  const all = numbers.posts.map((row): Kept => ({ row, history: histories.get(row.id) ?? [] }));
+  const one = all.find((p) => p.row.id === id);
+  const account = accounts.find((a) => a.id === one?.row.account_id);
+  if (!one || !account) return null;
+  return {
+    scope,
+    accounts,
+    account,
+    one,
+    alike: async (from, to) => all.filter(({ row }) => row.account_id === account.id && row.kind === one.row.kind && Date.parse(row.posted_at) >= Date.parse(from) && Date.parse(row.posted_at) <= Date.parse(to)),
+  };
+}
+
+export async function loadPost(viewer: Viewer, id: string) {
+  const example = isExample(id);
+  const source = await (example ? examplePost(viewer, id) : storedPost(viewer, id));
+  if (!source) return null;
+  const { scope, accounts, account, one } = source;
 
   const zone = zoneOf(accounts.filter((a) => a.active));
   const zones = new Map([[account.id, zone]]);
-  const [post] = place([asPost(found)], zones);
+  const [post] = place([one.row], zones);
   const end = lastDay(zone);
 
   // The posts it is read against: the same page and kind, over the last 90 days (or the 90 days
   // up to it, for an older one).
   const until = daysBetween(post.day, end) < 90 ? end : post.day;
   const window = daysEnding(until, 90);
-  const { data: others } = await supabase
-    .from("analytics_posts")
-    .select(`${POST_COLUMNS}, history`)
-    .eq("account_id", account.id)
-    .eq("kind", post.kind)
-    .gte("posted_at", `${addDays(window[0], -1)}T00:00:00Z`)
-    .lte("posted_at", `${addDays(until, 2)}T00:00:00Z`)
-    .order("posted_at", { ascending: false })
-    .limit(400);
-  const histories = new Map((others ?? []).map((o) => [o.id, standings(o.history)]));
-  const peers = within(place((others ?? []).map(asPost), zones), window);
+  const others = await source.alike(`${addDays(window[0], -1)}T00:00:00Z`, `${addDays(until, 2)}T00:00:00Z`);
+  const histories = new Map(others.map((o) => [o.row.id, o.history]));
+  const peers = within(place(others.map((o) => o.row), zones), window);
   const enough = peers.length >= FEW;
   const settledUsual = (key: keyof PostMetrics) => {
     const values = peers.map((p) => p.metrics[key]).filter((v): v is number => typeof v === "number");
@@ -77,7 +115,7 @@ export async function loadPost(viewer: Viewer, id: string) {
   const placed = enough && peers.some((p) => p.id === post.id) ? { at: 1 + peers.filter((p) => score(p) > score(post)).length, of: peers.length } : null;
 
   // How it grew, with the usual post of the same age beside it.
-  const history = standings(found.history);
+  const history = one.history;
   const age = Math.max(0, ...history.map((s) => daysBetween(post.day, s.d)));
   const length = Math.min(GROWTH_DAYS, age) + 1;
   const grown = byAge(post.day, history, length);
@@ -108,6 +146,7 @@ export async function loadPost(viewer: Viewer, id: string) {
     post,
     account,
     scope,
+    example,
     picture: pictures.get(post.id) ?? null,
     face: faces.get(account.id) ?? null,
     peers: peers.length,

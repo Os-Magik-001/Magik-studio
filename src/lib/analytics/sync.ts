@@ -7,7 +7,6 @@ import { ProviderError, inBatches } from "./http";
 import { googleAccess, readSearch, readWebsite, readYouTube, type GoogleKeys } from "./google";
 import { freshPictures, readFacebook, readInstagram, type MetaKeys } from "./meta";
 import { keepPictures } from "./pictures";
-import { sampleReading } from "./sample";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { unseal } from "./secrets";
 import { addDays, dayIn, today, validZone } from "./time";
@@ -128,7 +127,6 @@ async function read(account: Account, connection: Connection, round: Round): Pro
   // failed or came back with a warning, so the days it missed arrive once the cause is fixed.
   const firstTime = !account.synced_at || !!account.sync_error;
   const kind = account.kind as Kind;
-  if (connection.provider === "sample") return sampleReading(kind, account.external_id, account.timezone, account.followers);
   if (connection.provider === "google") {
     const keys = unseal<GoogleKeys>(connection.secrets);
     if (!keys?.refresh) throw new ProviderError("Google's access is missing. Connect Google again.", { expired: true });

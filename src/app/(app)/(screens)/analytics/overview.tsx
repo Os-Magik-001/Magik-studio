@@ -2,11 +2,12 @@ import Link from "next/link";
 import { ArrowRight, LayoutGrid, Sparkles, Trophy } from "lucide-react";
 import { HeadlineBoard } from "@/components/analytics/insights";
 import { Delta, IconChip, NumberTable, PageName, Panel, StatTile, TinySpark } from "@/components/analytics/figures";
+import { NoStats } from "@/components/analytics/no-stats";
 import { PostTile } from "@/components/analytics/posts";
 import { postCards } from "@/lib/analytics/cards";
 import { periods, score, series, total, within } from "@/lib/analytics/compute";
 import { numbers } from "@/lib/analytics/format";
-import { headlines } from "@/lib/analytics/headline";
+import { hasNumbers, headlines } from "@/lib/analytics/headline";
 import { daysEnding, shortDay } from "@/lib/analytics/time";
 import { TONE } from "@/lib/analytics/tones";
 import { KIND } from "@/lib/analytics/types";
@@ -47,7 +48,12 @@ export async function Overview({ ctx }: { ctx: Ctx }) {
     <div className="flex flex-col gap-5">
       {social.length > 1 && <PageChips ctx={ctx} pages={social} chosen={chosen?.id} />}
 
-      {numbersNow.length > 0 && (
+      {social.length > 0 && !hasNumbers(numbersNow) && (
+        <section className="lg rounded-[26px]">
+          <NoStats title={t("No stats yet", "Aucune statistique pour l'instant")}>{t("The first numbers appear here as soon as they arrive.", "Les premiers chiffres s'affichent ici dès qu'ils arrivent.")}</NoStats>
+        </section>
+      )}
+      {hasNumbers(numbersNow) && (
         <section className="lg rounded-[26px] p-4 @min-[40rem]:p-5">
           <HeadlineBoard
             headlines={numbersNow}

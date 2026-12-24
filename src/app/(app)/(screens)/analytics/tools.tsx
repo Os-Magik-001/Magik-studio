@@ -7,7 +7,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button, Select } from "@/components/ui";
 import { useHydrated } from "@/components/local-date";
 import { useT } from "@/components/i18n";
-import { addSample, disconnect, planToCalendar, refreshNumbers, removeSample, savePages } from "@/app/actions/analytics";
+import { disconnect, planToCalendar, refreshNumbers, savePages } from "@/app/actions/analytics";
 import { full } from "@/lib/analytics/format";
 import { KIND, type Kind } from "@/lib/analytics/types";
 
@@ -20,11 +20,6 @@ const browserZone = () => {
     return "UTC";
   }
 };
-
-// The person's time zone, once the page is live (the server doesn't know it).
-function useZone() {
-  return useHydrated() ? browserZone() : "UTC";
-}
 
 // Leaves for Meta or Google to sign in; the answer comes back to the Pages screen.
 export function ConnectButton({ provider, scope, children, variant = "primary" }: { provider: "meta" | "google"; scope: string; children: ReactNode; variant?: "primary" | "secondary" }) {
@@ -106,32 +101,6 @@ export function PlanToCalendar({ scope }: { scope: string }) {
       <input type="hidden" name="for" value={scope} />
       <SubmitButton pendingText={t("Adding…", "Ajout…")}>
         <CalendarPlus size={15} aria-hidden /> {t("Add this week to my calendar", "Ajouter la semaine à mon calendrier")}
-      </SubmitButton>
-    </ActionForm>
-  );
-}
-
-export function SampleButton({ scope }: { scope: string }) {
-  const t = useT();
-  const zone = useZone();
-  return (
-    <ActionForm action={addSample} className="[&>p]:text-left">
-      <input type="hidden" name="for" value={scope} />
-      <input type="hidden" name="zone" value={zone} />
-      <SubmitButton variant="secondary" pendingText={t("Preparing the example…", "Préparation de l'exemple…")}>
-        {t("See an example", "Voir un exemple")}
-      </SubmitButton>
-    </ActionForm>
-  );
-}
-
-export function RemoveSample({ scope }: { scope: string }) {
-  const t = useT();
-  return (
-    <ActionForm action={removeSample} className="[&>p]:mt-0">
-      <input type="hidden" name="for" value={scope} />
-      <SubmitButton variant="secondary" size="sm" pendingText={t("Removing…", "Retrait…")}>
-        {t("Remove the example", "Retirer l'exemple")}
       </SubmitButton>
     </ActionForm>
   );

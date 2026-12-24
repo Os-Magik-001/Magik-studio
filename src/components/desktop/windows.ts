@@ -226,9 +226,13 @@ const GEOMETRY = "magik.geometry.v2";
 // minimized in the Dock and load when they're opened again.
 type Saved = Pick<Win, "id" | "appId" | "doc" | "path" | "title" | "x" | "y" | "w" | "h" | "zoom" | "z">;
 
+// The example of Analytics is only there while someone looks at it: at the next visit, its window
+// shows the real numbers.
+const lasting = (path: string) => (path.startsWith("/analytics/posts/example~") ? "/analytics" : path.startsWith("/analytics?") ? path.replace(/([?&])example=1(&|$)/, (_m, a: string, b: string) => (b ? a : "")) : path);
+
 export function saveSession(userId: string, wins: Win[]) {
   try {
-    const saved: Saved[] = wins.slice(-16).map(({ id, appId, doc, path, title, x, y, w, h, zoom, z }) => ({ id, appId, doc, path, title, x, y, w, h, zoom, z }));
+    const saved: Saved[] = wins.slice(-16).map(({ id, appId, doc, path, title, x, y, w, h, zoom, z }) => ({ id, appId, doc, path: lasting(path), title, x, y, w, h, zoom, z }));
     localStorage.setItem(`${SESSION}.${userId}`, JSON.stringify(saved));
   } catch {}
 }

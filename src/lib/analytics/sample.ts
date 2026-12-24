@@ -1,11 +1,13 @@
 import "server-only";
 import { addDays, daysBetween, daysEnding, instantAt, today, weekdayOf } from "./time";
-import type { AgeRow, DayMetrics, Found, Kind, LabelRow, OnlineRow, PageRow, PostKind, QueryRow, ReadPost, Reading, SourceRow, Standing } from "./types";
-import { PERIODS } from "./types";
+import type { Numbers } from "./data";
+import type { AccountRow, AgeRow, DayMetrics, Found, Kind, LabelRow, OnlineRow, PageRow, PostKind, QueryRow, ReadPost, Reading, Scope, SourceRow, Standing } from "./types";
+import { PERIODS, scopeParam } from "./types";
 
 // Example numbers, so a studio manager can see the Analytics app filled in before any real page
-// is connected (and so the app can be tested). They are made up, the same every time for a given
-// page, and always marked as an example in the app.
+// is connected. They are made up, the same every time for a given page, and always marked as an
+// example. They are worked out when someone presses "See an example" and never stored: nothing
+// else in the app can take them for a client's own numbers.
 
 const SPAN = 200;
 
@@ -28,7 +30,7 @@ function rng(seed: string) {
 
 const slug = (name: string) => name.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "").slice(0, 24) || "yourbrand";
 
-export function sampleAccounts(name: string): Found[] {
+function sampleAccounts(name: string): Found[] {
   const s = slug(name);
   return [
     { kind: "instagram", externalId: `sample-ig-${s}`, name, handle: `@${s}`, url: null, followers: 8420 },
@@ -157,7 +159,7 @@ function social(kind: "instagram" | "facebook" | "youtube", seed: string, zone: 
 
 const share = (rows: [string, number][], total: number): LabelRow[] => rows.map(([label, part]) => ({ label, value: Math.round(total * part) }));
 
-export function sampleReading(kind: Kind, seed: string, zoneGiven: string, followersNow: number | null): Reading {
+function sampleReading(kind: Kind, seed: string, zoneGiven: string, followersNow: number | null): Reading {
   const zone = zoneGiven || "UTC";
   const end = today(zone);
   const days = daysEnding(end, SPAN);
@@ -307,4 +309,32 @@ export function sampleReading(kind: Kind, seed: string, zoneGiven: string, follo
     breakdowns[`search_pages:${n}`] = pages.map(([label, part, ctr, position]) => ({ label, impressions: Math.round(impressions * part), clicks: Math.round(impressions * part * ctr), position }) satisfies QueryRow);
   }
   return { days: out, posts: [], breakdowns };
+}
+
+// ---------------------------------------------------------------- as the screens read it
+
+// An example post's id says whose example it is: its page is worked out again from it.
+const MARK = "example~";
+const ZONE = "America/Toronto";
+export const isExample = (id: string) => /^example~[a-z0-9-]+~[a-z0-9-]+$/i.test(id);
+export const exampleScope = (id: string) => id.split("~")[1];
+
+export function exampleNumbers(scope: Scope, name: string): { accounts: AccountRow[]; numbers: Numbers; histories: Map<string, Standing[]> } {
+  const now = new Date().toISOString();
+  const numbers: Numbers = { days: [], posts: [], lists: {} };
+  const histories = new Map<string, Standing[]>();
+  const accounts = sampleAccounts(name).map((found): AccountRow => {
+    const id = found.externalId;
+    const reading = sampleReading(found.kind, id, ZONE, found.followers ?? null);
+    for (const d of reading.days) numbers.days.push({ account_id: id, ...d });
+    for (const p of reading.posts) {
+      const post = `${MARK}${scopeParam(scope)}~${p.externalId}`;
+      histories.set(post, p.history ?? []);
+      numbers.posts.push({ id: post, account_id: id, kind: p.kind, caption: p.caption, url: null, thumbnail_url: null, picture_path: null, posted_at: p.postedAt, seconds: p.seconds ?? null, metrics: p.metrics });
+    }
+    numbers.lists[id] = reading.breakdowns;
+    return { id, connection_id: "example", client_id: scope.clientId, kind: found.kind, external_id: id, name: found.name, handle: found.handle ?? null, url: null, picture_url: null, active: true, followers: found.followers ?? null, timezone: ZONE, synced_at: now, sync_error: null, sync_started_at: null };
+  });
+  numbers.posts.sort((a, b) => Date.parse(b.posted_at) - Date.parse(a.posted_at));
+  return { accounts, numbers, histories };
 }

@@ -8,26 +8,33 @@ import { BrandMark } from "@/components/brand";
 import { useT } from "@/components/i18n";
 import { Delta, PageGlyph, TinySpark } from "@/components/analytics/figures";
 import { HeadlineBoard } from "@/components/analytics/insights";
+import { NoStats } from "@/components/analytics/no-stats";
 import { PageFace } from "@/components/analytics/page-face";
 import { PostPicture, PostTile, postHref } from "@/components/analytics/posts";
 import { Panel } from "@/components/home/panels";
 import { numbers } from "@/lib/analytics/format";
+import { hasNumbers } from "@/lib/analytics/headline";
 import { TONE } from "@/lib/analytics/tones";
 import type { SocialHome, SocialScope } from "@/lib/home-social";
 
 // The clients' Instagram and Facebook on the desktop: their faces in a row, the way Instagram
-// shows stories; one opens its numbers, its curve and its best videos, "All" compares them.
+// shows stories; one opens its numbers, its curve and its best videos, "All" compares them. A
+// client whose pages aren't connected says so: it never shows a number.
 
 const ALL = "all";
+// Past this many unconnected clients, "All" sends to Analytics for the rest.
+const MISSING_SHOWN = 6;
 
 export function SocialPanel({ data }: { data: SocialHome }) {
   const t = useT();
   const { scopes, missing } = data;
   const [picked, setPicked] = useState<string | null>(null);
   // Followed again each time: a client whose pages were just removed isn't left on screen.
-  const chosen = scopes.find((s) => s.id === picked) ?? (scopes.length === 1 ? scopes[0] : null);
+  const chosen = scopes.find((s) => s.id === picked) ?? (picked === null && scopes.length === 1 ? scopes[0] : null);
+  const without = chosen ? null : (missing.find((c) => c.id === picked) ?? null);
+  const everyone = !chosen && !without;
   const title = data.meta ? "Instagram & Facebook" : t("Social media", "Réseaux sociaux");
-  const href = chosen ? `/analytics?for=${chosen.id}` : "/analytics";
+  const href = chosen || without ? `/analytics?for=${(chosen ?? without)!.id}` : "/analytics";
   return (
     <Panel
       id="social"
@@ -37,7 +44,7 @@ export function SocialPanel({ data }: { data: SocialHome }) {
       action={
         scopes.length > 0 ? (
           <span className="flex shrink-0 items-center gap-3 text-[12.5px]">
-            <span className="hidden text-muted sm:inline">{t("Last 28 days", "28 derniers jours")}</span>
+            {!without && <span className="hidden text-muted sm:inline">{t("Last 28 days", "28 derniers jours")}</span>}
             <Link href={href} className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
               {t("Open", "Ouvrir")} <ArrowRight size={13} aria-hidden />
             </Link>
@@ -47,10 +54,10 @@ export function SocialPanel({ data }: { data: SocialHome }) {
     >
       <div className="@container">
         <div role="group" aria-label={t("Client", "Client")} className="flex gap-1 overflow-x-auto px-3 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {scopes.length > 1 && (
-            <Story label={t("All", "Tous")} on={!chosen} onClick={() => setPicked(ALL)}>
-              <span className={cx("grid h-[56px] w-[56px] grid-cols-2 place-content-center place-items-center gap-[3px] rounded-full transition-colors", !chosen ? "bg-white/[0.2]" : "bg-white/[0.08]")}>
-                {scopes.slice(0, 4).map((s) => (
+          {scopes.length + missing.length > 1 && (
+            <Story label={t("All", "Tous")} on={everyone} onClick={() => setPicked(ALL)}>
+              <span className={cx("grid h-[56px] w-[56px] grid-cols-2 place-content-center place-items-center gap-[3px] rounded-full transition-colors", everyone ? "bg-white/[0.2]" : "bg-white/[0.08]")}>
+                {[...scopes, ...missing].slice(0, 4).map((s) => (
                   <Face key={s.id} scope={s} size={19} />
                 ))}
               </span>
@@ -58,37 +65,24 @@ export function SocialPanel({ data }: { data: SocialHome }) {
           )}
           {scopes.map((s) => (
             <Story key={s.id} label={s.name} on={chosen?.id === s.id} onClick={() => setPicked(s.id)}>
-              <Face scope={s} size={56} ring={chosen?.id === s.id || !chosen ? "live" : "off"} />
+              <Face scope={s} size={56} ring={chosen?.id === s.id || everyone ? "live" : "off"} />
             </Story>
           ))}
           {missing.map((c) => (
-            <Link key={c.id} href={`/analytics?for=${c.id}`} title={t(`Connect ${c.name}`, `Connecter ${c.name}`)} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-[16px] py-1 text-center opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100">
-              <span className="relative">
-                <PageFace src={c.face} name={c.name} size={56} ring="off" />
-                <span className="absolute -right-0.5 -bottom-0.5 flex h-[20px] w-[20px] items-center justify-center rounded-full bg-accent text-accent-ink ring-2 ring-[#26262a]">
-                  <Plus size={12} strokeWidth={3} aria-hidden />
-                </span>
-              </span>
-              <span className="w-full truncate px-0.5 text-[11.5px] text-muted group-hover:text-ink">{c.name}</span>
-            </Link>
+            <Story key={c.id} label={c.name} on={without?.id === c.id} off onClick={() => setPicked(c.id)}>
+              <Face scope={c} size={56} ring={without?.id === c.id ? "live" : "off"} />
+            </Story>
           ))}
         </div>
 
-        {scopes.length === 0 ? (
-          <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
-            <span className="flex gap-2">
-              <PageGlyph kind="instagram" size={44} />
-              <PageGlyph kind="facebook" size={44} />
-            </span>
-            <p className="mt-4 text-[16px] font-semibold text-ink">{t("Connect a client's pages", "Connectez les pages d'un client")}</p>
-            <Link href="/analytics" className="mt-4 inline-flex h-9 items-center rounded-full bg-accent px-5 text-[13.5px] font-semibold text-accent-ink hover:brightness-105">
-              {t("Connect", "Connecter")}
-            </Link>
-          </div>
+        {without ? (
+          <NoStats action={<ConnectLink href={`/analytics?for=${without.id}`}>{t("Connect the pages", "Connecter les pages")}</ConnectLink>}>{t(`${without.name} hasn't connected any pages yet.`, `${without.name} n'a pas encore connecté ses pages.`)}</NoStats>
+        ) : scopes.length === 0 ? (
+          <NoStats action={<ConnectLink href="/analytics">{t("Connect pages", "Connecter des pages")}</ConnectLink>}>{t("No client's pages are connected yet.", "Aucune page de client n'est encore connectée.")}</NoStats>
         ) : chosen ? (
           <OneClient key={chosen.id} scope={chosen} />
         ) : (
-          <EveryClient scopes={scopes} onPick={setPicked} />
+          <EveryClient scopes={scopes} missing={missing} onPick={setPicked} />
         )}
       </div>
     </Panel>
@@ -96,14 +90,23 @@ export function SocialPanel({ data }: { data: SocialHome }) {
 }
 
 // A client's page picture; the studio's own pages take its mark when they have none.
-function Face({ scope, ...look }: { scope: SocialScope; size: number; ring?: "live" | "off" }) {
+function Face({ scope, ...look }: { scope: Pick<SocialScope, "id" | "name" | "face">; size: number; ring?: "live" | "off" }) {
   return <PageFace src={scope.face} name={scope.name} mark={scope.id === "studio" ? <BrandMark /> : undefined} {...look} />;
 }
 
-function Story({ label, on, onClick, children }: { label: string; on: boolean; onClick: () => void; children: ReactNode }) {
+function ConnectLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-accent pr-5 pl-4 text-[14px] font-semibold text-accent-ink hover:brightness-105">
+      <Plus size={16} strokeWidth={2.6} aria-hidden /> {children}
+    </Link>
+  );
+}
+
+// `off`: a client without connected pages, drawn fainter until it is picked.
+function Story({ label, on, off, onClick, children }: { label: string; on: boolean; off?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick} className="group flex w-[76px] shrink-0 flex-col items-center gap-1.5 rounded-[16px] py-1 focus-visible:outline-2 focus-visible:outline-accent">
-      <span className="transition-transform duration-200 group-hover:scale-[1.05]">{children}</span>
+      <span className={cx("transition-[transform,opacity] duration-200 group-hover:scale-[1.05]", off && !on && "opacity-50 group-hover:opacity-100 group-focus-visible:opacity-100")}>{children}</span>
       <span className={cx("w-full truncate px-0.5 text-center text-[11.5px]", on ? "font-semibold text-ink" : "text-muted group-hover:text-ink")}>{label}</span>
     </button>
   );
@@ -115,7 +118,7 @@ function OneClient({ scope }: { scope: SocialScope }) {
   const view = scope.views.find((v) => v.page === page) ?? scope.views[0];
   return (
     <>
-      {(scope.views.length > 1 || scope.sample || scope.ended) && (
+      {(scope.views.length > 1 || scope.ended) && (
         <div className="flex items-center gap-1.5 overflow-x-auto px-4 pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {scope.views.length > 1 && (
             <div role="group" aria-label={t("Page", "Page")} className="flex gap-1.5">
@@ -137,20 +140,22 @@ function OneClient({ scope }: { scope: SocialScope }) {
               ))}
             </div>
           )}
-          {scope.ended ? (
+          {scope.ended && (
             <Link href={`/analytics/pages?for=${scope.id}`} className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-warning-soft px-3 text-[12.5px] font-medium text-warning hover:underline">
               <TriangleAlert size={13} aria-hidden /> {t("Connect again", "Reconnecter")}
             </Link>
-          ) : (
-            scope.sample && <span className="ml-auto shrink-0 pl-2 text-[12.5px] text-muted">{t("Example numbers, not real.", "Chiffres d'exemple, pas réels.")}</span>
           )}
         </div>
       )}
-    <div className="grid gap-5 px-4 pt-3 pb-2 @min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,316px)]">
+    <div className={cx("grid gap-5 px-4 pt-3 pb-2", view.posts.length > 0 && "@min-[46rem]:grid-cols-[minmax(0,1fr)_minmax(0,316px)]")}>
       <div className="min-w-0">
+        {!hasNumbers(view.headlines) ? (
+          <NoStats title={t("No stats yet", "Aucune statistique pour l'instant")}>{t("The first numbers appear here as soon as they arrive.", "Les premiers chiffres s'affichent ici dès qu'ils arrivent.")}</NoStats>
+        ) : (
         <div className="@container">
           <HeadlineBoard key={view.page ?? "all"} headlines={view.headlines} labels={scope.labels} height={190} tight describe={t("Per day over the last 28 days. Use the arrow keys to read each day.", "Par jour sur les 28 derniers jours. Utilisez les flèches pour lire chaque jour.")} />
         </div>
+        )}
       </div>
       {view.posts.length > 0 && (
         <section className="min-w-0">
@@ -172,7 +177,7 @@ function OneClient({ scope }: { scope: SocialScope }) {
   );
 }
 
-function EveryClient({ scopes, onPick }: { scopes: SocialScope[]; onPick: (id: string) => void }) {
+function EveryClient({ scopes, missing, onPick }: { scopes: SocialScope[]; missing: SocialHome["missing"]; onPick: (id: string) => void }) {
   const t = useT();
   const { compact, full } = numbers(t.lang);
   const cols = "@min-[40rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,0.85fr)_minmax(0,0.95fr)_minmax(0,1.15fr)_40px_16px]";
@@ -204,7 +209,6 @@ function EveryClient({ scopes, onPick }: { scopes: SocialScope[]; onPick: (id: s
                     {s.kinds.map((k) => (
                       <PageGlyph key={k} kind={k} size={15} />
                     ))}
-                    {s.sample && <span className="text-[11.5px] text-muted">{t("Example", "Exemple")}</span>}
                     {s.ended && <span className="text-[11.5px] font-medium text-warning">{t("Connect again", "À reconnecter")}</span>}
                   </span>
                 </span>
@@ -236,7 +240,24 @@ function EveryClient({ scopes, onPick }: { scopes: SocialScope[]; onPick: (id: s
             </li>
           );
         })}
+        {missing.slice(0, MISSING_SHOWN).map((c) => (
+          <li key={c.id} className="lg-row relative flex items-center gap-3 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-white/[0.08]">
+            <span className="opacity-60">
+              <Face scope={c} size={40} />
+            </span>
+            <button type="button" onClick={() => onPick(c.id)} className="min-w-0 flex-1 truncate text-left text-[14.5px] font-semibold text-ink after:absolute after:inset-0 after:rounded-[18px] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent">
+              {c.name}
+            </button>
+            <span className="shrink-0 text-[13px] text-muted">{t("No stats", "Aucune statistique")}</span>
+            <ChevronRight size={16} aria-hidden className="hidden text-muted @min-[40rem]:block" />
+          </li>
+        ))}
       </ul>
+      {missing.length > MISSING_SHOWN && (
+        <Link href="/analytics" className="mt-2 inline-block px-3 text-[12.5px] font-medium text-accent hover:underline">
+          {t(`${missing.length - MISSING_SHOWN} more without stats`, missing.length - MISSING_SHOWN === 1 ? "1 autre sans statistiques" : `${missing.length - MISSING_SHOWN} autres sans statistiques`)}
+        </Link>
+      )}
     </div>
   );
 }

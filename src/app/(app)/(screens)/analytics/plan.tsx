@@ -87,9 +87,11 @@ export function Plan({ ctx }: { ctx: Ctx }) {
                 </tbody>
               </table>
             </div>
-            <div className="mt-5">
-              <PlanToCalendar scope={ctx.scope} />
-            </div>
+            {!ctx.example && (
+              <div className="mt-5">
+                <PlanToCalendar scope={ctx.scope} />
+              </div>
+            )}
           </>
         ) : (
           <p className="py-8 text-center text-[13px] text-muted">{t("Connect Instagram, Facebook or YouTube to get a plan.", "Connectez Instagram, Facebook ou YouTube pour obtenir un plan.")}</p>

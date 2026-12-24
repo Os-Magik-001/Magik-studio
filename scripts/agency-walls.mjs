@@ -72,7 +72,7 @@ if (!(await must(service.from("leads").select("id").eq("agency_id", first).limit
 // Analytics: a sign-in, a page, a day, a post and a list in each agency (the studio's own pages).
 async function analytics(agency, label) {
   const found = await must(service.from("analytics_connections").select("id").eq("agency_id", agency).eq("external_id", "walls").limit(1), "a sign-in");
-  const connection = found[0]?.id ?? (await must(service.from("analytics_connections").insert({ agency_id: agency, provider: "sample", external_id: "walls", label, secrets: "walls-keys" }).select("id").single(), "insert a sign-in")).id;
+  const connection = found[0]?.id ?? (await must(service.from("analytics_connections").insert({ agency_id: agency, provider: "meta", external_id: "walls", label, secrets: "walls-keys" }).select("id").single(), "insert a sign-in")).id;
   const pages = await must(service.from("analytics_accounts").select("id").eq("connection_id", connection).limit(1), "a page");
   const account = pages[0]?.id ?? (await must(service.from("analytics_accounts").insert({ connection_id: connection, kind: "instagram", external_id: "walls", name: label, active: true }).select("id").single(), "insert a page")).id;
   await must(service.from("analytics_days").upsert({ account_id: account, day: "2026-01-01", metrics: { views: 1 } }), "a day");
@@ -236,7 +236,7 @@ for (const [what, table, row] of [
   ["a second-agency video with the first's editor", "videos", { title: "planted", client_id: bClient, editor_id: aProfile.id }],
   ["a page of the second agency under the first's sign-in", "analytics_accounts", { connection_id: aPages.connection, kind: "instagram", external_id: "planted", name: "planted", agency_id: second }],
   ["a day of the second agency on the first's page", "analytics_days", { account_id: aPages.account, day: "2026-01-03", metrics: {}, agency_id: second }],
-  ["a sign-in of the second agency for the first's client", "analytics_connections", { provider: "sample", external_id: "planted", client_id: aClient.id, agency_id: second }],
+  ["a sign-in of the second agency for the first's client", "analytics_connections", { provider: "meta", external_id: "planted", client_id: aClient.id, agency_id: second }],
   ["a shoot's rating of the second agency on the first's videographer", "shoot_ratings", { client_id: bClient, videographer_id: aProfile.id, starts_at: "2026-01-07T15:00:00Z", held: false, agency_id: second }],
   ["an inspiration of the second agency on the first's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/", agency_id: second }],
 ]) {

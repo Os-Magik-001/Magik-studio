@@ -2,17 +2,14 @@
 
 import { refresh } from "next/cache";
 import { getViewer } from "@/lib/auth";
-import { getBrand } from "@/lib/brand-server";
 import { siteOrigin } from "@/lib/invites";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import { checkGoogleApp, checkMetaApp, removeApp, saveGoogleApp, saveMetaApp } from "@/lib/analytics/apps";
 import { loadBoard } from "@/lib/analytics/board";
-import { canManage, resolveScope, saveConnection, syncSoon } from "@/lib/analytics/connect";
-import { sampleAccounts } from "@/lib/analytics/sample";
+import { canManage, resolveScope, syncSoon } from "@/lib/analytics/connect";
 import { removePictures } from "@/lib/analytics/pictures";
-import { syncScope } from "@/lib/analytics/sync";
 import { addDays, clock, instantAt, today, validZone, weekdayName, weekdayOf } from "@/lib/analytics/time";
 import { KIND, POST_KIND } from "@/lib/analytics/types";
 import { getT } from "@/lib/i18n-server";
@@ -106,33 +103,6 @@ export async function removeKeys(_: ActionResult, formData: FormData): Promise<A
   await removeApp(viewer.agencyId, provider, viewer.id);
   refresh();
   return done(t("Keys removed.", "Clés retirées."));
-}
-
-// Example numbers, to see the app filled in before any real page is connected. Studio managers.
-export async function addSample(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const t = await getT();
-  const ctx = await scopeOf(formData, true);
-  if (!ctx || ctx.viewer.role !== "admin") return fail(t("Only a studio manager can add the example.", "Seul un gestionnaire du studio peut ajouter l'exemple."));
-  const db = await agencyDb();
-  const name = ctx.scope.name ?? (await getBrand()).studio;
-  const zone = validZone(text(formData, "zone"));
-  await saveConnection(db, ctx.scope, "sample", { externalId: "example", label: "Example numbers", keys: {}, scopes: [] }, sampleAccounts(name), ctx.viewer.id, zone);
-  // Every example page is shown, whatever was found before.
-  const { data: connection } = await inScope(db.from("analytics_connections").select("id").eq("provider", "sample"), ctx.scope.clientId).maybeSingle();
-  if (connection) await db.from("analytics_accounts").update({ active: true, timezone: zone }).eq("connection_id", connection.id);
-  await syncScope(ctx.viewer.agencyId, ctx.scope.clientId);
-  refresh();
-  return done(t("The example is in.", "L'exemple est en place."));
-}
-
-export async function removeSample(_: ActionResult, formData: FormData): Promise<ActionResult> {
-  const t = await getT();
-  const ctx = await scopeOf(formData, true);
-  if (!ctx) return fail(t("You can't remove the example.", "Vous ne pouvez pas retirer l'exemple."));
-  const db = await agencyDb();
-  await inScope(db.from("analytics_connections").delete().eq("provider", "sample"), ctx.scope.clientId);
-  refresh();
-  return done(t("The example is gone.", "L'exemple est retiré."));
 }
 
 // The week's posts, as events in the person's calendar (shared with the client when the plan is

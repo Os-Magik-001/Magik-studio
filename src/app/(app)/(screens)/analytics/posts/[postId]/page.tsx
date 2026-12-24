@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bookmark, ChevronLeft, Clock, ExternalLink, Eye, FastForward, Heart, Info, MessageCircle, Repeat2, Send, Timer, Trophy, UserPlus, Users } from "lucide-react";
+import { Bookmark, ChevronLeft, Clock, ExternalLink, Eye, FastForward, Heart, MessageCircle, Repeat2, Send, Timer, Trophy, UserPlus, Users } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { requireApp } from "@/lib/brand-server";
 import { numbers } from "@/lib/analytics/format";
@@ -17,13 +17,12 @@ import { MetricBoard, type BoardMetric } from "@/components/analytics/insights";
 import { PageFace } from "@/components/analytics/page-face";
 import { PostKindIcon, PostPicture } from "@/components/analytics/posts";
 import { WindowPage } from "@/components/desktop/window-page";
+import { ExampleNote } from "../../example-note";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return { title: t("Post · Analytics", "Publication · Statistiques") };
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // One post, the way Instagram shows its insights: the video, its reactions, each number with the
 // curve since it went out, and all of it against the page's usual post.
@@ -32,13 +31,13 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
   const viewer = await requireRole("admin", "editor", "client");
   const { postId } = await params;
   const t = await getT();
-  const data = UUID.test(postId) ? await loadPost(viewer, postId) : null;
+  const data = await loadPost(viewer, postId);
   if (!data) notFound();
   const { post, account, usual, growth } = data;
   const m = post.metrics;
   const { compact, full, pct, duration, times } = numbers(t.lang);
   const kind = POST_KIND[post.kind];
-  const back = `/analytics?${new URLSearchParams({ for: scopeParam(data.scope), tab: "content" })}`;
+  const back = `/analytics?${new URLSearchParams({ for: scopeParam(data.scope), tab: "content", ...(data.example ? { example: "1" } : {}) })}`;
   const tall = post.kind === "reel" || post.kind === "short";
 
   const against = (now: number | undefined, key: Parameters<typeof usual>[0]) => {
@@ -108,12 +107,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
             </LinkButton>
           )}
         </div>
-
-        {account.sample && (
-          <p className="mb-5 flex items-center gap-2.5 rounded-[16px] bg-info-soft px-4 py-3 text-[13px] text-ink">
-            <Info size={16} aria-hidden className="shrink-0 text-info" /> {t("Example numbers, not real.", "Chiffres d'exemple, pas réels.")}
-          </p>
-        )}
+        {data.example && <ExampleNote leave={`/analytics?for=${scopeParam(data.scope)}`} />}
 
         <div className="grid items-start gap-5 @min-[54rem]:grid-cols-[280px_minmax(0,1fr)] @min-[72rem]:grid-cols-[320px_minmax(0,1fr)]">
           <div className="flex flex-col gap-4 @min-[54rem]:sticky @min-[54rem]:top-0">
