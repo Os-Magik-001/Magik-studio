@@ -30,6 +30,7 @@
   --danger-soft: rgba(255, 69, 58, 0.15);
   --info: #0a84ff;
   --info-soft: rgba(10, 132, 255, 0.16);
+  --tile: rgba(255, 255, 255, 0.08);
   --stage: #000000;
   --stage-2: #0d0d0d;
   --stage-ink: #ffffff;
@@ -66,6 +67,7 @@
   --color-danger-soft: var(--danger-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-tile: var(--tile);
   --color-stage: var(--stage);
   --color-stage-2: var(--stage-2);
   --color-stage-ink: var(--stage-ink);
@@ -432,6 +434,230 @@ input::-webkit-calendar-picker-indicator {
     font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The statistics: a white sheet, as Instagram shows its own insights. The window that holds one
+   turns white with it, title bar included. White laid over the dark windows (bg-white/7 and the
+   like) becomes black laid over the sheet; a part that sits on a picture (.on-picture) gets its
+   white back. */
+.win-inner:has(.sheet),
+.sheet {
+  color-scheme: light;
+  --color-white: #0c1014;
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --surface-2: #eceef2;
+  --tile: #eceff3;
+  --border: #e3e6ea;
+  --border-strong: #d5d9df;
+  --ink: #0c1014;
+  --ink-2: #2d343b;
+  --muted: #646b75;
+  --accent: #bd009f;
+  --accent-ink: #ffffff;
+  --accent-rgb: 197 0 168;
+  --accent-soft: rgba(197, 0, 168, 0.09);
+  --success: #1a7f37;
+  --success-ink: #ffffff;
+  --success-soft: #e3f4e7;
+  --warning: #8f5200;
+  --warning-soft: #fdf0dc;
+  --danger: #c4222b;
+  --danger-soft: #fce8e9;
+  --info: #1d5fd1;
+  --info-soft: #e8effc;
+  --line: #c500a8;
+  --line-2: #4d12cf;
+  --line-quiet: #7b828c;
+  --chart-gap: #ffffff;
+  --face: #e4e7ec;
+  --chart-rest: #d9dde3;
+  --glow: 0;
+  --sheen: none;
+}
+.on-picture {
+  --color-white: #ffffff;
+}
+html .win.win .win-inner:has(.sheet) {
+  background-color: #ffffff;
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--ink);
+}
+.win:not([data-focused]) .win-inner:has(.sheet) .win-bar .text-ink\/90 {
+  color: var(--muted);
+}
+/* The app's icon is made of light glass: darker here, so it shows on white. */
+.win .win-inner:has(.sheet) .win-bar .text-ink\/90 {
+  color: var(--ink);
+}
+.win .win-inner:has(.sheet) .win-bar .mac-icon {
+  filter: brightness(0.5) contrast(1.15);
+}
+.win .win-inner:has(.sheet) .win-tool {
+  color: var(--ink);
+  background: var(--tile);
+  box-shadow: none;
+}
+.win .win-inner:has(.sheet) .win-tool:hover:not(:disabled) {
+  background: #dfe3e8;
+}
+.win:not([data-focused]) .win-inner:has(.sheet) .traffic-group:not(:hover) .traffic {
+  background: #d5d9df;
+}
+/* What was a pane of glass is a part of the page, with a hairline around it. */
+.sheet .lg {
+  background-color: #ffffff;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.sheet .lg::before {
+  content: none;
+}
+.sheet .pane.pane {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.sheet .pane-icon {
+  display: none;
+}
+.sheet .pane-name {
+  padding-top: 0;
+}
+.sheet .pane-name h3 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sheet .pane-name p {
+  font-size: 13.5px;
+}
+.sheet .lg-row {
+  background-color: var(--surface);
+  box-shadow: none;
+}
+.sheet .lg-aurora {
+  display: none;
+}
+.sheet .lg-chip:not(.lg-glyph) {
+  color: var(--ink);
+  background: var(--tile);
+  border-radius: 999px !important;
+  box-shadow: none;
+  text-shadow: none;
+}
+.sheet .lg-glyph {
+  color: #ffffff;
+  box-shadow: none;
+}
+.sheet .lg-chip > svg {
+  filter: none;
+}
+.sheet .bar-track {
+  background: var(--tile);
+  box-shadow: none;
+}
+/* What a chart says under the finger: dark on the desktop, white on the sheet. */
+.bubble {
+  background: #2e2e33;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.2),
+    0 10px 28px -8px rgba(0, 0, 0, 0.7);
+}
+.sheet .lg-pop,
+.sheet .bubble {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 0.5px rgba(12, 16, 20, 0.08),
+    0 6px 24px -4px rgba(12, 16, 20, 0.22);
+}
+.sheet .field.field {
+  background-color: var(--tile);
+  border-color: transparent;
+  box-shadow: none;
+}
+.sheet .glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--ink);
+  background: var(--tile);
+  box-shadow: none;
+}
+.sheet .glass:hover {
+  background: #dfe3e8;
+}
+.sheet .btn-secondary.btn-secondary {
+  background: var(--tile);
+  box-shadow: none;
+}
+.sheet .btn-secondary.btn-secondary:hover {
+  background: #dfe3e8;
+}
+.sheet .on-picture {
+  box-shadow: none;
+}
+.sheet .glass-tint {
+  color: #ffffff;
+  background: var(--ink);
+  box-shadow: none;
+}
+.sheet .glass-tint:hover {
+  background: #2d343b;
+}
+.sheet :is(.glass, .glass-tint)::before,
+.sheet :is(.glass, .glass-tint)::after {
+  content: none;
+}
+
+/* The meaning of the words, behind an (i): it rises from the bottom of a phone, and sits in the
+   middle of a larger screen. */
+.words {
+  width: 100%;
+  max-width: none;
+  max-height: 80dvh;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  color: var(--ink);
+  background: var(--words, #1f1f23);
+  box-shadow: 0 -10px 60px -10px rgba(0, 0, 0, 0.4);
+}
+.sheet .words {
+  --words: #ffffff;
+}
+.words[open] {
+  animation: words-in 0.34s var(--ease) both;
+}
+.words::backdrop {
+  background: rgba(8, 10, 12, 0.5);
+  animation: page-in 0.2s linear both;
+}
+@keyframes words-in {
+  from { transform: translateY(40%); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (min-width: 640px) {
+  .words {
+    width: 420px;
+    margin: auto;
+    border-radius: 26px;
+  }
+  @keyframes words-in {
+    from { transform: translateY(14px) scale(0.98); opacity: 0; }
+    to { transform: none; opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .words[open] {
+    animation: none;
   }
 }
 

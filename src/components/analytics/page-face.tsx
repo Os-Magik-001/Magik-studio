@@ -14,7 +14,7 @@ export function PageFace({ src, name, kind, size = 32, ring, mark }: { src: stri
   const inner = size - gap * 4;
   return (
     <span aria-hidden className="relative inline-flex shrink-0 items-center justify-center rounded-full" style={{ width: size, height: size, ...(ring ? { background: ring === "live" ? "conic-gradient(from 210deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #962fbf, #d62976, #feda75)" : "rgba(255,255,255,0.16)" } : {}) }}>
-      <span className="flex items-center justify-center overflow-hidden rounded-full bg-[#1d1d20]" style={{ width: ring ? inner + gap * 2 : size, height: ring ? inner + gap * 2 : size }}>
+      <span className="flex items-center justify-center overflow-hidden rounded-full bg-[var(--face,#1d1d20)]" style={{ width: ring ? inner + gap * 2 : size, height: ring ? inner + gap * 2 : size }}>
         {src && failed !== src ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -37,7 +37,7 @@ export function PageFace({ src, name, kind, size = 32, ring, mark }: { src: stri
         )}
       </span>
       {kind && (
-        <span className="absolute -right-0.5 -bottom-0.5 rounded-[6px] ring-2 ring-[#26262a]">
+        <span className="absolute -right-0.5 -bottom-0.5 flex rounded-[6px] ring-2 ring-[var(--chart-gap,#26262a)]">
           <PageGlyph kind={kind} size={Math.max(13, Math.round(size * 0.42))} />
         </span>
       )}

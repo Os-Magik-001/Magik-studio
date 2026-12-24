@@ -19,7 +19,7 @@ export async function loadBoard(scope: Scope, lang: Lang) {
 }
 
 // The same screens with made-up numbers, for whoever asked to see an example.
-export const exampleBoard = (scope: Scope, name: string, lang: Lang): Board => lay({ ...exampleNumbers(scope, name), connections: [], pillars: [] }, lang);
+export const exampleBoard = (scope: Scope, name: string, lang: Lang): Board => lay({ ...exampleNumbers(scope, name, lang), connections: [], pillars: [] }, lang);
 
 function lay({ accounts, connections, numbers, pillars }: { accounts: AccountRow[]; connections: Connection[]; numbers: Numbers; pillars: Pillar[] }, lang: Lang) {
   const active = accounts.filter((a) => a.active);

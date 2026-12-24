@@ -3,7 +3,7 @@ import type { MetaApp } from "./apps";
 import { ProviderError, call, form, num, providerUrl } from "./http";
 import { countryName } from "./google";
 import { addDays, dayIn, daysEnding, instantAt, partsIn, today, validZone } from "./time";
-import type { AgeRow, DayMetrics, Found, LabelRow, OnlineRow, PostKind, PostMetrics, ReadPost, Reading } from "./types";
+import { HOURLY, PERIODS, type AgeRow, type DayMetrics, type Found, type LabelRow, type OnlineRow, type PostKind, type PostMetrics, type ReadPost, type Reading } from "./types";
 
 // Meta: one Facebook sign-in covers the Facebook Pages a person manages and the Instagram
 // professional accounts linked to them. Every request here was checked against Meta's reference
@@ -313,8 +313,16 @@ const FEED = ["reach", "views", "likes", "comments", "shares", "saved", "total_i
 // Asked apart, so an account Meta doesn't give them for loses nothing else (both since December
 // 2025; the skip rate is Meta's estimate).
 const EXTRA = { reel: ["reels_skip_rate", "reposts"], feed: ["reposts"] };
+// What the same post did on Facebook, when it is put there too (since 2026): its views there, and
+// the people, likes and comments of both places together. Asked apart for the same reason.
+const ACROSS = ["facebook_views", "total_viewers", "total_likes", "total_comments"];
+// What the page's views were made on, by Meta's names.
+const SURFACE: Record<string, string> = { REEL: "reels", REELS: "reels", POST: "posts", FEED: "posts", CAROUSEL_CONTAINER: "posts", STORY: "stories", AD: "ads", LIVE: "lives" };
 // The numbers every post has.
 const COMMON = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions"];
+
+// The stretches the page's viewers are asked for, in days back from now: [from, to].
+const VIEW_SPANS: [number, number][] = [[7, 0], [28, 0], [56, 28], [84, 56]];
 
 // Where Meta's days start. Its reference doesn't say; its examples, and what other tools report,
 // point to midnight Pacific. The answers that carry an end_time settle it: the zone in which
@@ -354,6 +362,14 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
     ...["age,gender", "city", "country"].map((breakdown) => insights({ metric: "follower_demographics", period: "lifetime", metric_type: "total_value", timeframe: "this_month", breakdown })),
     // Reach day by day, only for where its days end (see dayZone).
     insights({ metric: "reach", period: "day", metric_type: "time_series", since: String(now - 5 * DAY_S), until: String(now - DAY_S) }),
+    // Who saw the page's posts, and on what: the last 7 days, then three stretches of 28 (Meta
+    // answers for 30 days at most).
+    ...VIEW_SPANS.flatMap(([from, to]) =>
+      [
+        ["reach", "follow_type"],
+        ["views", "media_product_type"],
+      ].map(([metric, breakdown]) => insights({ metric, period: "day", metric_type: "total_value", breakdown, since: String(now - from * DAY_S), until: String(now - to * DAY_S) })),
+    ),
   ];
 
   // Read with the linked Page's key, which doesn't expire. Meta's overview allows it, but its
@@ -381,7 +397,7 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
   // No name answered, and not for want of a permission: the days are asked for every name all
   // the same (it may be the short read above that Meta refuses, not the names).
   const names = answered.length ? answered : warning ? [] : DAY_NAMES;
-  const [newFollowers, online, ages, cities, countries, reachByDay] = pieces.slice(DAY_NAMES.length).map((p) => p.body);
+  const [newFollowers, online, ages, cities, countries, reachByDay, ...seen] = pieces.slice(DAY_NAMES.length).map((p) => p.body);
 
   // Each day's totals: one read per day (Meta gives these as a total over a span, not as a
   // series), cut where Meta's own days are cut. A span counts both its ends, so each stops a
@@ -477,6 +493,23 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
   if (cityRows.length) breakdowns.cities = cityRows;
   const countryRows = labels(countries, "country", countryName);
   if (countryRows.length) breakdowns.countries = countryRows;
+  // Each period: the 7 days, the last 28, or the three stretches of 28 together.
+  const spansOf: Record<(typeof PERIODS)[number], number[]> = { 7: [0], 28: [1], 90: [1, 2, 3] };
+  const summed = (spans: number[], second: 0 | 1, column: string, key: (v: string) => string | undefined): LabelRow[] => {
+    const sums = new Map<string, number>();
+    for (const span of spans)
+      for (const x of rows(seen[span * 2 + second] ?? null)) {
+        const label = key(x.at(column, 1));
+        if (label) sums.set(label, (sums.get(label) ?? 0) + x.value);
+      }
+    return [...sums].map(([label, value]) => ({ label, value })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+  };
+  for (const n of PERIODS) {
+    const viewers = summed(spansOf[n], 0, "follow_type", (v) => (v === "FOLLOWER" ? "followers" : v === "NON_FOLLOWER" ? "others" : undefined));
+    if (viewers.length) breakdowns[`viewers:${n}`] = viewers;
+    const surfaces = summed(spansOf[n], 1, "media_product_type", (v) => SURFACE[v]);
+    if (surfaces.length) breakdowns[`surfaces:${n}`] = surfaces;
+  }
 
   // The latest posts. When Meta refuses the list itself, the page's numbers are still kept.
   const media: NonNullable<Media["data"]> = [];
@@ -522,20 +555,20 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
   }
 
   // The extra numbers: tried on the first posts of a kind, then asked for the rest if one came.
-  const extra: (Insights | null)[] = media.map(() => null);
+  const extra: Insight[][] = media.map(() => []);
   if (!shut)
-    for (const reels of [true, false]) {
+    for (const [reels, list] of [[true, EXTRA.reel], [false, EXTRA.feed], [true, ACROSS], [false, ACROSS]] as const) {
       const mine = media.map((_, i) => i).filter((i) => isReel(media[i]) === reels && numbers[i]);
-      const list = reels ? EXTRA.reel : EXTRA.feed;
       const tries = mine.slice(0, 2).flatMap((i) => list.map((name) => ({ i, name })));
       if (!tries.length) continue;
       const known = new Set((await batch<Insights>(token, tries.map((x) => numbersOf(x.i, [x.name])))).flatMap((answer, k) => (answer ? [tries[k].name] : [])));
-      if (known.size) (await batch<Insights>(token, mine.map((i) => numbersOf(i, [...known])))).forEach((answer, k) => (extra[mine[k]] = answer));
+      if (known.size) (await batch<Insights>(token, mine.map((i) => numbersOf(i, [...known])))).forEach((answer, k) => extra[mine[k]].push(...(answer?.data ?? [])));
     }
 
   const posts: ReadPost[] = media.map((m, i) => {
     const n = byName(numbers[i]);
-    const more = byName(extra[i]);
+    const more = byName({ data: extra[i] });
+    const also = (name: string) => (more.has(name) ? Math.max(0, valueOf(more.get(name))) : undefined);
     // "The percentage of views from people who skipped during the first 3 seconds": 38 or 0.38.
     const skipped = more.has("reels_skip_rate") ? valueOf(more.get("reels_skip_rate")) : 0;
     const get = (name: string) => (n.has(name) ? valueOf(n.get(name)) : undefined);
@@ -555,7 +588,12 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
       ...(n.has("ig_reels_avg_watch_time") ? { avg_watch_seconds: Math.round(valueOf(n.get("ig_reels_avg_watch_time")) / 100) / 10 } : {}),
       ...(n.has("ig_reels_video_view_total_time") ? { watch_minutes: Math.round(valueOf(n.get("ig_reels_video_view_total_time")) / 60_000) } : {}),
       ...(skipped > 0 && skipped <= 100 ? { skip_rate: skipped > 1 ? skipped / 100 : skipped } : {}),
-      ...(more.has("reposts") ? { reposts: Math.max(0, valueOf(more.get("reposts"))) } : {}),
+      reposts: also("reposts"),
+      profile_visits: get("profile_visits"),
+      facebook_views: also("facebook_views"),
+      total_reach: also("total_viewers"),
+      total_likes: also("total_likes"),
+      total_comments: also("total_comments"),
     };
     return {
       externalId: m.id!,
@@ -576,6 +614,25 @@ export async function readInstagram(keys: MetaKeys, account: Account, firstTime:
     breakdowns,
     warning,
   };
+}
+
+// The posts of an Instagram account's first two days, for the timer (sync.ts): a short list, then
+// the numbers of those that are `due`. Nothing else is read, so it can be asked often.
+export type YoungPost = { externalId: string; postedAt: string };
+export async function youngPosts(keys: MetaKeys, account: Account, due: (posts: YoungPost[]) => Promise<YoungPost[]>): Promise<{ post: YoungPost; metrics: PostMetrics }[]> {
+  const token = keys.pages[(account.details as { page?: string } | null)?.page ?? ""] ?? keys.user;
+  const list = await graph<Media>(token, `${account.external_id}/media`, { fields: "id,timestamp", limit: "8" });
+  const since = Date.now() - HOURLY * 3_600_000;
+  const young = (list.data ?? []).flatMap((m) => (m.id && Date.parse(m.timestamp ?? "") > since ? [{ externalId: m.id, postedAt: new Date(m.timestamp!).toISOString() }] : []));
+  const wanted = young.length ? await due(young) : [];
+  if (!wanted.length) return [];
+  const answers = await batch<Insights>(token, wanted.map((p) => query(`${p.externalId}/insights`, { metric: COMMON.join(",") })));
+  return wanted.flatMap((post, i) => {
+    const n = byName(answers[i]);
+    if (!n.has("views") && !n.has("reach")) return [];
+    const get = (name: string) => (n.has(name) ? { [name === "saved" ? "saves" : name === "total_interactions" ? "interactions" : name]: valueOf(n.get(name)) } : {});
+    return [{ post, metrics: Object.assign({}, ...COMMON.map(get)) as PostMetrics }];
+  });
 }
 
 // New links to the pictures of these posts, by their id at Meta: the ones stored with a post stop
@@ -611,6 +668,35 @@ type PagePosts = {
   }[];
   paging?: Paging;
 };
+
+// A post's views by people who follow the Page and by the others. Meta writes a split in one of
+// three shapes: columns and rows, one object by value, or a value a line with its name beside it.
+export function followersApart(i: Insight | undefined): Pick<PostMetrics, "follower_views" | "other_views"> {
+  const yes = (v: unknown) => /^(true|1|yes|follower)$/i.test(String(v));
+  const pairs: [unknown, unknown][] = [
+    ...(i?.total_value?.breakdowns?.[0]?.results ?? []).map((r): [unknown, unknown] => [r.dimension_values?.at(-1), r.value]),
+    ...(i?.values ?? []).flatMap((v): [unknown, unknown][] => {
+      const named = (v as { is_from_followers?: unknown }).is_from_followers;
+      if (named !== undefined) return [[named, v.value]];
+      return v.value && typeof v.value === "object" ? Object.entries(v.value) : [];
+    }),
+  ];
+  if (!pairs.length) return {};
+  const sum = (mine: boolean) => pairs.filter(([k]) => yes(k) === mine).reduce((s, [, v]) => s + num(v), 0);
+  return sum(true) + sum(false) > 0 ? { follower_views: sum(true), other_views: sum(false) } : {};
+}
+
+// How many viewers are still there along a video: Meta gives shares by step ("0", "1"...), of 1 or
+// of 100. Kept as shares of 1, starting from everyone.
+export function curveOf(i: Insight | undefined): number[] | null {
+  const raw = i?.values?.at(-1)?.value;
+  if (!raw || typeof raw !== "object") return null;
+  const steps = Array.isArray(raw) ? raw.map(num) : Object.entries(raw).filter(([k]) => Number.isFinite(Number(k))).sort(([a], [b]) => Number(a) - Number(b)).map(([, v]) => num(v));
+  const top = Math.max(0, ...steps);
+  if (steps.length < 5 || !(top > 0)) return null;
+  const whole = top > 1.5 ? 100 : 1;
+  return steps.map((v) => Math.round(Math.min(1, Math.max(0, v / whole)) * 1000) / 1000);
+}
 
 const PAGE_ASK = ["name,link,followers_count,fan_count,picture{url}", "name,followers_count", "name"];
 // A Page's posts: 50 at a time (Meta allows 100, and refuses big answers: "reduce the amount of
@@ -688,10 +774,26 @@ export async function readFacebook(keys: MetaKeys, account: Account, firstTime: 
   const numbers = await batch<Insights>(token, found.map((p) => query(`${p.id}/insights`, { metric: "post_media_view,post_total_media_view_unique" })));
   const refused = found.map((_, i) => i).filter((i) => !numbers[i]);
   if (refused.length) (await batch<Insights>(token, refused.map((i) => query(`${found[i].id}/insights`, { metric: "post_media_view" })))).forEach((answer, k) => (numbers[refused[k]] = answer));
+  const typeOf = (p: (typeof found)[number]) => p.attachments?.data?.[0]?.media_type ?? p.attachments?.data?.[0]?.type ?? "";
+  const isVideo = (p: (typeof found)[number]) => typeOf(p).includes("video") || p.status_type === "added_video";
+  // Who saw each of the latest posts (followers or not), and how long its videos were watched. Each
+  // tried on two posts first: one Meta refuses there isn't asked for the others.
+  const latest = found.map((_, i) => i).filter((i) => numbers[i]).slice(0, 30);
+  const each = async (from: number[], ask: Record<string, string>) => {
+    const read = (part: number[]) => batch<Insights>(token, part.map((i) => query(`${found[i].id}/insights`, { period: "lifetime", ...ask })));
+    const first = await read(from.slice(0, 2));
+    const all = first.some((r) => r?.data?.length) ? [...first, ...(await read(from.slice(2)))] : first;
+    return new Map(from.map((i, k) => [i, all[k]?.data?.[0]]));
+  };
+  const videos = latest.filter((i) => isVideo(found[i]));
+  const [whose, curves, watched] = await Promise.all([each(latest, { metric: "post_media_view", breakdown: "is_from_followers" }), each(videos, { metric: "post_video_retention_graph" }), each(videos, { metric: "post_video_avg_time_watched" })]);
   const posts: ReadPost[] = found.map((p, i) => {
     const n = byName(numbers[i]);
-    const type = p.attachments?.data?.[0]?.media_type ?? p.attachments?.data?.[0]?.type ?? "";
-    const kind: PostKind = type.includes("video") || p.status_type === "added_video" ? "video" : type === "album" ? "carousel" : type === "photo" ? "image" : type === "link" || type === "share" ? "link" : p.full_picture ? "image" : "text";
+    const type = typeOf(p);
+    const split = followersApart(whose.get(i));
+    const curve = curveOf(curves.get(i));
+    const average = valueOf(watched.get(i));
+    const kind: PostKind = isVideo(p) ? "video" : type === "album" ? "carousel" : type === "photo" ? "image" : type === "link" || type === "share" ? "link" : p.full_picture ? "image" : "text";
     const likes = p.reactions?.summary?.total_count ?? 0;
     const comments = p.comments?.summary?.total_count ?? 0;
     const shares = p.shares?.count ?? 0;
@@ -709,6 +811,10 @@ export async function readFacebook(keys: MetaKeys, account: Account, firstTime: 
         comments,
         shares,
         interactions: likes + comments + shares,
+        ...split,
+        ...(curve ? { curve } : {}),
+        // In milliseconds, as Instagram's.
+        ...(average > 0 ? { avg_watch_seconds: Math.round(average / 100) / 10 } : {}),
       },
     };
   });

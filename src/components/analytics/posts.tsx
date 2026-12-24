@@ -72,7 +72,7 @@ export function PostPicture({ src, caption, kind, seed, words = true, className 
   return (
     <span
       aria-hidden
-      className={cx("@container flex h-full w-full flex-col overflow-hidden text-white", words ? "p-[9%]" : "items-center justify-center", className)}
+      className={cx("on-picture @container flex h-full w-full flex-col overflow-hidden text-white", words ? "p-[9%]" : "items-center justify-center", className)}
       style={{ backgroundColor: deep, backgroundImage: `radial-gradient(95% 62% at 12% 4%, ${one}, transparent 70%), radial-gradient(85% 58% at 104% 98%, ${two}, transparent 68%)` }}
     >
       {words ? (
@@ -142,7 +142,7 @@ export function PostTile({ post, metric = "views", showPage, small }: { post: Po
       aria-label={`${kind}, ${post.when}: ${post.caption || kind}${value === null ? "" : `, ${show(metric, value)} ${t(METRIC[metric].label).toLowerCase()}`}`}
       className={cx("group block min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent", round)}
     >
-      <span className={cx("relative block aspect-[3/4] overflow-hidden bg-white/[0.06] shadow-[0_12px_28px_-18px_rgba(0,0,0,0.9)]", round)}>
+      <span className={cx("on-picture relative block aspect-[3/4] overflow-hidden bg-white/[0.06] shadow-[0_12px_28px_-18px_rgba(0,0,0,0.9)]", round)}>
         <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.045]">
           <PostPicture src={post.picture} caption={post.caption} kind={post.kind} seed={post.id} />
         </span>

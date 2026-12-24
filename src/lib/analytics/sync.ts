@@ -5,12 +5,12 @@ import type { Database, Json } from "@/lib/database.types";
 import { appKeys, type AppKeys } from "./apps";
 import { ProviderError, inBatches } from "./http";
 import { googleAccess, readSearch, readWebsite, readYouTube, type GoogleKeys } from "./google";
-import { freshPictures, readFacebook, readInstagram, type MetaKeys } from "./meta";
+import { freshPictures, readFacebook, readInstagram, youngPosts, type MetaKeys } from "./meta";
 import { keepPictures } from "./pictures";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { unseal } from "./secrets";
 import { addDays, dayIn, today, validZone } from "./time";
-import type { DayMetrics, Kind, PostMetrics, Reading, Standing } from "./types";
+import { HOURLY, type DayMetrics, type Kind, type PostMetrics, type Reading, type Standing } from "./types";
 
 // Reading the numbers: for each page that is turned on, ask its provider, then store the days,
 // the posts and the lists. Runs right after pages are chosen, when someone opens Analytics and
@@ -37,13 +37,19 @@ async function claim(db: Db, id: string) {
 }
 
 // A post's numbers are its total so far: noting them each day gives how it grew. Only while it is
-// young (it barely moves after that), one entry a day.
+// young (it barely moves after that): each reading of its first two days, then one entry a day.
 const GROWS_DAYS = 90;
-function grown(before: Standing[], day: string, m: PostMetrics): Standing[] {
+const HOUR_MS = 3_600_000;
+function grown(before: Standing[], day: string, m: PostMetrics, postedAt: string): Standing[] {
   const v = m.views ?? m.reach;
   if (v === undefined) return before;
-  const now: Standing = { d: day, v, ...(m.reach !== undefined ? { r: m.reach } : {}), ...(m.interactions !== undefined ? { i: m.interactions } : {}) };
-  return [...before.filter((s) => s.d < day), now].slice(-GROWS_DAYS);
+  const hours = Math.round(((Date.now() - Date.parse(postedAt)) / HOUR_MS) * 10) / 10;
+  const early = hours >= 0 && hours < HOURLY;
+  const now: Standing = { d: day, v, ...(m.reach !== undefined ? { r: m.reach } : {}), ...(m.interactions !== undefined ? { i: m.interactions } : {}), ...(early ? { h: hours } : {}) };
+  // Two readings within the same half hour: the later one stays.
+  const hourly = before.filter((s) => s.h !== undefined && !(early && hours - s.h < 0.5));
+  const daily = before.filter((s) => s.h === undefined && s.d < day);
+  return [...hourly, ...[...daily, ...(early ? [] : [now])].slice(-GROWS_DAYS), ...(early ? [now] : [])].sort((a, b) => a.d.localeCompare(b.d) || (a.h ?? HOURLY) - (b.h ?? HOURLY));
 }
 
 async function store(db: Db, account: Account, reading: Reading) {
@@ -83,7 +89,7 @@ async function store(db: Db, account: Account, reading: Reading) {
           posted_at: p.postedAt,
           seconds: p.seconds ?? null,
           metrics: p.metrics as Json,
-          history: (p.history ?? (dayIn(p.postedAt, zone) >= young ? grown(past.get(p.externalId) ?? [], day, p.metrics) : (past.get(p.externalId) ?? []))) as Json,
+          history: (p.history ?? (dayIn(p.postedAt, zone) >= young ? grown(past.get(p.externalId) ?? [], day, p.metrics, p.postedAt) : (past.get(p.externalId) ?? []))) as Json,
           updated_at: now,
         })),
         { onConflict: "account_id,external_id" },
@@ -212,6 +218,47 @@ export async function syncScope(agencyId: string, clientId: string | null, older
   const { data } = await query;
   const cutoff = Date.now() - olderThan;
   return syncAccounts(db, (data ?? []).filter((a) => !a.synced_at || Date.parse(a.synced_at) <= cutoff));
+}
+
+// Instagram posts out for less than two days, once an hour (/api/crm/leads, the studio's timer):
+// their numbers so far are noted, for the curve of a post's first hours. A post not stored yet has
+// its whole page read, which brings it in.
+export async function followNewPosts() {
+  const platform = createPlatformClient();
+  const { data: accounts } = await platform.from("analytics_accounts").select("*").eq("active", true).eq("kind", "instagram").not("synced_at", "is", null).order("synced_at").limit(200);
+  if (!accounts?.length) return;
+  const { data: connections } = await platform.from("analytics_connections").select("*").in("id", [...new Set(accounts.map((a) => a.connection_id))]).eq("status", "active");
+  const byId = new Map((connections ?? []).map((c) => [c.id, c]));
+  const round: Round = { access: new Map(), apps: new Map() };
+  await inBatches(accounts, 4, async (account) => {
+    const connection = byId.get(account.connection_id);
+    const keys = connection && unseal<MetaKeys>(connection.secrets);
+    if (!connection || !keys?.user) return;
+    const db = scopedClient(account.agency_id);
+    const known = new Map<string, { id: string; metrics: PostMetrics; history: Standing[] }>();
+    let unknown = false;
+    try {
+      const readings = await youngPosts(keys, account, async (young) => {
+        const { data, error } = await db.from("analytics_posts").select("id, external_id, metrics, history").eq("account_id", account.id).in("external_id", young.map((p) => p.externalId));
+        if (error) throw new Error(`posts: ${error.message}`);
+        for (const p of data ?? []) known.set(p.external_id, { id: p.id, metrics: (p.metrics ?? {}) as PostMetrics, history: Array.isArray(p.history) ? (p.history as Standing[]) : [] });
+        unknown = young.some((p) => !known.has(p.externalId));
+        return unknown ? [] : young;
+      });
+      if (unknown) {
+        if (Date.now() - Date.parse(account.synced_at!) > 0.8 * HOUR_MS) await syncOne(db, account, connection, round);
+        return;
+      }
+      const day = today(validZone(account.timezone));
+      for (const { post, metrics } of readings) {
+        const was = known.get(post.externalId)!;
+        await db.from("analytics_posts").update({ metrics: { ...was.metrics, ...metrics } as Json, history: grown(was.history, day, metrics, post.postedAt) as Json, updated_at: new Date().toISOString() }).eq("id", was.id);
+      }
+    } catch (e) {
+      // The next hour tries again; the daily round says what is wrong with a page.
+      if (!(e instanceof ProviderError)) console.error("[analytics] new posts", account.id, e);
+    }
+  });
 }
 
 // The daily round, every agency: the pages read longest ago first, until the time runs out.

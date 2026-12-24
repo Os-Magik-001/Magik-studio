@@ -276,6 +276,15 @@ function meta(path, q, token = "") {
     }
     // A total over the span.
     if (q.get("metric_type") !== "total_value") return metaError("(#100) metric_type must be total_value");
+    // Who, or on what: 30 days at most, one breakdown at a time.
+    const split = q.get("breakdown");
+    if (split) {
+      if (until - since > 30 * DAY) return metaError("(#100) There cannot be more than 30 days (2592000 s) between since and until");
+      const parts = { follow_type: { reach: [["FOLLOWER", 0.31], ["NON_FOLLOWER", 0.66], ["UNKNOWN", 0.03]] }, media_product_type: { views: [["REEL", 0.58], ["CAROUSEL_CONTAINER", 0.17], ["POST", 0.09], ["STORY", 0.13], ["AD", 0.03]] } }[split]?.[metric];
+      if (!parts) return metaError(`(#100) (${metric}) does not support the breakdown ${split}`);
+      const sum = starts.reduce((n, s) => n + Math.round(viewsOn(s) * SHARE[metric]), 0);
+      return { data: [{ name: metric, period: "day", title: metric, total_value: { value: sum, breakdowns: [{ dimension_keys: [split], results: parts.map(([name, part]) => ({ dimension_values: [name], value: Math.round(sum * part) })) }] }, id: `${ig.id}/insights/${metric}/day` }] };
+    }
     // The newest two days haven't arrived yet: an empty answer, not zeros.
     const arrived = starts.filter((s) => now - s >= 2 * DAY);
     if (!arrived.length) return { data: [] };
@@ -313,11 +322,16 @@ function meta(path, q, token = "") {
   }
   if (page && b === "posts") {
     if ((q.get("fields") ?? "").includes("comments.summary")) return metaError("(#100) Tried accessing nonexisting field (comments)");
-    return { data: Array.from({ length: 24 }, (_, i) => { const r = hash(`${page.id}-p-${i}`); return { id: `${page.id}_7${i}`, message: `Publication ${i + 1}`, created_time: new Date(Date.now() - i * 3.3 * DAY).toISOString().replace(".000Z", "+0000"), permalink_url: `https://www.facebook.com/${page.id}/posts/${i}`, full_picture: pic(`${page.id}_7${i}`), status_type: r < 0.4 ? "added_video" : "added_photos", shares: { count: Math.round(r * 9) }, attachments: { data: [{ media_type: r < 0.4 ? "video" : "photo", type: r < 0.4 ? "video_inline" : "photo" }] }, reactions: { data: [], summary: { total_count: Math.round(20 + r * 80) } } }; }) };
+    // The account's latest reels, put on the Page too, a few minutes later.
+    const twins = page.ig ? media(page.ig.id).slice(0, 40).filter((m) => m.media_product_type === "REELS").map((m) => ({ id: `${page.id}_8${m.id}`, message: m.caption, created_time: new Date(Date.parse(m.timestamp) + 90_000).toISOString().replace(".000Z", "+0000"), permalink_url: `https://www.facebook.com/reel/${m.id}`, full_picture: pic(m.id), status_type: "added_video", shares: { count: 2 }, attachments: { data: [{ media_type: "video", type: "video_inline" }] }, reactions: { data: [], summary: { total_count: 12 } } })) : [];
+    return { data: [...twins, ...Array.from({ length: 24 }, (_, i) => { const r = hash(`${page.id}-p-${i}`); return { id: `${page.id}_7${i}`, message: `Publication ${i + 1}`, created_time: new Date(Date.now() - i * 3.3 * DAY).toISOString().replace(".000Z", "+0000"), permalink_url: `https://www.facebook.com/${page.id}/posts/${i}`, full_picture: pic(`${page.id}_7${i}`), status_type: r < 0.4 ? "added_video" : "added_photos", shares: { count: Math.round(r * 9) }, attachments: { data: [{ media_type: r < 0.4 ? "video" : "photo", type: r < 0.4 ? "video_inline" : "photo" }] }, reactions: { data: [], summary: { total_count: Math.round(20 + r * 80) } } }; })] };
   }
   // A media's or a post's numbers.
   if (b === "insights") {
     const metric = q.get("metric");
+    if (a.includes("_") && metric === "post_video_retention_graph") return { data: [{ name: metric, period: "lifetime", values: [{ value: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [String(i), i ? Math.round((0.14 + 0.86 * Math.exp(-i / (2 + hash(a) * 3))) * (1 - i / 110) * 1000) / 1000 : 1])) }] }] };
+    if (a.includes("_") && metric === "post_video_avg_time_watched") return { data: [{ name: metric, period: "lifetime", values: [{ value: Math.round(4000 + hash(a) * 9000) }] }] };
+    if (a.includes("_") && q.get("breakdown") === "is_from_followers") { const n = Math.round(300 + hash(a + "post_media_view") * 2000); return { data: [{ name: metric, period: "lifetime", values: [{ value: Math.round(n * 0.24), is_from_followers: "1" }, { value: n - Math.round(n * 0.24), is_from_followers: "0" }] }] }; }
     if (a.includes("_")) return { data: metric.split(",").map((name) => ({ name, period: "lifetime", values: [{ value: Math.round(300 + hash(a + name) * 2000) }] })) };
     const owner = PAGES.map((p) => p.ig).find((g) => g && a.startsWith(g.id));
     if (!owner) return metaError("(#100) Unsupported get request");
@@ -326,6 +340,8 @@ function meta(path, q, token = "") {
     // The oldest posts date from before the account became a professional one: no numbers, ever.
     if (Number(a.slice(-3)) >= 60) return metaError("(#100) Incorrect request: media posted before business account conversion", 100, 2108006);
     const names = metric.split(",");
+    // Reels: the people who followed or opened the profile from one aren't given.
+    if (m.media_product_type === "REELS" && names.some((n) => n === "follows" || n === "profile_visits")) return metaError("(#100) The Media Insights API does not support the follows metric for this media product type.");
     if (noExtra && names.some((n) => n === "reposts" || n === "reels_skip_rate")) return metaError(`(#100) metric[0] must be one of the following values: reach, views, likes`);
     if (names.includes("reels_skip_rate") && m.media_product_type !== "REELS") return metaError("(#100) The Media Insights API does not support the reels_skip_rate metric for this media product type.");
     if (m.media_type === "CAROUSEL_ALBUM" && names.includes("follows")) return metaError("(#100) The Media Insights API does not support the follows metric for this media product type.");
@@ -333,7 +349,7 @@ function meta(path, q, token = "") {
     const reel = m.media_product_type === "REELS";
     const evening = new Date(m.timestamp.replace("+0000", "Z")).getUTCHours() === 23;
     const views = Math.round(owner.followers_count * (reel ? 1.6 : 0.4) * (0.5 + r) * (evening ? 1.7 : 1));
-    const values = { reach: Math.round(views * 0.8), views, likes: m.like_count, comments: m.comments_count, shares: Math.round(views * 0.006), saved: Math.round(views * (reel ? 0.004 : 0.02)), total_interactions: m.like_count + m.comments_count + Math.round(views * 0.02), follows: Math.round(views * 0.002), profile_visits: Math.round(views * 0.01), reposts: Math.round(views * 0.0015), reels_skip_rate: Math.round((22 + r * 30) * 10) / 10, ig_reels_avg_watch_time: Math.round(3200 + r * 2500), ig_reels_video_view_total_time: Math.round(views * 4000) };
+    const values = { reach: Math.round(views * 0.8), views, likes: m.like_count, comments: m.comments_count, shares: Math.round(views * 0.006), saved: Math.round(views * (reel ? 0.004 : 0.02)), total_interactions: m.like_count + m.comments_count + Math.round(views * 0.02), follows: Math.round(views * 0.002), profile_visits: Math.round(views * 0.01), reposts: Math.round(views * 0.0015), reels_skip_rate: Math.round((22 + r * 30) * 10) / 10, ig_reels_avg_watch_time: Math.round(3200 + r * 2500), ig_reels_video_view_total_time: Math.round(views * 4000), facebook_views: Math.round(views * 0.17), total_viewers: Math.round(views * 0.8 * 1.13), total_likes: m.like_count + 6, total_comments: m.comments_count + 1 };
     return { data: names.map((name) => ({ name, period: "lifetime", values: [{ value: values[name] ?? 0 }], title: name, id: `${a}/insights/${name}/lifetime` })) };
   }
   return metaError(`(#100) Unsupported get request: ${path}`);

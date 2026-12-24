@@ -63,15 +63,15 @@ function Spark({ values, color }: { values: (number | null)[]; color: string }) 
       <svg aria-hidden viewBox="0 0 100 34" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" style={{ stopColor: color, stopOpacity: 0.32 }} />
+            <stop offset="0" style={{ stopColor: color, stopOpacity: "calc(0.32 * var(--glow, 1))" }} />
             <stop offset="1" style={{ stopColor: color, stopOpacity: 0 }} />
           </linearGradient>
         </defs>
         <path d={`${line} L${last[0]} 34 L${pts[0][0]} 34 Z`} fill={`url(#${id})`} />
-        <path d={line} fill="none" style={{ stroke: color }} strokeOpacity={0.22} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path d={line} fill="none" style={{ stroke: color, strokeOpacity: "calc(0.22 * var(--glow, 1))" }} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         <path d={line} fill="none" style={{ stroke: color }} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span aria-hidden className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${last[0]}%`, top: `${(last[1] / 34) * 100}%`, background: color, boxShadow: `0 0 0 2px #26262a, 0 0 10px ${color}` }} />
+      <span aria-hidden className="absolute h-[7px] w-[7px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${last[0]}%`, top: `${(last[1] / 34) * 100}%`, background: color, boxShadow: `0 0 0 2px var(--chart-gap, #26262a), 0 0 calc(10px * var(--glow, 1)) ${color}` }} />
     </div>
   );
 }
@@ -87,7 +87,7 @@ export function TinySpark({ values, color, wide }: { values: (number | null)[]; 
   const pts = values.map((v, i) => (v === null ? null : ([(i / (values.length - 1)) * 100, 21 - ((v - min) / span) * 18] as [number, number]))).filter((p): p is [number, number] => p !== null);
   return (
     <svg aria-hidden viewBox="0 0 100 24" preserveAspectRatio="none" className={cx("block overflow-visible", wide ? "h-[30px] w-full" : "ml-auto h-[24px] w-[84px]")}>
-      <path d={smoothPath(pts)} fill="none" style={{ stroke: color }} strokeOpacity={0.25} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={smoothPath(pts)} fill="none" style={{ stroke: color, strokeOpacity: "calc(0.25 * var(--glow, 1))" }} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <path d={smoothPath(pts)} fill="none" style={{ stroke: color }} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -164,14 +164,14 @@ export function BarList({ rows, color = "var(--accent)", empty }: { rows: { labe
               {r.note && <span className="ml-1.5 text-[12px] text-muted">{r.note}</span>}
             </span>
             <span className="text-[13px] font-semibold text-ink tabular-nums">{r.display ?? compact(r.value)}</span>
-            <span className="col-span-2 h-[8px] rounded-full bg-white/[0.06] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3)]">
+            <span className="bar-track col-span-2 h-[8px] rounded-full bg-white/[0.06] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3)]">
               <span
                 className="block h-full rounded-full"
                 style={{
                   width: `${Math.max(2, (r.value / max) * 100)}%`,
                   backgroundColor: c,
-                  backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0) 60%)",
-                  boxShadow: `0 0 12px -2px ${c}`,
+                  backgroundImage: "var(--sheen, linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0) 60%))",
+                  boxShadow: `0 0 calc(12px * var(--glow, 1)) -2px ${c}`,
                 }}
               />
             </span>
@@ -192,13 +192,13 @@ export function SplitBar({ parts }: { parts: { label: string; value: number; col
     <div>
       <div className="flex h-[12px] gap-[2px] overflow-hidden rounded-full" role="img" aria-label={parts.map((p) => `${p.label} ${pct(p.value / sum, 0)}`).join(", ")}>
         {parts.filter((p) => p.value > 0).map((p) => (
-          <span key={p.label} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(p.value / sum) * 100}%`, backgroundColor: p.color, backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.32), rgba(255,255,255,0) 65%)" }} />
+          <span key={p.label} className="h-full first:rounded-l-full last:rounded-r-full" style={{ width: `${(p.value / sum) * 100}%`, backgroundColor: p.color, backgroundImage: "var(--sheen, linear-gradient(180deg, rgba(255,255,255,0.32), rgba(255,255,255,0) 65%))" }} />
         ))}
       </div>
       <ul className="mt-4 flex flex-col gap-2">
         {parts.map((p) => (
           <li key={p.label} className="flex items-center gap-2 text-[13px]">
-            <span aria-hidden className="h-[10px] w-[10px] shrink-0 rounded-[3px]" style={{ background: p.color, boxShadow: `0 0 8px -1px ${p.color}` }} />
+            <span aria-hidden className="h-[10px] w-[10px] shrink-0 rounded-[3px]" style={{ background: p.color, boxShadow: `0 0 calc(8px * var(--glow, 1)) -1px ${p.color}` }} />
             <span className="min-w-0 flex-1 truncate text-ink-2">{p.label}</span>
             <span className="text-muted tabular-nums">{compact(p.value)}</span>
             <span className="w-[46px] text-right font-semibold text-ink tabular-nums">{pct(p.value / sum, 0)}</span>
@@ -293,7 +293,7 @@ function Glyph({ kind, size }: { kind: Kind; size: number }) {
 
 export function PageGlyph({ kind, size = 22 }: { kind: Kind; size?: number }) {
   return (
-    <span aria-hidden className="lg-chip" style={{ ...tint(KIND[kind].color), width: size, height: size, borderRadius: size * 0.3, backgroundImage: `radial-gradient(90% 70% at 30% 0%, rgba(255,255,255,0.4), rgba(255,255,255,0) 60%), ${GLYPH_BG[kind]}` }}>
+    <span aria-hidden className="lg-chip lg-glyph" style={{ ...tint(KIND[kind].color), width: size, height: size, borderRadius: size * 0.3, backgroundImage: `radial-gradient(90% 70% at 30% 0%, rgba(255,255,255,0.4), rgba(255,255,255,0) 60%), ${GLYPH_BG[kind]}` }}>
       <Glyph kind={kind} size={Math.round(size * 0.62)} />
     </span>
   );
@@ -312,10 +312,14 @@ export function PageName({ kind, name }: { kind: Kind; name?: string }) {
 
 export function Panel({ title, note, children, className, icon, tone }: { title: string; note?: ReactNode; children: ReactNode; className?: string; icon?: ReactNode; tone?: Tone }) {
   return (
-    <section className={cx("lg rounded-[24px] p-5", className)} style={tint(tone ? TONE[tone] : undefined)}>
+    <section className={cx("lg pane rounded-[24px] p-5", className)} style={tint(tone ? TONE[tone] : undefined)}>
       <div className="flex items-start gap-3">
-        {icon && <IconChip icon={icon} tone={tone ? TONE[tone] : undefined} size={30} />}
-        <div className={cx("min-w-0", icon ? "pt-[4px]" : null)}>
+        {icon && (
+          <span className="pane-icon flex">
+            <IconChip icon={icon} tone={tone ? TONE[tone] : undefined} size={30} />
+          </span>
+        )}
+        <div className={cx("pane-name min-w-0", icon ? "pt-[4px]" : null)}>
           <h3 className="text-[15.5px] leading-[22px] font-semibold tracking-[-0.015em] text-ink">{title}</h3>
           {note && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{note}</p>}
         </div>

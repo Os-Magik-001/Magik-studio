@@ -9,7 +9,8 @@ import { postCards, type PostCard } from "@/lib/analytics/cards";
 import { indexDays, place, score, within } from "@/lib/analytics/compute";
 import { syncSoon } from "@/lib/analytics/connect";
 import { asPost, freshness, lastDay, loadDays, POST_COLUMNS, zoneOf, type Connection } from "@/lib/analytics/data";
-import { headlines, type Headline } from "@/lib/analytics/headline";
+import type { Headline } from "@/lib/analytics/headline";
+import { summary, type Summary } from "@/lib/analytics/summary";
 import { pagePictures } from "@/lib/analytics/pictures";
 import { clientFaces } from "@/lib/client-pictures";
 import { STALE_MS } from "@/lib/analytics/sync";
@@ -36,7 +37,7 @@ export type SocialScope = {
   // All its pages together, then each one on its own when there are several.
   views: SocialView[];
 };
-export type SocialView = { page: string | null; name: string; kind: Kind | null; face: string | null; headlines: Headline[]; posts: PostCard[] };
+export type SocialView = { page: string | null; name: string; kind: Kind | null; face: string | null; tiles: Summary["tiles"]; trends: Summary["trends"]; headlines: Headline[]; posts: PostCard[] };
 export type SocialHome = { scopes: SocialScope[]; missing: { id: string; name: string; face: string | null }[]; meta: boolean };
 
 // The social pages the studio follows, with their pictures.
@@ -92,7 +93,7 @@ export async function socialHome(viewer: Viewer): Promise<SocialHome> {
         name: page ? (page.handle ?? page.name) : g.name,
         kind: page?.kind ?? null,
         face: page ? (faces.get(page.id) ?? null) : null,
-        headlines: headlines(index, accounts, end, HOME_DAYS, ["views", "reach", "interactions", "followers"], false),
+        ...(({ heads, tiles, trends }) => ({ headlines: heads, tiles, trends }))(summary(index, accounts, end, HOME_DAYS, ["views", "reach", "interactions", "followers"], t)),
         posts: await postCards(best.filter((p) => !page || p.account_id === page.id).slice(0, 6), [], byId, t),
       });
       const apart = g.accounts.length > 1 && connected.length <= APART ? g.accounts : [];

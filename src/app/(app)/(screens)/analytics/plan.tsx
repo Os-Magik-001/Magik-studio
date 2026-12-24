@@ -18,7 +18,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
   const { advice, zone } = ctx.board;
   const { plan, tips } = advice;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-12">
       <Panel icon={<CalendarDays />} tone="accent" title={t("This week's posts", "Les publications de la semaine")} note={plan.slots.length ? `${plan.basis}${zoneName(zone, lang)}.` : undefined}>
         {plan.slots.length ? (
           <>
@@ -98,7 +98,7 @@ export function Plan({ ctx }: { ctx: Ctx }) {
         )}
       </Panel>
 
-      <div className="grid gap-5 @min-[72rem]:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-12 @min-[72rem]:grid-cols-3">
         {GROUPS.map((g) => {
           const look = TIP_STYLE[g];
           const mine = tips.filter((tip) => tip.group === g);

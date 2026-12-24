@@ -33,12 +33,14 @@ export default async function AnalyticsSetupPage({ searchParams }: { searchParam
 
   return (
     <WindowPage>
+      <div className="sheet">
       <PageHeader
         eyebrow={<Link href={`/analytics/pages?for=${at}`}>{t("Analytics · Pages", "Statistiques · Pages")}</Link>}
         title={provider === "meta" ? t("Set up Instagram and Facebook", "Configurer Instagram et Facebook") : t("Set up Website, Google Search and YouTube", "Configurer Site web, Recherche Google et YouTube")}
         description={t("Once for the whole studio. About 10 minutes.", "Une fois pour tout le studio. Environ 10 minutes.")}
       />
       <SetupGuide key={provider} provider={provider} scope={at} address={`${origin}/api/connect/${provider}/callback`} savedId={mine?.own ? mine.id : null} fromServer={!!mine && !mine.own} />
+      </div>
     </WindowPage>
   );
 }

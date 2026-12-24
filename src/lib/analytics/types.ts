@@ -62,7 +62,7 @@ export const POST_KIND: Record<PostKind, { one: L; many: L }> = {
   live: { one: l("Live", "Direct"), many: l("Lives", "Directs") },
 };
 
-export type PostMetrics = {
+export type PostNumbers = {
   views?: number;
   reach?: number;
   likes?: number;
@@ -78,10 +78,26 @@ export type PostMetrics = {
   // The share of views that left within three seconds (0 to 1), and reposts: Instagram only.
   skip_rate?: number;
   reposts?: number;
+  // Someone who opened the profile from it: photos and carousels only.
+  profile_visits?: number;
+  // An Instagram post also put on Facebook: its views there, and both places together for the rest.
+  facebook_views?: number;
+  total_reach?: number;
+  total_likes?: number;
+  total_comments?: number;
+  // A Facebook post's views by people who follow the Page, and by those who don't.
+  follower_views?: number;
+  other_views?: number;
 };
+// curve: the share of a Facebook video's viewers still there (0 to 1), at even steps from its
+// start to its end. Instagram doesn't share its own.
+export type PostMetrics = PostNumbers & { curve?: number[] };
 
 // How a post stood at the end of a day: its views, the people reached, its interactions so far.
-export type Standing = { d: string; v: number; r?: number; i?: number };
+// In its first two days it is noted every hour: h, the hours since it went out.
+export type Standing = { d: string; v: number; r?: number; i?: number; h?: number };
+// The hours a new post is followed one by one.
+export const HOURLY = 48;
 
 // What a provider reports, before it is stored.
 export type Found = {
@@ -128,6 +144,10 @@ export const isPeriod = (n: number): n is Period => (PERIODS as readonly number[
 
 export type AgeRow = { label: string; women: number; men: number; other: number };
 export type LabelRow = { label: string; value: number };
+// The two lists of who saw the page's posts (followers or not) and on what (reels, stories...),
+// one per period: "viewers:28", "surfaces:28". Their labels are these keys.
+export const VIEWERS: Record<string, L> = { followers: l("Followers", "Abonnés"), others: l("Non-followers", "Non-abonnés") };
+export const SURFACES: Record<string, L> = { reels: l("Reels", "Reels"), posts: l("Posts", "Publications"), stories: l("Stories", "Stories"), ads: l("Ads", "Publicités"), lives: l("Lives", "Directs") };
 // Followers online by weekday (0 = Sunday) and hour, in the page's time zone: 7 x 24 averages.
 export type OnlineRow = { weekday: number; hours: number[] };
 export type PageRow = { label: string; views: number; users: number; seconds: number };

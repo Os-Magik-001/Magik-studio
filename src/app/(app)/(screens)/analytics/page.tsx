@@ -17,8 +17,9 @@ import { getT } from "@/lib/i18n-server";
 import { LinkButton, PageHeader, cx } from "@/components/ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LocalDate } from "@/components/local-date";
-import { SegmentedNav } from "@/components/segmented";
+import { chipLook } from "@/components/analytics/looks";
 import { NoStats } from "@/components/analytics/no-stats";
+import { LinkTabs } from "@/components/analytics/sheet";
 import { WindowPage } from "@/components/desktop/window-page";
 import { Audience } from "./audience";
 import { ConnectRows } from "./connect-cards";
@@ -63,7 +64,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const tab: Tab = tabs.find((x) => x.key === q.tab)?.key ?? "overview";
   const link = (patch: Record<string, string | undefined>) => {
     const next = { for: at, tab, days: String(days), p: q.p, example: example ? "1" : undefined, ...patch };
-    const query = Object.entries(next).filter(([k, v]) => v !== undefined && !(k === "p" && next.tab !== "content" && next.tab !== "overview"));
+    const query = Object.entries(next).filter(([k, v]) => v !== undefined && !(k === "p" && next.tab !== "content" && next.tab !== "overview" && next.tab !== "audience"));
     return `/analytics?${new URLSearchParams(query as [string, string][])}`;
   };
   const faces = await pagePictures(viewer.agencyId, board.active);
@@ -78,9 +79,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
   return (
     <WindowPage>
-      <div className="relative isolate">
-      {/* Soft colour for the glass panes to catch. */}
-      <div aria-hidden className="lg-aurora" />
+      <div className="sheet">
       <PageHeader
         title={t("Analytics", "Statistiques")}
         actions={
@@ -149,22 +148,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         </section>
       ) : (
         <>
-          <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2.5">
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2.5">
             {staff && scopes && <ScopePicker current={at} clients={scopes.clients} tab={tab} days={days} />}
-            {/* On a phone the tabs are wider than the window: they scroll sideways. */}
-            <div className="max-w-full overflow-x-auto rounded-full [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_a]:whitespace-nowrap">
-              <SegmentedNav active={tab} items={tabs.map((x) => ({ key: x.key, label: t(x.label), href: link({ tab: x.key }) }))} />
-            </div>
-            <nav aria-label={t("Period", "Période")} className="lg-row inline-flex rounded-full p-[3px]">
+            <nav aria-label={t("Period", "Période")} className="flex gap-2">
               {PERIODS.map((n) => (
-                <Link key={n} href={link({ days: String(n) })} aria-current={n === days ? "page" : undefined} className={cx("flex h-[30px] items-center rounded-full px-3.5 text-[13px] font-medium transition-colors", n === days ? "bg-white/[0.17] text-ink shadow-[0_2px_8px_-2px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.22),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "text-muted hover:text-ink")}>
+                <Link key={n} href={link({ days: String(n) })} scroll={false} aria-current={n === days ? "page" : undefined} className={chipLook(n === days)}>
                   {t(`${n} days`, `${n} jours`)}
                 </Link>
               ))}
             </nav>
-            <p className="ml-auto text-[12.5px] text-muted">
+            <p className="ml-auto text-[13px] text-muted">
               {example ? null : fresh.busy ? t("Updating…", "Mise à jour…") : fresh.latest ? <LocalDate value={fresh.latest} preset="short" prefix={t("Updated ", "Mis à jour ")} /> : null}
             </p>
+          </div>
+          <div className="mb-7">
+            <LinkTabs active={tab} label={t("Statistics", "Statistiques")} items={tabs.map((x) => ({ key: x.key, label: t(x.label), href: link({ tab: x.key }) }))} />
           </div>
           {fresh.busy && <AutoRefresh seconds={5} />}
           {tab === "overview" && <Overview ctx={ctx} />}

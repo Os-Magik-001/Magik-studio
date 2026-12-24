@@ -7,14 +7,14 @@ import { cx } from "@/components/ui";
 import { BrandMark } from "@/components/brand";
 import { useT } from "@/components/i18n";
 import { Delta, PageGlyph, TinySpark } from "@/components/analytics/figures";
-import { HeadlineBoard } from "@/components/analytics/insights";
 import { NoStats } from "@/components/analytics/no-stats";
 import { PageFace } from "@/components/analytics/page-face";
+import { chipLook } from "@/components/analytics/looks";
 import { PostPicture, PostTile, postHref } from "@/components/analytics/posts";
+import { Tiles, Trends } from "@/components/analytics/sheet";
 import { Panel } from "@/components/home/panels";
 import { numbers } from "@/lib/analytics/format";
 import { hasNumbers } from "@/lib/analytics/headline";
-import { TONE } from "@/lib/analytics/tones";
 import type { SocialHome, SocialScope } from "@/lib/home-social";
 
 // The clients' Instagram and Facebook on the desktop: their faces in a row, the way Instagram
@@ -128,11 +128,7 @@ function OneClient({ scope }: { scope: SocialScope }) {
                   type="button"
                   aria-pressed={v === view}
                   onClick={() => setPage(v.page)}
-                  className={cx(
-                    "inline-flex h-8 shrink-0 items-center gap-2 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors",
-                    v.page ? "pr-3.5 pl-1.5" : "px-3.5",
-                    v === view ? "bg-white/[0.17] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "lg-row text-ink-2 hover:bg-white/[0.09]",
-                  )}
+                  className={cx(chipLook(v === view), "h-8 text-[13px]", v.page && "!pl-1.5")}
                 >
                   {v.kind && <PageGlyph kind={v.kind} size={20} />}
                   {v.page ? v.name : t("All pages", "Toutes les pages")}
@@ -152,9 +148,21 @@ function OneClient({ scope }: { scope: SocialScope }) {
         {!hasNumbers(view.headlines) ? (
           <NoStats title={t("No stats yet", "Aucune statistique pour l'instant")}>{t("The first numbers appear here as soon as they arrive.", "Les premiers chiffres s'affichent ici dès qu'ils arrivent.")}</NoStats>
         ) : (
-        <div className="@container">
-          <HeadlineBoard key={view.page ?? "all"} headlines={view.headlines} labels={scope.labels} height={190} tight describe={t("Per day over the last 28 days. Use the arrow keys to read each day.", "Par jour sur les 28 derniers jours. Utilisez les flèches pour lire chaque jour.")} />
-        </div>
+          <>
+            <Tiles tiles={view.tiles} tight className="@min-[34rem]:grid-cols-4" />
+            <div className="mt-4">
+              <Trends
+                key={view.page ?? "all"}
+                metrics={view.trends}
+                labels={scope.labels}
+                ticks={[0, Math.floor((scope.labels.length - 1) / 2), scope.labels.length - 1].map((at) => ({ at, label: scope.labels[at] }))}
+                names={{ main: t("Last 28 days", "28 derniers jours"), usual: t("The 28 days before", "Les 28 jours d'avant"), before: true }}
+                height={170}
+                empty={t("The curve appears in a few days.", "La courbe apparaît dans quelques jours.")}
+                describe={t("Per day over the last 28 days. Use the arrow keys to read each day.", "Par jour sur les 28 derniers jours. Utilisez les flèches pour lire chaque jour.")}
+              />
+            </div>
+          </>
         )}
       </div>
       {view.posts.length > 0 && (
@@ -227,7 +235,7 @@ function EveryClient({ scopes, missing, onPick }: { scopes: SocialScope[]; missi
                 <Delta change={views?.change ?? null} />
               </span>
               <span className="hidden @min-[40rem]:block">
-                <TinySpark values={views?.lines[0]?.values ?? []} color={TONE.blue} wide />
+                <TinySpark values={views?.lines[0]?.values ?? []} color="var(--line, #e64bc9)" wide />
               </span>
               <span className="hidden @min-[40rem]:block">
                 {best && (

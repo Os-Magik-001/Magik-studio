@@ -1,31 +1,33 @@
 import type { Metadata } from "next";
-import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bookmark, ChevronLeft, Clock, ExternalLink, Eye, FastForward, Heart, MessageCircle, Repeat2, Send, Timer, Trophy, UserPlus, Users } from "lucide-react";
+import { Bookmark, ChevronLeft, ExternalLink, Heart, MessageCircle, Play, Repeat2, Send } from "lucide-react";
 import { requireRole } from "@/lib/auth";
 import { requireApp } from "@/lib/brand-server";
+import { audienceGroups, viewersOf } from "@/lib/analytics/audience";
 import { numbers } from "@/lib/analytics/format";
 import { loadPost } from "@/lib/analytics/post";
 import { clock, shortDay } from "@/lib/analytics/time";
-import { TONE, type Tone } from "@/lib/analytics/tones";
-import { KIND, POST_KIND, scopeParam } from "@/lib/analytics/types";
+import { KIND, scopeParam } from "@/lib/analytics/types";
 import { getT } from "@/lib/i18n-server";
 import { LinkButton, cx } from "@/components/ui";
-import { Delta, IconChip, Panel, SplitBar } from "@/components/analytics/figures";
-import { MetricBoard, type BoardMetric } from "@/components/analytics/insights";
 import { PageFace } from "@/components/analytics/page-face";
-import { PostKindIcon, PostPicture } from "@/components/analytics/posts";
+import { PostPicture } from "@/components/analytics/posts";
+import { RateList } from "@/components/analytics/rate-list";
+import { BarTabs, Bars, Line, Onward, Tabs, Tiles, Title, TrendChart, Trends, type TileData } from "@/components/analytics/sheet";
 import { WindowPage } from "@/components/desktop/window-page";
 import { ExampleNote } from "../../example-note";
+import { WORDS, words } from "../../words";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
   return { title: t("Post · Analytics", "Publication · Statistiques") };
 }
 
-// One post, the way Instagram shows its insights: the video, its reactions, each number with the
-// curve since it went out, and all of it against the page's usual post.
+// One post, laid out as Instagram lays out its insights: the picture and its counts, then
+// Overview, Engagement and Audience. What Instagram keeps to itself (how long a reel is watched,
+// where its views come from, who saw it) is never made up: Facebook's number stands in when the
+// video is there too, and says so; else a line leads to Instagram.
 export default async function PostPage({ params }: { params: Promise<{ postId: string }> }) {
   await requireApp("analytics");
   const viewer = await requireRole("admin", "editor", "client");
@@ -33,213 +35,262 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
   const t = await getT();
   const data = await loadPost(viewer, postId);
   if (!data) notFound();
-  const { post, account, usual, growth } = data;
+  const { post, account, usual, growth, rates, lists, twin } = data;
   const m = post.metrics;
   const { compact, full, pct, duration, times } = numbers(t.lang);
-  const kind = POST_KIND[post.kind];
   const back = `/analytics?${new URLSearchParams({ for: scopeParam(data.scope), tab: "content", ...(data.example ? { example: "1" } : {}) })}`;
-  const tall = post.kind === "reel" || post.kind === "short";
+  const reel = post.kind === "reel" || post.kind === "short";
+  const video = reel || post.kind === "video";
+  const instagram = account.kind === "instagram";
+  const place = t(KIND[account.kind].name);
+  // "this reel", "your usual reel": the post's own name in a sentence.
+  const what = reel ? { one: t("This reel", "Ce reel"), usual: t("Your usual reel", "Votre reel habituel"), your: t("your reel", "votre reel") } : video ? { one: t("This video", "Cette vidéo"), usual: t("Your usual video", "Votre vidéo habituelle"), your: t("your video", "votre vidéo") } : { one: t("This post", "Cette publication"), usual: t("Your usual post", "Votre publication habituelle"), your: t("your post", "votre publication") };
 
+  // Put on Facebook too: its numbers there beside Instagram's.
+  const there = m.facebook_views ? m.facebook_views : 0;
+  const across = there > 0;
+  const split = (here: number, both: number | undefined) => (across && both !== undefined && both >= here ? { value: full(both), parts: [{ label: "Instagram", value: full(here) }, { label: "Facebook", value: full(both - here) }] } : { value: full(here) });
   const against = (now: number | undefined, key: Parameters<typeof usual>[0]) => {
     const u = usual(key);
     return now !== undefined && u ? (now - u) / u : null;
   };
-  const line = (name: string, key: "views" | "reach" | "interactions", tone: Tone): BoardMetric["series"] => {
-    const mark = { name: t("Usual post", "Publication habituelle"), color: "#8d8d95", values: growth.usual[key], quiet: true };
-    if (growth.points < 2) return [];
-    return [{ name, color: TONE[tone], values: growth[key] }, ...(mark.values.some((v) => v !== null) ? [mark] : [])];
-  };
-  const board: BoardMetric[] = (
+
+  const counts = [
+    { label: t("Likes", "J'aime"), value: m.likes, icon: <Heart /> },
+    { label: t("Comments", "Commentaires"), value: m.comments, icon: <MessageCircle /> },
+    { label: t("Reposts", "Republications"), value: m.reposts, icon: <Repeat2 /> },
+    { label: t("Shares", "Partages"), value: m.shares, icon: <Send /> },
+    { label: t("Saves", "Enregistrements"), value: m.saves, icon: <Bookmark /> },
+  ].filter((c): c is typeof c & { value: number } => c.value !== undefined);
+
+  const viewers = across ? (m.total_reach ?? m.reach) : m.reach;
+  const tiles = (
     [
-      { key: "views", label: t("Views", "Vues"), icon: <Eye />, tone: "blue" },
-      { key: "reach", label: t("Reach", "Portée"), icon: <Users />, tone: "violet" },
-      { key: "interactions", label: t("Interactions", "Interactions"), icon: <Heart />, tone: "pink" },
+      m.views !== undefined && { label: t("Views", "Vues"), value: compact(m.views + there), change: against(m.views, "views") },
+      viewers !== undefined && { label: t("Viewers", "Spectateurs"), value: compact(viewers), change: against(m.reach, "reach") },
+      m.avg_watch_seconds !== undefined && { label: t("Average watch time", "Visionnage moyen"), value: duration(m.avg_watch_seconds), change: against(m.avg_watch_seconds, "avg_watch_seconds") },
+      m.follows !== undefined && { label: t("Follows", "Abonnements"), value: full(m.follows) },
+      m.interactions !== undefined && { label: t("Interactions", "Interactions"), value: compact(m.interactions), change: against(m.interactions, "interactions") },
+      m.watch_minutes !== undefined && { label: t("Total watch time", "Visionnage total"), value: duration(m.watch_minutes * 60) },
+    ] as (TileData | false)[]
+  )
+    .filter((x): x is TileData => !!x)
+    .slice(0, 4);
+
+  // The curve since it went out, by the hour or by the day.
+  const hour = growth.unit === "hour";
+  const step = (i: number) => (i === 0 ? t("When posted", "À la sortie") : hour ? `${i} h` : t(`Day ${i}`, `Jour ${i}`));
+  const mark = (i: number) => (i === 0 ? "0" : hour ? `${i} h` : t(`${i} d`, `${i} j`));
+  const middle = Math.round(growth.span / 2);
+  const trends = (
+    [
+      ["views", t("Views", "Vues")],
+      ["reach", t("Viewers", "Spectateurs")],
+      ["interactions", t("Interactions", "Interactions")],
     ] as const
   )
-    .filter((x) => m[x.key] !== undefined)
-    .map((x) => ({ ...x, value: m[x.key]!, change: against(m[x.key], x.key), form: "line", series: line(x.label, x.key, x.tone) }));
+    .filter(([key]) => m[key] !== undefined)
+    .map(([key, label]) => ({ key, label, main: growth.points > (hour ? 0 : 1) ? growth[key] : growth[key].map(() => null), usual: growth.usual[key] }));
 
-  const reactions = [
-    { label: t("Likes", "J'aime"), value: m.likes, icon: <Heart />, color: TONE.pink },
-    { label: t("Comments", "Commentaires"), value: m.comments, icon: <MessageCircle />, color: TONE.blue },
-    { label: t("Shares", "Partages"), value: m.shares, icon: <Send />, color: TONE.orange },
-    { label: t("Saves", "Enregistrements"), value: m.saves, icon: <Bookmark />, color: TONE.violet },
-    { label: t("Reposts", "Republications"), value: m.reposts, icon: <Repeat2 />, color: TONE.aqua },
-  ].filter((r): r is typeof r & { value: number } => r.value !== undefined);
+  const curve = m.curve ?? twin?.curve;
+  const length = post.seconds;
+  // Along the video: its seconds when its length is known, else how far through it.
+  const second = (share: number) => (length ? `${Math.floor((length * share) / 60)}:${String(Math.round(length * share) % 60).padStart(2, "0")}` : pct(share, 0));
 
-  const rate = m.interactions !== undefined && (m.views ?? m.reach) ? m.interactions / (m.views ?? m.reach)! : null;
-  const facts = [
-    { on: m.avg_watch_seconds !== undefined, icon: <Timer />, tone: "blue", label: t("Watched on average", "Visionnage moyen"), value: () => duration(m.avg_watch_seconds!), change: against(m.avg_watch_seconds, "avg_watch_seconds") },
-    { on: m.skip_rate !== undefined, icon: <FastForward />, tone: "orange", label: t("Left within 3 s", "Partis avant 3 s"), value: () => pct(m.skip_rate!), change: against(m.skip_rate, "skip_rate"), lower: true },
-    { on: m.retention !== undefined, icon: <Clock />, tone: "aqua", label: t("Share watched", "Part regardée"), value: () => pct(m.retention!), change: against(m.retention, "retention") },
-    { on: m.watch_minutes !== undefined, icon: <Clock />, tone: "violet", label: t("Total watch time", "Visionnage total"), value: () => duration(m.watch_minutes! * 60), change: against(m.watch_minutes, "watch_minutes") },
-    { on: m.follows !== undefined, icon: <UserPlus />, tone: "green", label: t("New followers", "Nouveaux abonnés"), value: () => full(m.follows!), change: null },
-    { on: rate !== null, icon: <Heart />, tone: "pink", label: t("Reactions per 100 views", "Réactions pour 100 vues"), value: () => numbers(t.lang).decimal(rate! * 100), change: null },
-  ].filter((f) => f.on);
+  const seen = m.follower_views !== undefined ? m : twin?.follower_views !== undefined ? twin : null;
+  const seenSum = seen ? (seen.follower_views ?? 0) + (seen.other_views ?? 0) : 0;
+  const pageViewers = viewersOf(lists, 28, t);
+  const groups = audienceGroups(lists, t);
+  const cover = (size: string) => (
+    <span className={cx("on-picture relative mx-auto block overflow-hidden rounded-[10px] bg-tile", reel ? "aspect-[9/16]" : "aspect-[4/5]", size)}>
+      <PostPicture src={data.picture} caption={post.caption ?? ""} kind={post.kind} seed={post.id} />
+    </span>
+  );
 
-  const compared = (
-    [
-      ["views", t("Views", "Vues"), compact],
-      ["reach", t("Reach", "Portée"), compact],
-      ["likes", t("Likes", "J'aime"), compact],
-      ["comments", t("Comments", "Commentaires"), compact],
-      ["shares", t("Shares", "Partages"), compact],
-      ["saves", t("Saves", "Enregistrements"), compact],
-      ["avg_watch_seconds", t("Watched on average", "Visionnage moyen"), duration],
-    ] as const
-  ).flatMap(([key, label, write]) => {
-    const u = usual(key);
-    const now = m[key];
-    return now === undefined || !u ? [] : [{ key, label, now, usual: u, write }];
-  });
+  const overview = (
+    <div className="flex flex-col gap-10">
+      <section>
+        <Title note={across ? t("Also on Facebook", "Aussi publié sur Facebook") : undefined} words={words(t, WORDS.views, WORDS.viewers, ...(video ? [WORDS.watch] : []), ...(m.follows !== undefined ? [WORDS.follows] : []), WORDS.interactions)} foot={t("The small percentage compares it with your usual post of the same kind.", "Le petit pourcentage compare avec votre publication habituelle du même type.")}>
+          {t("Summary", "Résumé")}
+        </Title>
+        <Tiles tiles={tiles} />
+      </section>
+
+      {trends.length > 0 && (
+        <section>
+          <Title note={across ? t("The curve only counts views on Instagram", "La courbe ne compte que les vues sur Instagram") : undefined} words={[{ term: what.one, text: t("Its total so far, since it went out.", "Son total, depuis sa sortie.") }, { term: what.usual, text: t("What your posts of the same kind usually have at the same age, over 90 days.", "Ce que vos publications du même type ont d'habitude au même âge, sur 90 jours.") }]}>
+            {t("Views over time", "Vues au fil du temps")}
+          </Title>
+          <Trends
+            metrics={trends}
+            labels={Array.from({ length: growth.span + 1 }, (_, i) => step(i))}
+            ticks={[0, middle, growth.span].map((i) => ({ at: i, label: mark(i) }))}
+            names={{ main: what.one, usual: what.usual }}
+            empty={growth.open ? t("Its curve starts tomorrow.", "Sa courbe commence demain.") : t("This post was out before the page was connected.", "Cette publication est sortie avant la connexion de la page.")}
+            describe={t("Total so far since the post went out. Use the arrow keys to read it step by step.", "Total depuis la sortie de la publication. Utilisez les flèches pour la lire pas à pas.")}
+          />
+          <ul className="mt-4">
+            {m.views !== undefined && <Line label={t("Views", "Vues")} {...split(m.views, across ? m.views + there : undefined)} />}
+          </ul>
+        </section>
+      )}
+
+      {rates.length > 0 && (
+        <section>
+          <Title note={reel ? t("In order of importance to reach.", "Par ordre d'importance pour la portée.") : undefined} words={words(t, ...rates.map((r) => WORDS[`rate_${r.key}` as const]))} foot={t("Higher or lower than your usual post of the same kind.", "Plus élevé ou plus bas que votre publication habituelle du même type.")}>
+            {t("What impacts your views", "Ce qui influence vos vues")}
+          </Title>
+          <RateList rates={rates} t={t} />
+        </section>
+      )}
+
+      {video && curve && (
+        <section>
+          <Title note={instagram ? t("Measured on Facebook, where it is posted too", "Mesuré sur Facebook, où il est aussi publié") : undefined} words={[{ term: t("How long people watched", "Durée de visionnage"), text: t("The share of viewers still watching at each moment. Where it drops, people leave.", "La part des spectateurs encore là à chaque moment. Là où ça baisse, les gens partent.") }]}>
+            {t(`How long people watched ${what.your}`, `Combien de temps on a regardé ${what.your}`)}
+          </Title>
+          <span className="relative mx-auto block w-fit">
+            {cover("w-[96px]")}
+            <Play size={24} strokeWidth={2} aria-hidden className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 fill-black/20 text-[#fff]" />
+          </span>
+          <TrendChart share main={curve} height={150} labels={curve.map((_, i) => second(i / (curve.length - 1)))} ticks={[{ at: 0, label: second(0) }, { at: curve.length - 1, label: second(1) }]} describe={t("Share of viewers left at each moment of the video.", "Part des spectateurs encore là à chaque moment de la vidéo.")} />
+        </section>
+      )}
+
+      {post.url && (
+        <section>
+          <Title>{instagram && reel ? t("More on Instagram", "Plus sur Instagram") : place}</Title>
+          <Onward icon={<ExternalLink />} href={post.url} outside>
+            {instagram && reel ? t("Sources of views and who saw it", "Sources des vues et qui l'a vu") : t(`Open on ${place}`, `Ouvrir sur ${place}`)}
+          </Onward>
+        </section>
+      )}
+    </div>
+  );
+
+  const engagement = (
+    <div className="flex flex-col gap-10">
+      {(m.profile_visits !== undefined || m.follows !== undefined) && (
+        <section>
+          <Title words={words(t, WORDS.profile_visits, WORDS.follows)}>{t("Actions after viewing", "Actions après l'avoir vue")}</Title>
+          <ul>
+            {m.profile_visits !== undefined && <Line label={t("Profile visits", "Visites du profil")} value={full(m.profile_visits)} />}
+            {m.follows !== undefined && <Line label={t("Follows", "Abonnements")} value={full(m.follows)} />}
+          </ul>
+        </section>
+      )}
+      <section>
+        <Title words={words(t, WORDS.likes, WORDS.comments, WORDS.reposts, WORDS.shares, WORDS.saves)}>{t("Interactions", "Interactions")}</Title>
+        <ul>
+          {m.likes !== undefined && <Line label={account.kind === "facebook" || across ? t("Likes and reactions", "J'aime et réactions") : t("Likes", "J'aime")} {...split(m.likes, m.total_likes)} />}
+          {m.comments !== undefined && <Line label={t("Comments", "Commentaires")} {...split(m.comments, m.total_comments)} />}
+          {m.reposts !== undefined && <Line label={t("Reposts", "Republications")} value={full(m.reposts)} />}
+          {m.shares !== undefined && <Line label={t("Shares", "Partages")} value={full(m.shares)} />}
+          {m.saves !== undefined && <Line label={t("Saves", "Enregistrements")} value={full(m.saves)} />}
+        </ul>
+        {!counts.length && <p className="text-[14px] text-muted">{t("Nothing yet.", "Rien pour l'instant.")}</p>}
+      </section>
+    </div>
+  );
+
+  const audience = (
+    <div className="flex flex-col gap-10">
+      {seenSum > 0 && (
+        <section>
+          <Title note={instagram ? t("Measured on Facebook, where it is posted too", "Mesuré sur Facebook, où il est aussi publié") : undefined} words={words(t, WORDS.viewers_followers)}>
+            {t(`Who viewed ${what.your}`, `Qui a vu ${what.your}`)}
+          </Title>
+          <Bars rows={[{ label: t("Followers", "Abonnés"), share: (seen!.follower_views ?? 0) / seenSum }, { label: t("Non-followers", "Non-abonnés"), share: (seen!.other_views ?? 0) / seenSum, second: true }]} />
+        </section>
+      )}
+      {pageViewers.length > 0 && (
+        <section>
+          <Title note={t(`Everything ${account.handle ?? account.name} posted, last 28 days`, `Tout ce que ${account.handle ?? account.name} a publié, 28 derniers jours`)} words={words(t, WORDS.viewers_followers)} foot={instagram ? t("Instagram doesn't share this post by post with other apps.", "Instagram ne donne pas ce chiffre publication par publication aux autres applications.") : undefined}>
+            {t("Who viewed your posts", "Qui a vu vos publications")}
+          </Title>
+          <Bars rows={pageViewers} />
+        </section>
+      )}
+      {groups.length > 0 && (
+        <section>
+          <Title note={t("The page's followers", "Les abonnés de la page")} words={words(t, WORDS.audience)}>
+            {t("Audience details", "Détails de l'audience")}
+          </Title>
+          <BarTabs groups={groups} label={t("Audience details", "Détails de l'audience")} />
+        </section>
+      )}
+      {seenSum <= 0 && !pageViewers.length && !groups.length && <p className="py-10 text-center text-[14.5px] text-muted">{instagram ? t("Instagram shares this from 100 followers.", "Instagram le montre à partir de 100 abonnés.") : t(`${place} doesn't share this.`, `${place} ne donne pas ces chiffres.`)}</p>}
+    </div>
+  );
 
   return (
     <WindowPage>
-      <div className="relative isolate">
-        <div aria-hidden className="lg-aurora" />
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Link href={back} className="lg-row inline-flex h-9 items-center gap-1.5 rounded-full pr-4 pl-2.5 text-[13.5px] font-medium text-ink-2 hover:bg-white/[0.1] hover:text-ink">
-            <ChevronLeft size={16} aria-hidden /> {t("All posts", "Toutes les publications")}
+      <div className="sheet">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <Link href={back} aria-label={t("All posts", "Toutes les publications")} title={t("All posts", "Toutes les publications")} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink hover:bg-tile">
+            <ChevronLeft size={26} strokeWidth={2.2} aria-hidden />
           </Link>
-          {post.url && (
-            <LinkButton href={post.url} target="_blank" rel="noreferrer" variant="secondary">
-              {t("Open on", "Ouvrir sur")} {t(KIND[account.kind].name)} <ExternalLink size={14} aria-hidden />
+          <h1 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{reel ? t("Reel insights", "Statistiques du reel") : video ? t("Video insights", "Statistiques de la vidéo") : t("Post insights", "Statistiques de la publication")}</h1>
+          {post.url ? (
+            <LinkButton href={post.url} target="_blank" rel="noreferrer" variant="ghost" aria-label={t(`Open on ${place}`, `Ouvrir sur ${place}`)} title={t(`Open on ${place}`, `Ouvrir sur ${place}`)} className="!h-11 !w-11 !px-0">
+              <ExternalLink size={19} aria-hidden />
             </LinkButton>
+          ) : (
+            <span className="w-11" />
           )}
         </div>
         {data.example && <ExampleNote leave={`/analytics?for=${scopeParam(data.scope)}`} />}
 
-        <div className="grid items-start gap-5 @min-[54rem]:grid-cols-[280px_minmax(0,1fr)] @min-[72rem]:grid-cols-[320px_minmax(0,1fr)]">
-          <div className="flex flex-col gap-4 @min-[54rem]:sticky @min-[54rem]:top-0">
-            <div className={cx("relative mx-auto w-full max-w-[200px] overflow-hidden rounded-[24px] bg-white/[0.06] shadow-[0_30px_60px_-30px_rgba(0,0,0,0.9)] @min-[54rem]:max-w-none", tall ? "aspect-[9/16]" : "aspect-[4/5]")}>
-              <PostPicture src={data.picture} caption={post.caption ?? ""} kind={post.kind} seed={post.id} />
-              <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[24px] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.25),inset_0_1px_0_rgba(255,255,255,0.2)]" />
-              <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-[12px] font-semibold text-white backdrop-blur-md">
-                <PostKindIcon kind={post.kind} size={13} /> {t(kind.one)}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex min-w-0 flex-col gap-5">
-            <header>
-              <div className="flex items-center gap-3">
-                <PageFace src={data.face} name={account.name} kind={account.kind} size={44} />
-                <div className="min-w-0">
-                  <p className="truncate text-[14.5px] font-semibold text-ink">{account.handle ?? account.name}</p>
-                  <p className="text-[13px] text-muted">
-                    {shortDay(post.day, t.lang)}, {clock(post.hour, 0, t.lang)}
-                  </p>
-                </div>
-              </div>
-              <h1 className="mt-4 line-clamp-4 max-w-[70ch] text-[19px] leading-[1.35] font-semibold tracking-[-0.015em] whitespace-pre-line text-ink">{post.caption?.trim() || t(kind.one)}</h1>
-              <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
-                {data.lift !== null && (
-                  <span className={cx("inline-flex h-7 items-center rounded-full px-3 text-[13px] font-semibold tabular-nums", data.lift >= 1.15 ? "bg-success-soft text-success" : data.lift < 0.85 ? "bg-danger-soft text-danger" : "bg-white/[0.08] text-ink-2")}>
-                    {data.lift >= 0.85 && data.lift < 1.15 ? t("In line with your usual post", "Comme d'habitude") : t(`${times(data.lift)} your usual post`, `${times(data.lift)} votre publication habituelle`)}
-                  </span>
-                )}
-                {data.lift === null && data.early && <span className="inline-flex h-7 items-center rounded-full bg-white/[0.08] px-3 text-[13px] font-medium text-ink-2">{t("Just posted", "Vient de sortir")}</span>}
-                {data.rank && (
-                  <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white/[0.08] px-3 text-[13px] font-medium text-ink-2 tabular-nums">
-                    <Trophy size={13} aria-hidden />
-                    {t(`#${data.rank.at} of ${data.rank.of} in 90 days`, `${data.rank.at}${data.rank.at === 1 ? "re" : "e"} sur ${data.rank.of} en 90 jours`)}
-                  </span>
-                )}
-              </div>
-            </header>
-
-            {reactions.length > 0 && (
-              <dl className="lg grid grid-cols-3 gap-y-4 rounded-[24px] px-2 py-4 @min-[32rem]:flex @min-[32rem]:justify-around">
-                {reactions.map((r) => (
-                  <div key={r.label} className="flex flex-col items-center gap-1.5 px-2 text-center">
-                    <span aria-hidden className="text-ink [&>svg]:h-[22px] [&>svg]:w-[22px] [&>svg]:stroke-[1.9]">
-                      {r.icon}
-                    </span>
-                    <dd className="font-display text-[19px] leading-none font-semibold text-ink tabular-nums">{compact(r.value)}</dd>
-                    <dt className="order-last text-[12px] text-muted">{r.label}</dt>
+        <div className="mx-auto grid max-w-[1080px] items-start gap-x-14 gap-y-3 @min-[54rem]:grid-cols-[300px_minmax(0,1fr)]">
+          <div className="flex flex-col gap-5 @min-[54rem]:sticky @min-[54rem]:top-4">
+            {cover("w-[132px] @min-[54rem]:w-[212px]")}
+            {counts.length > 0 && (
+              <dl className="mx-auto flex w-full max-w-[420px] justify-around">
+                {counts.map((c) => (
+                  <div key={c.label} title={c.label} className="flex flex-col items-center gap-2">
+                    <dt>
+                      <span className="sr-only">{c.label}</span>
+                      <span aria-hidden className="text-ink [&>svg]:h-6 [&>svg]:w-6 [&>svg]:stroke-[1.9]">
+                        {c.icon}
+                      </span>
+                    </dt>
+                    <dd className="text-[14px] leading-none font-bold text-ink tabular-nums">{compact(c.value)}</dd>
                   </div>
                 ))}
               </dl>
             )}
-
-            {board.length > 0 && (
-              <section className="lg rounded-[26px] p-4 @min-[40rem]:p-5">
-                <MetricBoard
-                  metrics={board}
-                  labels={growth.views.map((_, i) => (i + growth.first === 0 ? t("Day posted", "Jour de sortie") : t(`Day ${i + growth.first}`, `Jour ${i + growth.first}`)))}
-                  height={growth.points > 1 ? 230 : 64}
-                  empty={growth.open ? t("Its curve starts tomorrow.", "Sa courbe commence demain.") : null}
-                  versus={growth.points < 2 ? undefined : t("Since it was posted", "Depuis la publication")}
-                  table={growth.points > 1}
-                  describe={t("Total so far, day by day since the post went out. Use the arrow keys to read each day.", "Total cumulé, jour par jour depuis la publication. Utilisez les flèches pour lire chaque jour.")}
-                />
-              </section>
-            )}
-
-            {facts.length > 0 && (
-              <div className={cx("grid grid-cols-2 gap-3", facts.length % 3 === 0 ? "@min-[40rem]:grid-cols-3" : facts.length === 5 ? "@min-[72rem]:grid-cols-5" : "@min-[64rem]:grid-cols-4")}>
-                {facts.map((f) => (
-                  <Fact key={f.label} icon={f.icon} tone={f.tone as Tone} label={f.label} value={f.value()}>
-                    {f.change !== null && <Delta change={f.change} lowerIsBetter={f.lower} />}
-                  </Fact>
-                ))}
-              </div>
-            )}
-
-            <div className={cx("grid gap-5", compared.length > 0 && "@min-[64rem]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]")}>
-              {compared.length > 0 && (
-                <Panel icon={<Trophy />} tone="yellow" title={data.early ? t(`Against your usual ${t(kind.one).toLowerCase()} at the same age`, "Face à vos publications au même âge") : t(`Against your usual ${t(kind.one).toLowerCase()}`, "Face à vos publications habituelles")}>
-                  <ul className="flex flex-col gap-3.5">
-                    {compared.map((c) => (
-                      <Versus key={c.key} label={c.label} now={c.now} usual={c.usual} write={c.write} word={t("usual", "habituel")} />
-                    ))}
-                  </ul>
-                </Panel>
-              )}
-              {reactions.some((r) => r.value > 0) && (
-                <Panel icon={<Heart />} tone="pink" title={t("Interactions", "Interactions")}>
-                  <SplitBar parts={reactions.map((r) => ({ label: r.label, value: r.value, color: r.color }))} />
-                </Panel>
-              )}
+            <div className="hidden flex-col gap-3 border-t border-line pt-5 @min-[54rem]:flex">
+              <p className="flex items-center gap-2.5">
+                <PageFace src={data.face} name={account.name} kind={account.kind} size={34} />
+                <span className="min-w-0">
+                  <span className="block truncate text-[14px] font-semibold text-ink">{account.handle ?? account.name}</span>
+                  <span className="block text-[13px] text-muted">
+                    {shortDay(post.day, t.lang)}, {clock(post.hour, 0, t.lang)}
+                  </span>
+                </span>
+              </p>
+              {post.caption?.trim() && <p className="line-clamp-4 text-[14px] leading-snug whitespace-pre-line text-ink-2">{post.caption.trim()}</p>}
+              <p className="text-[13.5px] font-medium text-muted empty:hidden">
+                {[
+                  data.lift !== null && (data.lift >= 0.85 && data.lift < 1.15 ? t("In line with your usual post", "Comme d'habitude") : t(`${times(data.lift)} your usual post`, `${times(data.lift)} votre publication habituelle`)),
+                  data.lift === null && data.early && t("Just posted", "Vient de sortir"),
+                  data.rank && t(`#${data.rank.at} of ${data.rank.of} in 90 days`, `${data.rank.at}${data.rank.at === 1 ? "re" : "e"} sur ${data.rank.of} en 90 jours`),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
             </div>
           </div>
+          <Tabs
+            label={t("Insights", "Statistiques")}
+            items={[
+              { key: "overview", label: t("Overview", "Aperçu"), body: overview },
+              { key: "engagement", label: t("Engagement", "Engagement"), body: engagement },
+              { key: "audience", label: t("Audience", "Audience"), body: audience },
+            ]}
+          />
         </div>
       </div>
     </WindowPage>
-  );
-}
-
-function Fact({ icon, tone, label, value, children }: { icon: ReactNode; tone: Tone; label: string; value: string; children?: ReactNode }) {
-  return (
-    <div className="lg flex min-w-0 flex-col rounded-[22px] p-4" style={{ "--tint": TONE[tone] } as CSSProperties}>
-      <div className="flex items-center gap-2.5">
-        <IconChip icon={icon} tone={tone} size={28} />
-        <p className="min-w-0 text-[12.5px] leading-tight font-medium text-ink-2">{label}</p>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-        <p className="font-display text-[25px] leading-none font-semibold tracking-[-0.02em] text-ink tabular-nums">{value}</p>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-// This post's number as a bar, with a mark where the usual post stands.
-function Versus({ label, now, usual, write, word }: { label: string; now: number; usual: number; write: (n: number) => string; word: string }) {
-  const top = Math.max(now, usual) || 1;
-  const above = now >= usual;
-  return (
-    <li>
-      <p className="flex items-baseline justify-between gap-3 text-[13px]">
-        <span className="text-ink-2">{label}</span>
-        <span className="tabular-nums">
-          <span className="font-semibold text-ink">{write(now)}</span> <span className="text-muted">· {word} {write(usual)}</span>
-        </span>
-      </p>
-      <span aria-hidden className="relative mt-2 block h-[8px] rounded-full bg-white/[0.06] shadow-[inset_0_1px_1px_rgba(0,0,0,0.3)]">
-        <span className={cx("block h-full rounded-full", above ? "bg-accent" : "bg-white/40")} style={{ width: `${Math.max(1.5, (now / top) * 100)}%`, backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.35), rgba(255,255,255,0) 60%)" }} />
-        <span className="absolute -top-[3px] h-[14px] w-[2px] -translate-x-1/2 rounded-full bg-white shadow-[0_0_0_2px_#26262a]" style={{ left: `${Math.min(99.5, (usual / top) * 100)}%` }} />
-      </span>
-    </li>
   );
 }

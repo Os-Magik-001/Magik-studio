@@ -20,7 +20,7 @@ export type Unit = "number" | "percent" | "seconds" | "position" | "money";
 // quiet: what the others are read against (a usual post): a thin dashed line, without a fill.
 export type Series = { name: string; color: string; values: (number | null)[]; quiet?: boolean };
 
-const SURFACE = "#26262a";
+const SURFACE = "var(--chart-gap, #26262a)";
 const dollars = (text: string, lang: Lang) => (lang === "fr" ? `${text}\u00a0$` : `$${text}`);
 const show = (v: number, unit: Unit, lang: Lang): string => (unit === "money" ? dollars(full(v, lang), lang) : unit === "percent" ? pct(v, undefined, lang) : unit === "seconds" ? duration(v, lang) : unit === "position" ? numbers(lang).decimal(v) : full(v, lang));
 // Axis labels: in full under ten thousand, short (10K) on an axis that reaches it.
@@ -79,7 +79,7 @@ function Legend({ series }: { series: { name: string; color: string }[] }) {
     <ul className="mb-3 flex flex-wrap gap-x-2 gap-y-1.5">
       {series.map((s) => (
         <li key={s.name} className="lg-row flex h-7 items-center gap-2 rounded-full px-3 text-[12.5px] text-ink-2">
-          <span aria-hidden className="h-[8px] w-[8px] rounded-full" style={{ background: s.color, boxShadow: `0 0 8px ${s.color}` }} />
+          <span aria-hidden className="h-[8px] w-[8px] rounded-full" style={{ background: s.color, boxShadow: `0 0 calc(8px * var(--glow, 1)) ${s.color}` }} />
           {s.name}
         </li>
       ))}
@@ -167,7 +167,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
     setAt((i) => Math.max(0, Math.min(n - 1, (i ?? n - 1) + (e.key === "ArrowLeft" ? -1 : 1))));
   };
   const picked = spread(n, 6);
-  const dot = (color: string, size: number): CSSProperties => ({ width: size, height: size, background: color, boxShadow: `0 0 0 2px ${SURFACE}, 0 0 0 5px color-mix(in srgb, ${color} 28%, transparent), 0 0 14px ${color}` });
+  const dot = (color: string, size: number): CSSProperties => ({ width: size, height: size, background: color, boxShadow: `0 0 0 2px ${SURFACE}, 0 0 0 5px color-mix(in srgb, ${color} 28%, transparent), 0 0 calc(14px * var(--glow, 1)) ${color}` });
   return (
     <figure>
       {series.length > 1 && <Legend series={series} />}
@@ -177,7 +177,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
             <defs>
               {series.map((s, k) => (
                 <linearGradient key={s.name} id={`${uid}-${k}`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2={Math.max(1, base)}>
-                  <stop offset="0" style={{ stopColor: s.color, stopOpacity: one ? 0.34 : 0.14 }} />
+                  <stop offset="0" style={{ stopColor: s.color, stopOpacity: `calc(${one ? 0.34 : 0.14} * var(--glow, 1))` }} />
                   <stop offset="1" style={{ stopColor: s.color, stopOpacity: 0 }} />
                 </linearGradient>
               ))}
@@ -200,7 +200,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
                 return (
                   <g key={`${s.name}-${j}`}>
                     <path d={`${d} L${r.at(-1)![0]} ${base} L${r[0][0]} ${base} Z`} fill={`url(#${uid}-${k})`} />
-                    <path d={d} fill="none" style={{ stroke: s.color }} strokeOpacity={0.2} strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    <path d={d} fill="none" style={{ stroke: s.color, strokeOpacity: "calc(0.2 * var(--glow, 1))" }} strokeWidth={7} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                     <path d={d} fill="none" style={{ stroke: s.color }} strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                   </g>
                 );
@@ -228,7 +228,7 @@ export function LineChart({ labels, series, unit = "number", height = 232, descr
                 <p className="mb-1.5 text-[11.5px] font-medium text-muted">{labels[at]}</p>
                 {series.map((s) => (
                   <p key={s.name} className="flex items-center gap-2 py-px">
-                    <span aria-hidden className="h-[8px] w-[8px] rounded-full" style={{ background: s.color, boxShadow: `0 0 8px ${s.color}` }} />
+                    <span aria-hidden className="h-[8px] w-[8px] rounded-full" style={{ background: s.color, boxShadow: `0 0 calc(8px * var(--glow, 1)) ${s.color}` }} />
                     <span className="font-semibold tabular-nums">{s.values[at] === null ? t("No number yet", "Pas encore de chiffre") : show(s.values[at]!, unit, t.lang)}</span>
                     <span className="text-muted">{s.name}</span>
                   </p>
@@ -263,7 +263,7 @@ export function Columns({ labels, values, notes, color = "var(--accent)", down, 
         <div className="absolute inset-0 flex" role="img" aria-label={describe}>
           {values.map((v, i) => {
             const lit = !faint?.[i] && (strong === undefined || strong === i);
-            const fill = faint?.[i] ? "rgba(255,255,255,0.09)" : lit ? (v < 0 && down ? down : color) : "rgba(255,255,255,0.22)";
+            const fill = faint?.[i] ? "color-mix(in srgb, var(--chart-rest, rgba(255,255,255,0.18)) 50%, transparent)" : lit ? (v < 0 && down ? down : color) : "var(--chart-rest, rgba(255,255,255,0.22))";
             const h = Math.abs(place(v, axis) - zero);
             return (
               <button
@@ -284,8 +284,8 @@ export function Columns({ labels, values, notes, color = "var(--accent)", down, 
                     height: `${h}%`,
                     minHeight: v !== 0 ? 2 : 0,
                     backgroundColor: fill,
-                    backgroundImage: `linear-gradient(${v < 0 ? 0 : 180}deg, rgba(255,255,255,0.34), rgba(255,255,255,0) 75%)`,
-                    boxShadow: lit ? `inset 0 0 0 0.5px rgba(255,255,255,0.16), 0 0 16px -6px ${fill}` : undefined,
+                    backgroundImage: `var(--sheen, linear-gradient(${v < 0 ? 0 : 180}deg, rgba(255,255,255,0.34), rgba(255,255,255,0) 75%))`,
+                    boxShadow: lit ? `inset 0 0 0 0.5px rgba(255,255,255,0.16), 0 0 calc(16px * var(--glow, 1)) -6px ${fill}` : undefined,
                   }}
                 />
               </button>
@@ -329,7 +329,7 @@ export function HeatGrid({ rows, columns, describe, less, more }: { rows: { labe
                   type="button"
                   aria-label={cell.tip}
                   className={cx("h-[26px] rounded-[6px] shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] transition-shadow focus-visible:outline-2 focus-visible:outline-accent/70", at?.[0] === r && at?.[1] === c && "shadow-[0_0_0_1.5px_rgba(255,255,255,0.75)]")}
-                  style={{ background: cell.value === null ? "rgba(255,255,255,0.035)" : `rgb(var(--accent-rgb) / ${alpha(cell.value).toFixed(3)})` }}
+                  style={{ background: cell.value === null ? "color-mix(in srgb, var(--color-white) 4%, transparent)" : `rgb(var(--accent-rgb) / ${alpha(cell.value).toFixed(3)})` }}
                   onPointerEnter={() => setAt([r, c])}
                   onPointerLeave={() => setAt(null)}
                   onFocus={() => setAt([r, c])}
@@ -390,7 +390,7 @@ export function NumbersTable({ table }: { table: TableData }) {
   return (
     <div className="max-h-[300px] overflow-auto rounded-[14px] border border-white/[0.07]">
       <table className="w-full text-left text-[12.5px]">
-        <thead className="sticky top-0 bg-[#2a2a2e] text-muted">
+        <thead className="sticky top-0 bg-[var(--chart-gap,#2a2a2e)] text-muted">
           <tr>
             {table.head.map((h, i) => (
               <th key={h} scope="col" className={cx("px-3 py-2 font-medium", i > 0 && "text-right")}>
@@ -420,11 +420,15 @@ export function NumbersTable({ table }: { table: TableData }) {
 export function ChartCard({ title, note, table, children, className, icon, tone }: { title: string; note?: ReactNode; table?: TableData; children: ReactNode; className?: string; icon?: ReactNode; tone?: Tone }) {
   const [asTable, setAsTable] = useState(false);
   return (
-    <section className={cx("lg flex flex-col rounded-[24px] p-5", className)} style={tone ? ({ "--tint": TONE[tone] } as CSSProperties) : undefined}>
+    <section className={cx("lg pane flex flex-col rounded-[24px] p-5", className)} style={tone ? ({ "--tint": TONE[tone] } as CSSProperties) : undefined}>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          {icon && <IconChip icon={icon} tone={tone ? TONE[tone] : undefined} size={30} />}
-          <div className={cx("min-w-0", icon ? "pt-[4px]" : null)}>
+          {icon && (
+            <span className="pane-icon flex">
+              <IconChip icon={icon} tone={tone ? TONE[tone] : undefined} size={30} />
+            </span>
+          )}
+          <div className={cx("pane-name min-w-0", icon ? "pt-[4px]" : null)}>
             <h3 className="text-[15.5px] leading-[22px] font-semibold tracking-[-0.015em] text-ink">{title}</h3>
             {note && <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">{note}</p>}
           </div>

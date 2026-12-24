@@ -54,8 +54,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
 
   return (
     <WindowPage>
-      <div className="relative isolate mx-auto w-full max-w-[1120px]">
-        <div aria-hidden className="lg-aurora" />
+      <div className="sheet relative mx-auto w-full max-w-[1120px]">
         <header className="mb-7 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0">
             {scope.name && <p className="mb-1 text-[17px] font-medium text-ink-2">{scope.name}</p>}

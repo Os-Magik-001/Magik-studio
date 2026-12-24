@@ -53,6 +53,7 @@ export default async function AnalyticsPagesPage({ searchParams }: { searchParam
 
   return (
     <WindowPage>
+      <div className="sheet">
       <PageHeader
         eyebrow={<Link href={`/analytics?for=${at}`}>{t("Analytics", "Statistiques")}</Link>}
         title={t("Pages", "Pages")}
@@ -93,6 +94,7 @@ export default async function AnalyticsPagesPage({ searchParams }: { searchParam
             </div>
           </Card>
         )}
+      </div>
       </div>
     </WindowPage>
   );
