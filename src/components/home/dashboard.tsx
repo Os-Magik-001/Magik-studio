@@ -8,10 +8,13 @@ import { l, type L } from "@/lib/i18n";
 import { homeData } from "@/lib/home";
 import { clientPipelines } from "@/lib/home-pipelines";
 import { socialHome } from "@/lib/home-social";
+import { leadsHome } from "@/lib/crm/client-leads";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { cx } from "@/components/ui";
 import { Greeting } from "@/components/home/greeting";
 import { PipelinesPanel } from "@/components/home/pipelines";
+import { LeadsPanel } from "@/components/home/leads";
+import { ReportPanel } from "@/components/home/report";
 import { SocialPanel } from "@/components/home/social";
 import { HiddenWidgets, Widget } from "@/components/home/widget";
 import {
@@ -38,6 +41,8 @@ const LINE: Record<Role, [L, L]> = {
 const NAMES: Record<string, L> = {
   today: l("Today", "Aujourd'hui"),
   social: l("Instagram & Facebook", "Instagram et Facebook"),
+  leads: l("Leads", "Leads"),
+  report: l("Monthly report", "Rapport du mois"),
   overview: l("Studio overview", "Aperçu du studio"),
   pipelines: l("Each client's pipeline", "Production par client"),
   production: l("Production", "Production"),
@@ -52,8 +57,24 @@ const NAMES: Record<string, L> = {
 // Home, the desktop under the windows: the greeting and the day on top, then the panels that
 // matter for the role, each opening its app.
 export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
-  const [data, brand, t] = await Promise.all([homeData(viewer), getBrand(), getT(), ensureWebsiteNotice(viewer)]);
   const role = viewer.role;
+  const [data, brand, t, own] = await Promise.all([
+    homeData(viewer),
+    getBrand(),
+    getT(),
+    // A client's desktop has their leads only when one of their Pages brings some.
+    role === "client" ? leadsHome(viewer) : null,
+    ensureWebsiteNotice(viewer),
+  ]);
+  const shows = (app: string) => !brand.hiddenApps.includes(app);
+  const report = {
+    id: "report",
+    node: (
+      <Suspense fallback={<Loading id="report" title={t(NAMES.report)} />}>
+        <ReportPanel viewer={viewer} />
+      </Suspense>
+    ),
+  };
   // The line signed under the greeting. "Magic" is Magik's own pun: another studio's clients
   // get a plain one.
   const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
@@ -69,12 +90,14 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Panel>
         ),
       },
+      ...(own ? [{ id: "leads", node: <LeadsPanel data={own} /> }] : []),
+      ...(shows("report") ? [report] : []),
       { id: "brand", node: <ClientBrandPanel logo={data.client.logo} colors={data.client.colors} fonts={data.client.fonts} /> },
       { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} /> },
     );
   } else {
     // The managers' desktop: every client's pages and pipeline, around the studio's own numbers.
-    if (role === "admin" && !brand.hiddenApps.includes("analytics"))
+    if (role === "admin" && shows("analytics"))
       panels.push({
         id: "social",
         wide: true,
@@ -86,13 +109,26 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
         ),
       });
     if (data.overview) panels.push({ tall: role === "admin", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
+    // The leads with where each one stands, and the month's report beside them.
+    if ((role === "admin" || role === "seller") && shows("crm"))
+      panels.push({
+        id: "leads",
+        wide: true,
+        tall: true,
+        node: (
+          <Suspense fallback={<Loading id="leads" title={t(NAMES.leads)} />}>
+            <Leads viewer={viewer} />
+          </Suspense>
+        ),
+      });
+    if (role === "admin" && shows("report")) panels.push({ ...report, tall: true });
     if (role === "admin")
       panels.push({
         id: "pipelines",
         wide: true,
         node: (
           <Suspense fallback={<Loading id="pipelines" title={t(NAMES.pipelines)} />}>
-            <Pipelines viewer={viewer} />
+            <Pipelines />
           </Suspense>
         ),
       });
@@ -127,7 +163,12 @@ async function Social({ viewer }: { viewer: Viewer }) {
   return <SocialPanel data={await socialHome(viewer)} />;
 }
 
-async function Pipelines({ viewer }: { viewer: Viewer }) {
+async function Leads({ viewer }: { viewer: Viewer }) {
+  const data = await leadsHome(viewer);
+  return data && <LeadsPanel data={data} />;
+}
+
+async function Pipelines() {
   return <PipelinesPanel rows={await clientPipelines()} />;
 }
 

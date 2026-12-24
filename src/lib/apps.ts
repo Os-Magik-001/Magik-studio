@@ -30,6 +30,7 @@ export type AppIconName =
   | "website"
   | "sales"
   | "analytics"
+  | "report"
   | "referral"
   | "director"
   | "crm"
@@ -150,6 +151,16 @@ export const APPS: AppDef[] = [
     roles: ["admin", "editor", "client"],
     hint: l("How your pages are doing, what to do next, and your posting plan", "Vos pages, quoi faire ensuite et votre plan de publication"),
     size: [1320, 900],
+  },
+  {
+    id: "report",
+    name: l("Report", "Rapport"),
+    href: "/report",
+    match: ["/report"],
+    icon: "report",
+    roles: ["admin", "client"],
+    hint: l("Your month: leads, Meta campaigns, reels, every number, and what to do next month", "Votre mois : leads, campagnes Meta, reels, tous les chiffres et quoi faire le mois prochain"),
+    size: [1180, 900],
   },
   {
     id: "calendar",
@@ -309,7 +320,7 @@ export const HOME: AppDef = {
 };
 
 // The apps a studio can turn off in Settings > Branding. The rest are what the desktop needs.
-export const OPTIONAL_APPS = ["crm", "director", "make", "agents", "analytics", "library", "sounds", "prompts", "shoots", "website", "referrals"];
+export const OPTIONAL_APPS = ["crm", "director", "make", "agents", "analytics", "report", "library", "sounds", "prompts", "shoots", "website", "referrals"];
 
 // A role's apps, without the ones its studio has turned off.
 export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !hidden.includes(a.id));

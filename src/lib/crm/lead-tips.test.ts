@@ -95,3 +95,11 @@ test("nothing to say without leads", () => {
   assert.equal(stats.month, 0);
   assert.equal(stats.firstCall, null);
 });
+
+test("a month's report counts the leads since its first day, a 31st day included", () => {
+  const day = 24 * 60;
+  const leads = [lead("a", 30.5 * day), lead("b", 10 * day), lead("c", 40 * day)];
+  const month = leadAdvice({ leads, calls: [], ads: [], now: NOW, zone: "America/Toronto", from: NOW - 31 * day * MIN }, "en");
+  assert.equal(month.stats.month, 2);
+  assert.equal(run(leads).stats.month, 1);
+});

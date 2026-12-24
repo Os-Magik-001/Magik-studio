@@ -12,7 +12,7 @@ import { readCell } from "@/lib/phone/cells";
 import { phoneLine } from "@/lib/phone/line";
 import { readable } from "@/lib/phone/number";
 import { Ago } from "../ago";
-import { Face } from "../call-card";
+import { Face } from "@/components/crm/face";
 import { CellCard } from "../cell";
 import { CrmShell } from "../shell";
 

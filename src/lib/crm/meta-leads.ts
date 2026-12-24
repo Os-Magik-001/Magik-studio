@@ -16,7 +16,8 @@ import { instantOf, leadsCounted, parseLead, phoneKey, type FormInfo, type Parse
 // leads are read every two minutes while a manager or a seller has Magik OS open, every 15
 // minutes otherwise, and when someone presses Refresh: each one becomes a contact (or joins the
 // contact with the same email or phone), its answers and ad kept in meta_leads, and the sellers
-// are told. What the ads cost is read alongside (lead_ads), for the tips.
+// are told. What the ads cost is read alongside: lead_ads (the last 7 and 30 days) for the tips,
+// lead_ad_months (each calendar month) for the monthly report.
 
 // Without these, Meta gives no leads (and the sign-in has to be made again).
 export const LEADS_NEED = ["leads_retrieval", "pages_manage_ads"];
@@ -63,6 +64,7 @@ export async function saveLeadSignIn(db: Db, signed: { externalId: string; label
   const pages = signed.found.filter((f) => f.kind === "facebook");
   const { data: known } = await db.from("lead_sources").select("id, page_id");
   const knownBy = new Map((known ?? []).map((s) => [s.page_id, s.id]));
+  const whose = await pageClients(db);
   let toPick = false;
   for (const page of pages) {
     const fields = { connection_id: connectionId, name: page.name.slice(0, 200), picture_url: page.picture ?? null };
@@ -73,10 +75,19 @@ export async function saveLeadSignIn(db: Db, signed: { externalId: string; label
     }
     const only = pages.length === 1;
     if (!only) toPick = true;
-    const { error } = await db.from("lead_sources").insert({ ...fields, page_id: page.externalId, active: only });
+    const { error } = await db.from("lead_sources").insert({ ...fields, page_id: page.externalId, client_id: whose.get(page.externalId) ?? null, active: only });
     if (error) throw new Error(error.message);
   }
   return { connectionId, pages: pages.length, toPick };
+}
+
+// The client each Facebook Page is followed for in Analytics, when it is one client and not also
+// the studio itself: its leads are that client's until a manager says otherwise.
+async function pageClients(db: Db) {
+  const { data } = await db.from("analytics_accounts").select("external_id, client_id").eq("kind", "facebook").eq("active", true).limit(500);
+  const by = new Map<string, Set<string | null>>();
+  for (const a of data ?? []) by.set(a.external_id, (by.get(a.external_id) ?? new Set()).add(a.client_id));
+  return new Map([...by].flatMap(([page, clients]) => (clients.size === 1 ? [[page, [...clients][0]] as const] : [])));
 }
 
 // ---------------------------------------------------------------- reading a Page
@@ -289,16 +300,17 @@ async function tellEnded(db: Db) {
 
 // ---------------------------------------------------------------- what the ads cost
 
-type Insight = { ad_id?: string; ad_name?: string; adset_name?: string; campaign_id?: string; campaign_name?: string; spend?: string; impressions?: string; clicks?: string; account_currency?: string; actions?: { action_type?: string; value?: string }[] };
+type Insight = { date_start?: string; ad_id?: string; ad_name?: string; adset_name?: string; campaign_id?: string; campaign_name?: string; spend?: string; impressions?: string; clicks?: string; account_currency?: string; actions?: { action_type?: string; value?: string }[] };
 
-async function insights(token: string, account: string, preset: "last_7d" | "last_30d") {
+// `span`: Meta's own last days, or every calendar month since a day (one row per ad and month).
+async function insights(token: string, account: string, span: "last_7d" | "last_30d" | { since: string; until: string }) {
   const out: Insight[] = [];
   let more: Record<string, string> | null = {};
   for (let part = 0; part < 5 && more; part++) {
     const list = await graph<{ data?: Insight[]; paging?: Paging }>(token, `${account}/insights`, {
       level: "ad",
-      date_preset: preset,
-      fields: preset === "last_30d" ? "ad_id,ad_name,adset_name,campaign_id,campaign_name,spend,impressions,clicks,account_currency,actions" : "ad_id,spend,actions",
+      ...(typeof span === "string" ? { date_preset: span } : { time_range: JSON.stringify(span), time_increment: "monthly" }),
+      fields: span === "last_7d" ? "ad_id,spend,actions" : "ad_id,ad_name,adset_name,campaign_id,campaign_name,spend,impressions,clicks,account_currency,actions",
       limit: "500",
       ...more,
     });
@@ -344,6 +356,26 @@ async function readCosts(db: Db, keys: MetaKeys) {
   }
   // Ads that no longer spend leave the list.
   await db.from("lead_ads").delete().lt("updated_at", started);
+  await readMonths(db, keys, [...new Set(all.map((r) => r.account_id))]);
+}
+
+// What the same accounts' ads cost and brought in each calendar month, the last three again each
+// time: Meta still adds leads to a month for a few days after it ends.
+async function readMonths(db: Db, keys: MetaKeys, accounts: string[]) {
+  const now = new Date();
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 10);
+  // A day ahead of Meta's clock would be refused: the account's own today is never past this one.
+  const until = new Date(now.getTime() - 12 * 3_600_000).toISOString().slice(0, 10);
+  const rows = [];
+  for (const account of accounts)
+    for (const m of await insights(keys.user, account, { since, until })) {
+      if (!m.ad_id || !m.date_start) continue;
+      rows.push({ ad_id: m.ad_id, month: `${m.date_start.slice(0, 7)}-01`, account_id: account, name: m.ad_name ?? null, campaign_id: m.campaign_id ?? null, campaign_name: m.campaign_name ?? null, currency: m.account_currency ?? null, spend: num(m.spend), leads: leadsCounted(m.actions), impressions: Math.round(num(m.impressions)), clicks: Math.round(num(m.clicks)), updated_at: now.toISOString() });
+    }
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await db.from("lead_ad_months").upsert(rows.slice(i, i + 200), { onConflict: "agency_id,ad_id,month" });
+    if (error) throw new Error(`ad months: ${error.message}`);
+  }
 }
 
 // ---------------------------------------------------------------- a reading
@@ -415,8 +447,11 @@ export async function syncLeads(agencyId: string, options: { olderThan?: number;
   const ads = [...byId.values()].find((c) => c.status === "active" && c.scopes.includes(COSTS_NEED));
   const keys = unseal<MetaKeys>(ads?.secrets);
   if (keys?.user && (options.costs || arrived.length || Date.now() - tried > COSTS_MS)) {
-    const { data: last } = await db.from("lead_ads").select("updated_at").order("updated_at", { ascending: false }).limit(1).maybeSingle();
-    const stale = !last || Date.now() - Date.parse(last.updated_at) > (options.costs || arrived.length ? 10 * 60_000 : COSTS_MS);
+    const [{ data: last }, { data: months }] = await Promise.all([
+      db.from("lead_ads").select("updated_at").order("updated_at", { ascending: false }).limit(1).maybeSingle(),
+      db.from("lead_ad_months").select("ad_id").limit(1),
+    ]);
+    const stale = !last || !months?.length || Date.now() - Date.parse(last.updated_at) > (options.costs || arrived.length ? 10 * 60_000 : COSTS_MS);
     if (stale && Date.now() - tried > 10 * 60_000) {
       costsTried.set(agencyId, Date.now());
       await readCosts(db, keys).catch((e) => {

@@ -210,17 +210,17 @@ export function SplitBar({ parts }: { parts: { label: string; value: number; col
 }
 
 // A plain table: the first column is the name, the others are numbers.
-export function NumberTable({ head, rows, empty }: { head: { label: string; title?: string }[]; rows: { key: string; cells: ReactNode[]; mark?: ReactNode }[]; empty?: string }) {
+export function NumberTable({ head, rows, empty, even }: { head: { label: string; title?: string }[]; rows: { key: string; cells: ReactNode[]; mark?: ReactNode }[]; empty?: string; even?: boolean }) {
   const t = useT();
   if (!rows.length) return <p className="py-6 text-center text-[13px] text-muted">{empty ?? t("Nothing to show yet.", "Rien à afficher pour l'instant.")}</p>;
   return (
     // "relative" keeps the words only a screen reader hears inside the part that scrolls.
     <div className="relative -mx-2 overflow-x-auto px-2">
-      <table className="w-full border-separate border-spacing-y-1 text-left text-[13px]">
+      <table className={cx("w-full border-separate border-spacing-y-1 text-left text-[13px]", even && "min-w-[520px] table-fixed")}>
         <thead className="text-[11.5px] font-medium tracking-[0.02em] text-muted uppercase">
           <tr>
             {head.map((h, i) => (
-              <th key={h.label} scope="col" title={h.title} className={cx("px-3 pt-1 pb-1.5 font-medium whitespace-nowrap", i > 0 && "text-right")}>
+              <th key={h.label} scope="col" title={h.title} className={cx("px-3 pt-1 pb-1.5 font-medium whitespace-nowrap", i > 0 && "text-right", even && i === 0 && "w-[38%]")}>
                 {h.label}
               </th>
             ))}

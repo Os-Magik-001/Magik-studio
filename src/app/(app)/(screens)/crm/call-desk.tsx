@@ -9,7 +9,8 @@ import { useT } from "@/components/i18n";
 import type { Section } from "@/lib/crm/queue";
 import { l, type L } from "@/lib/i18n";
 import { Ago } from "./ago";
-import { CallCard, Face, shownPhone, type CallTarget } from "./call-card";
+import { Face } from "@/components/crm/face";
+import { CallCard, shownPhone, type CallTarget } from "./call-card";
 
 export type CallItem = CallTarget & { section: Section; meta: boolean; at: string; late: boolean };
 

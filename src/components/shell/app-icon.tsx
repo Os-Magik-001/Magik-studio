@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { PhoneCall, Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -183,6 +183,20 @@ const ICONS: Record<AppIconName, Icon> = {
         <path d="M9.5 37.5V31l7-7.2 6.2 4.4 8.3-11.7 7.5 5V37.5z" fill={W} opacity={0.42} />
         <path d="M9.5 31l7-7.2 6.2 4.4 8.3-11.7 7.5 5" fill="none" stroke={W} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
         <circle cx={31} cy={16.5} r={4.3} fill={W} />
+      </>
+    ),
+  },
+  // A sheet with the month's bars: the report.
+  report: {
+    from: "#c58bff",
+    to: "#6a35e0",
+    glyph: (cut) => (
+      <>
+        <rect x={11.5} y={8.5} width={25} height={31} rx={5.2} fill={W} opacity={0.94} />
+        <rect x={16.2} y={13.4} width={10} height={2.9} rx={1.45} fill={cut} />
+        <rect x={16.2} y={27} width={3.9} height={7.4} rx={1.5} fill={cut} />
+        <rect x={22.1} y={23.2} width={3.9} height={11.2} rx={1.5} fill={cut} />
+        <rect x={28} y={19.2} width={3.9} height={15.2} rx={1.5} fill={cut} />
       </>
     ),
   },
@@ -401,6 +415,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   onboarding: ClipboardCheck,
   sales: TrendingUp,
   analytics: ChartLine,
+  report: FileChartColumn,
   calendar: CalendarDays,
   agents: Sparkles,
   library: SquarePlay,

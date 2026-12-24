@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Button } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { useT } from "@/components/i18n";
 import { refreshLeads, saveLeadPages } from "@/app/actions/meta-leads";
 
@@ -44,7 +44,7 @@ export function LeadsConnectButton({ children, variant = "primary" }: { children
   );
 }
 
-export type LeadPage = { id: string; name: string; picture: string | null; active: boolean; error: string | null };
+export type LeadPage = { id: string; name: string; picture: string | null; active: boolean; client: string | null; error: string | null };
 
 function Picture({ src, name }: { src: string | null; name: string }) {
   const [failed, setFailed] = useState(false);
@@ -60,15 +60,16 @@ function Picture({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-// Which Facebook Pages' lead forms feed the CRM.
-export function LeadPagesForm({ pages }: { pages: LeadPage[] }) {
+// Which Facebook Pages' lead forms feed the CRM, and whose leads each one brings: a client's (they
+// then see them on their own desktop) or the studio's.
+export function LeadPagesForm({ pages, clients }: { pages: LeadPage[]; clients: { id: string; name: string }[] }) {
   const t = useT();
   return (
     <ActionForm action={saveLeadPages} className="flex flex-col gap-4">
       <ul className="flex flex-col gap-1.5">
         {pages.map((p) => (
-          <li key={p.id}>
-            <label className="flex cursor-pointer items-center gap-3 rounded-[14px] bg-white/[0.045] px-3.5 py-2.5 hover:bg-white/[0.075]">
+          <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[14px] bg-white/[0.045] px-3.5 py-2.5 hover:bg-white/[0.075]">
+            <label className="flex min-w-[200px] flex-1 cursor-pointer items-center gap-3">
               <input type="checkbox" name="page" value={p.id} defaultChecked={p.active} className="h-[17px] w-[17px] shrink-0 accent-[var(--accent)]" />
               <Picture src={p.picture} name={p.name} />
               <span className="min-w-0 flex-1">
@@ -76,6 +77,19 @@ export function LeadPagesForm({ pages }: { pages: LeadPage[] }) {
                 {p.error && p.active && <span className="mt-0.5 block text-[14px] text-warning">{p.error}</span>}
               </span>
             </label>
+            {clients.length > 0 && (
+              <label className="flex items-center gap-2 text-[15px] text-ink-2">
+                {t("Leads of", "Leads de")}
+                <Select name={`client:${p.id}`} defaultValue={p.client ?? ""} className="h-10 w-auto max-w-[220px] text-[15px]">
+                  <option value="">{t("The studio", "Le studio")}</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
           </li>
         ))}
       </ul>

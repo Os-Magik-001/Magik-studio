@@ -16,7 +16,7 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("
 const TABLES = [
   "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
   "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
-  "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
+  "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
   "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
@@ -182,7 +182,7 @@ check(((await asSecond.from("zoho_links").update({ client_id: "1000.planted" }).
   check(!!line.error, "a line said of one agency is tied to another agency's call", line.error ? "" : "the row was written");
 }
 // The leads of Meta's lead ads (CRM > Meta ads): read and written by the server only.
-for (const table of ["meta_leads", "lead_sources", "lead_ads"]) check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
+for (const table of ["meta_leads", "lead_sources", "lead_ads", "lead_ad_months"]) check(((await asSecond.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in manager reads ${table} directly`);
 check(((await asSecond.from("lead_ads").insert({ ad_id: "planted", agency_id: second }).select("agency_id")).data ?? []).length === 0, "a signed-in manager writes lead_ads directly");
 {
   // A form's answers can't be tied to another agency's contact.

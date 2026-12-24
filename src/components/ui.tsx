@@ -57,7 +57,8 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 }
 
 export function Select({ className, ...props }: ComponentProps<"select">) {
-  return <select className={cx(fieldClass, "h-10 pr-8", className)} {...props} />;
+  // Drawn by the app: Safari's own select ignores the shape and the look.
+  return <select className={cx(fieldClass, "pick h-10 pr-9", className)} {...props} />;
 }
 
 export function Card({ className, ...props }: ComponentProps<"section">) {

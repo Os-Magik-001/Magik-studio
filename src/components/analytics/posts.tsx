@@ -188,11 +188,12 @@ const pill = (on: boolean) =>
     on ? "bg-white/[0.17] text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_0_0_0.5px_rgba(255,255,255,0.18)]" : "lg-row text-ink-2 hover:bg-white/[0.09]",
   );
 
-// Every post of the period: by format, by any number, as a wall or as a table.
-export function PostWall({ posts, showPage }: { posts: PostCard[]; showPage: boolean }) {
+// Every post of the period: by format, by any number, as a wall or as a table. `best`: opens on
+// the most viewed instead of the newest.
+export function PostWall({ posts, showPage, best, first: few = 18 }: { posts: PostCard[]; showPage: boolean; best?: boolean; first?: number }) {
   const t = useT();
   const [format, setFormat] = useState<PostKind | null>(null);
-  const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: "posted", down: true });
+  const [sort, setSort] = useState<{ key: SortKey; down: boolean }>({ key: best && posts.some((p) => p.views !== null) ? "views" : "posted", down: true });
   const [table, setTable] = useState(false);
   const [all, setAll] = useState(false);
   const formats = (Object.keys(POST_KIND) as PostKind[]).filter((k) => posts.some((p) => p.kind === k));
@@ -204,7 +205,7 @@ export function PostWall({ posts, showPage }: { posts: PostCard[]; showPage: boo
       const d = (a[sort.key] ?? -1) - (b[sort.key] ?? -1) || a.posted - b.posted;
       return sort.down ? -d : d;
     });
-  const first = table ? 10 : 18;
+  const first = table ? 10 : few;
   const some = all ? shown : shown.slice(0, first);
   return (
     <div>

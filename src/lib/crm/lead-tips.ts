@@ -92,12 +92,14 @@ const hourIn = (iso: string, zone: string) => {
   }
 };
 
-export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: TipAd[]; now: number; zone: string }, lang: "en" | "fr" = "en"): { tips: LeadTip[]; stats: LeadStats; ads: AdLine[] } {
+// `from`: the monthly report's start of the month; else the last 30 days.
+export function leadAdvice(input: { leads: TipLead[]; calls: TipCall[]; ads: TipAd[]; now: number; zone: string; from?: number }, lang: "en" | "fr" = "en"): { tips: LeadTip[]; stats: LeadStats; ads: AdLine[] } {
   const w = wordsFor(lang);
   const { fr } = w;
   const { now } = input;
-  // The last 30 days: what the tips are about.
-  const leads = input.leads.filter((l) => now - Date.parse(l.at) <= 30 * DAY);
+  // The last 30 days, or the month asked for: what the tips are about.
+  const from = input.from ?? now - 30 * DAY;
+  const leads = input.leads.filter((l) => Date.parse(l.at) >= from);
   const ids = new Set(leads.map((l) => l.id));
   const callsOf = new Map<string, TipCall[]>();
   for (const c of [...input.calls].filter((c) => ids.has(c.leadId)).sort((a, b) => a.calledAt.localeCompare(b.calledAt))) callsOf.set(c.leadId, [...(callsOf.get(c.leadId) ?? []), c]);

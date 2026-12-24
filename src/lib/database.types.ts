@@ -1794,6 +1794,62 @@ export type Database = {
           },
         ]
       }
+      lead_ad_months: {
+        Row: {
+          account_id: string | null
+          ad_id: string
+          agency_id: string
+          campaign_id: string | null
+          campaign_name: string | null
+          clicks: number
+          currency: string | null
+          impressions: number
+          leads: number
+          month: string
+          name: string | null
+          spend: number
+          updated_at: string
+        }
+        Insert: {
+          account_id?: string | null
+          ad_id: string
+          agency_id?: string
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks?: number
+          currency?: string | null
+          impressions?: number
+          leads?: number
+          month: string
+          name?: string | null
+          spend?: number
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          ad_id?: string
+          agency_id?: string
+          campaign_id?: string | null
+          campaign_name?: string | null
+          clicks?: number
+          currency?: string | null
+          impressions?: number
+          leads?: number
+          month?: string
+          name?: string | null
+          spend?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_ad_months_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_ads: {
         Row: {
           account_id: string | null
@@ -2126,6 +2182,7 @@ export type Database = {
         Row: {
           active: boolean
           agency_id: string
+          client_id: string | null
           connection_id: string
           created_at: string
           id: string
@@ -2140,6 +2197,7 @@ export type Database = {
         Insert: {
           active?: boolean
           agency_id?: string
+          client_id?: string | null
           connection_id: string
           created_at?: string
           id?: string
@@ -2154,6 +2212,7 @@ export type Database = {
         Update: {
           active?: boolean
           agency_id?: string
+          client_id?: string | null
           connection_id?: string
           created_at?: string
           id?: string
@@ -2171,6 +2230,13 @@ export type Database = {
             columns: ["agency_id"]
             isOneToOne: false
             referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_sources_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
             referencedColumns: ["id"]
           },
           {

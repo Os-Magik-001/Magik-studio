@@ -50,10 +50,11 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
   const [{ viewer, db }, t, q, brand] = await Promise.all([crmViewer(), getT(), searchParams, getBrand()]);
   const admin = viewer.role === "admin";
   const now = nowMs();
-  const [keys, { data: sources }, { data: connections }] = await Promise.all([
+  const [keys, { data: sources }, { data: connections }, { data: clients }] = await Promise.all([
     appKeys(viewer.agencyId),
-    db.from("lead_sources").select("id, connection_id, name, picture_url, active, synced_at, sync_error").order("name"),
+    db.from("lead_sources").select("id, connection_id, client_id, name, picture_url, active, synced_at, sync_error").order("name"),
     db.from("analytics_connections").select("id, label, scopes, status, error").eq("provider", "meta").is("client_id", null),
+    db.from("clients").select("id, name").order("name").limit(500),
   ]);
   const app = keys.meta;
   const pages = sources ?? [];
@@ -284,7 +285,7 @@ export default async function MetaAdsPage({ searchParams }: { searchParams: Prom
 
             {admin && (
               <Panel icon={<LayoutGrid />} tone="violet" title={t("Pages that feed the CRM", "Pages qui alimentent le CRM")} note={t("Their lead forms' new leads come in here.", "Les nouveaux leads de leurs formulaires arrivent ici.")}>
-                <LeadPagesForm pages={pages.map((p) => ({ id: p.id, name: p.name, picture: p.picture_url, active: p.active, error: readingNote(p.sync_error, t.lang) }))} />
+                <LeadPagesForm pages={pages.map((p) => ({ id: p.id, name: p.name, picture: p.picture_url, active: p.active, client: p.client_id, error: readingNote(p.sync_error, t.lang) }))} clients={clients ?? []} />
                 <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-white/[0.07] pt-4">
                   <LeadsConnectButton variant="secondary">{t("Connect again", "Reconnecter")}</LeadsConnectButton>
                   <span className="text-[14px] text-muted">{used.map((c) => c.label).join(", ")}</span>

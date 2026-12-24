@@ -185,6 +185,15 @@ function meta(path, q, token = "") {
   if (a === "me" && b === "adaccounts") return leadsAllowed() ? { data: [{ id: "act_5001", account_status: 1 }, { id: "act_5999", account_status: 1 }] } : metaError("(#200) Requires ads_read permission", 200);
   if (a === "act_5001" && b === "insights") {
     if (q.get("level") !== "ad") return metaError("(#100) level must be ad");
+    // Month by month: a row per ad and calendar month, cut to the range asked.
+    if (q.get("time_increment") === "monthly") {
+      const { since, until } = JSON.parse(q.get("time_range") ?? "{}");
+      if (!since || !until || until > new Date().toISOString().slice(0, 10)) return metaError("(#100) time_range isn't valid");
+      const months = [];
+      for (let d = new Date(`${since}T00:00:00Z`); d.toISOString().slice(0, 10) <= until; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) months.push(d.toISOString().slice(0, 10));
+      const base = [[160, 8], [120, 5], [380, 4]];
+      return { data: ADS.flatMap((ad, i) => months.map((start, k) => { const f = 0.7 + 0.15 * k; const spend = Math.round(base[i][0] * f * 100) / 100; return { date_start: start, date_stop: until, ad_id: ad.id, ad_name: ad.name, adset_name: ad.adset, campaign_id: ad.campaignId, campaign_name: ad.campaign, impressions: String(Math.round(spend * 90)), clicks: String(Math.round(spend * 1.4)), account_currency: "CAD", spend: String(spend), actions: [{ action_type: "link_click", value: "50" }, { action_type: "onsite_conversion.lead_grouped", value: String(Math.round(base[i][1] * f)) }] }; })) };
+    }
     const week = q.get("date_preset") === "last_7d";
     const rows = [
       { ad: ADS[0], spend: week ? 42.5 : 160, leads: week ? 3 : 8 },

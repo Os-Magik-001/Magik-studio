@@ -8,8 +8,8 @@ import { useT } from "@/components/i18n";
 import { CLOSED, STAGES, isClosed, type Stage } from "@/lib/crm/types";
 import type { Origin } from "@/lib/crm/origin";
 import { moveContact } from "@/app/actions/crm";
-import { Face } from "../call-card";
-import { STAGE_TONE } from "../stage-tone";
+import { Face } from "@/components/crm/face";
+import { STAGE_TONE } from "@/lib/crm/stage-tone";
 import { StageSelect } from "../tools";
 
 export type Card = { id: string; name: string; business: string | null; stage: string; value: string | null; cents: number; owner: string | null; due: "overdue" | "set" | null; origin: Origin };

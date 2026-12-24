@@ -1103,6 +1103,15 @@ html[data-wm-busy] * {
 }
 
 /* Native select menus on the dark ground. */
+.pick {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23a5a5ab' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  text-overflow: ellipsis;
+}
 select option {
   background-color: #2c2c2e;
   color: #f5f5f7;
@@ -2777,6 +2786,28 @@ body:has(.win[data-focused] .call-hero[data-call]) .call-bar { display: none; }
 .crm .field.field { font-size: 16px; }
 .crm .card-head h2,
 .crm .lg h3.lg-title { font-size: 19px; }
+.lead-state {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  height: 27px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--ink);
+  background-color: color-mix(in srgb, var(--tint) 20%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--tint) 45%, transparent);
+}
+.lead-state::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tint);
+}
 .crm-stage {
   display: inline-flex;
   flex-shrink: 0;
