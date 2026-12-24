@@ -9,6 +9,7 @@ import { IconChip } from "@/components/analytics/figures";
 import { PageFace } from "@/components/analytics/page-face";
 import { shownPhone } from "@/components/phone/card-parts";
 import { REASON_DRAWN } from "@/components/service/drawn";
+import { GuideVideo } from "@/components/service/guide-video";
 import { Ago } from "@/components/home/time";
 import { Panel } from "@/components/home/panels";
 import type { ClientService } from "@/lib/service/data";
@@ -18,7 +19,8 @@ import { REASON, TOPIC } from "@/lib/service/words";
 type Row = { id: string; name: string; face: string | null; why: Why; late: boolean; topic: Topic | null };
 
 // The client service on the team's desktop: how many clients wait, and who to call, one tap away.
-export function ServicePanel({ rows, waiting, planned, hello }: { rows: Row[]; waiting: number; planned: number; hello: number }) {
+// `guide`: with the video that explains it, for the person whose job it is.
+export function ServicePanel({ rows, waiting, planned, hello, guide }: { rows: Row[]; waiting: number; planned: number; hello: number; guide?: boolean }) {
   const t = useT();
   const counts = [
     { key: "now", n: waiting, label: t("Waiting", "En attente"), hot: waiting > 0 },
@@ -73,6 +75,11 @@ export function ServicePanel({ rows, waiting, planned, hello }: { rows: Row[]; w
               <Check size={27} strokeWidth={2.6} aria-hidden />
             </span>
             <p className="mt-4 text-[20px] font-semibold tracking-[-0.02em] text-ink">{t("Nobody is waiting", "Personne n'attend")}</p>
+          </div>
+        )}
+        {guide && (
+          <div className="mt-3 border-t border-white/[0.09] pt-3">
+            <GuideVideo wide />
           </div>
         )}
       </div>

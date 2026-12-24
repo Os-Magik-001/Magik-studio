@@ -1,12 +1,13 @@
 import { after, type NextRequest } from "next/server";
 import { siteOrigin } from "@/lib/invites";
-import { isReady, phoneLine, stepUrl } from "@/lib/phone/line";
+import { isReady, phoneLine, stepUrl, type Line } from "@/lib/phone/line";
 import { cellOf, cellWent, fromCell, relayToCells } from "@/lib/phone/cells";
+import { keepCopy } from "@/lib/phone/copies";
 import { textCame, textWent } from "@/lib/phone/texts";
 import { endedAs, hangUp, isSigned, quiet, recordedNotice, ring } from "@/lib/phone/wire";
 import { heardLine } from "@/lib/crm/call-lines";
 import { summarizeCall } from "@/lib/crm/call-summary";
-import { clientRang, clientRings } from "@/lib/service/requests";
+import { clientRang, someoneRings } from "@/lib/service/requests";
 import { scopedClient } from "@/lib/supabase/agency";
 
 // Twilio asks here what to do with a call. Every request is signed with the studio's own
@@ -14,16 +15,26 @@ import { scopedClient } from "@/lib/supabase/agency";
 //   dial      a seller pressed Call: whom to ring
 //   ended     that call is over: how, and how long they talked
 //   incoming  someone called the studio's number: ring the studio's phone, and when it is a
-//             client, write the call down
+//             client or a contact, write the call down
 //   text      someone texted the studio's number: into the CRM, and on to the team's cells;
 //             or a teammate answered from their cell: on to the contact
 //   texted    how a text the studio sent went
 //   celled    how a text to a teammate's cell went
 //   notice    a recorded call: what the contact hears before being joined
 //   heard     a recorded call: a line one side said, and when the call stops being heard
-//   recorded  a recorded call: the recording is ready
+//   recorded  a recorded call: the recording is ready, a copy is made
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Where the recording is announced, what tells the contact about it, and where the words go.
+const recording = (line: Line, origin: string, agencyId: string, id: string, incoming = false) =>
+  line.recordCalls
+    ? {
+        recorded: stepUrl(origin, agencyId, "recorded", `&call=${id}`),
+        ...(incoming ? {} : { notice: stepUrl(origin, agencyId, "notice") }),
+        ...(line.transcribeCalls ? { heard: stepUrl(origin, agencyId, "heard", `&call=${id}${incoming ? "&way=in" : ""}`) } : {}),
+      }
+    : undefined;
 const answer = (text: string) => new Response(text, { headers: { "content-type": "text/xml; charset=utf-8", "cache-control": "no-store" } });
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ step: string }> }) {
@@ -42,17 +53,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Only a call the app just wrote down, and only once.
     const { data: placed } = await db
       .from("phone_calls")
-      .update({ status: "ringing", provider_sid: fields.get("CallSid"), ...(line.recordCalls ? { summary_state: "waiting" as const } : {}) })
+      .update({ status: "ringing", provider_sid: fields.get("CallSid"), ...(line.transcribeCalls ? { summary_state: "waiting" as const } : {}) })
       .eq("id", id)
       .eq("status", "starting")
       .gte("created_at", new Date(Date.now() - 2 * 60_000).toISOString())
       .select("number")
       .maybeSingle();
     if (!placed) return answer(hangUp());
-    const record = line.recordCalls
-      ? { recorded: stepUrl(origin, agencyId, "recorded", `&call=${id}`), notice: stepUrl(origin, agencyId, "notice"), heard: stepUrl(origin, agencyId, "heard", `&call=${id}`) }
-      : undefined;
-    return answer(ring(placed.number, { from: line.number, seconds: 35, then: stepUrl(origin, agencyId, "ended", `&call=${id}`), record }));
+    return answer(ring(placed.number, { from: line.number, seconds: 35, then: stepUrl(origin, agencyId, "ended", `&call=${id}`), record: recording(line, origin, agencyId, id) }));
   }
 
   if (step === "ended") {
@@ -68,8 +76,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   if (step === "incoming") {
     if (!line.forwardTo) return answer(hangUp());
-    const id = await clientRings(agencyId, fields);
-    return answer(ring(line.forwardTo, { seconds: 30, ...(id ? { then: stepUrl(origin, agencyId, "ended", `&call=${id}`) } : {}) }));
+    const id = await someoneRings(agencyId, fields, line.transcribeCalls);
+    return answer(ring(line.forwardTo, { seconds: 30, incoming: true, ...(id ? { then: stepUrl(origin, agencyId, "ended", `&call=${id}`), record: recording(line, origin, agencyId, id, true) } : {}) }));
   }
 
   if (step === "notice") return answer(recordedNotice());
@@ -78,7 +86,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const id = query.get("call") ?? "";
     if (!UUID.test(id)) return new Response(null, { status: 204 });
     const event = fields.get("TranscriptionEvent");
-    const said = heardLine(fields);
+    const said = heardLine(fields, new Date(), query.get("way") === "in");
     if (said) {
       const { error } = await db.from("call_lines").upsert({ phone_call_id: id, track: said.track, seq: said.seq, said: said.said, said_at: said.at }, { onConflict: "phone_call_id,track,seq", ignoreDuplicates: true });
       if (error) console.error("[calls] line", error.message);
@@ -99,6 +107,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const seconds = Math.max(0, Math.round(Number(fields.get("RecordingDuration")) || 0));
       const { error } = await db.from("phone_calls").update({ recording_sid: sid, recording_seconds: seconds }).eq("id", id);
       if (error) console.error("[calls] recorded", error.message);
+      else after(() => keepCopy(agencyId, line, { id, recording_sid: sid }));
     }
     return new Response(null, { status: 204 });
   }

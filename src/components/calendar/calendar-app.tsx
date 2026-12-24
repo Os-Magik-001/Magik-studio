@@ -210,15 +210,17 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
           ? cursor.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
           : t(`From ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`, `À partir du ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`);
 
+  // Sellers and the client service don't work on videos.
+  const withVideos = role !== "seller" && role !== "support";
   const sources = SOURCES.filter((s) =>
     s.key === "google"
       ? google.connected && google.showGoogle
       : s.key === "due"
-        ? !isClient && role !== "seller"
+        ? !isClient && withVideos
         : s.key === "invoice"
           ? isClient || role === "admin" || role === "seller"
           : s.key === "shoot" || s.key === "post"
-            ? role !== "seller"
+            ? withVideos
             : true,
   );
 

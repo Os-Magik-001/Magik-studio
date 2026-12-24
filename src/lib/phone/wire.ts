@@ -41,28 +41,34 @@ const xml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const response = (inside: string) => `<?xml version="1.0" encoding="UTF-8"?><Response>${inside}</Response>`;
 
 // A call the studio records: where the recording is announced when it's ready, the message the
-// contact hears before the two are joined, and where each line said is sent as it's heard.
-export type Recorded = { recorded: string; notice: string; heard: string };
+// contact hears before the two are joined, and, when the words are written down too, where each
+// line said is sent as it's heard.
+export type Recorded = { recorded: string; notice?: string; heard?: string };
+
+const NOTICE = `<Say voice="Polly.Gabrielle" language="fr-CA">Cet appel est enregistré.</Say><Say voice="Polly.Joanna" language="en-US">This call is recorded.</Say>`;
+
+// The words are written as they're said, in French or English (the provider tells which), each side
+// on its own track. On a call the studio places, what comes in is the caller and what goes out to
+// the browser is the contact; on one it receives, the other way around.
+const write = (to: string, incoming: boolean) =>
+  `<Start><Transcription statusCallbackUrl="${xml(to)}" track="both_tracks" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="multi" partialResults="false" profanityFilter="false" inboundTrackLabel="${incoming ? "contact" : "caller"}" outboundTrackLabel="${incoming ? "caller" : "contact"}"/></Start>`;
 
 // Ring a number and join the two. answerOnBridge: the browser keeps ringing until the person
 // really answers, so the time counted is the time talked.
-// Recorded: the words are written as they're said, in French or English (the provider tells
-// which), each side on its own track: what comes in from the browser is the caller, what goes
-// out to it is the contact. The contact hears that the call is recorded, alone, before the join.
-export const ring = (to: string, options: { from?: string; seconds: number; then?: string; record?: Recorded }) =>
+// Recorded: the contact hears it, alone, before the two are joined. Someone who calls the studio
+// (incoming) hears it before the studio's phone rings.
+export const ring = (to: string, options: { from?: string; seconds: number; then?: string; record?: Recorded; incoming?: boolean }) =>
   response(
-    (options.record
-      ? `<Start><Transcription statusCallbackUrl="${xml(options.record.heard)}" track="both_tracks" transcriptionEngine="deepgram" speechModel="nova-3" languageCode="multi" partialResults="false" profanityFilter="false" inboundTrackLabel="caller" outboundTrackLabel="contact"/></Start>`
-      : "") +
+    (options.record && options.incoming ? NOTICE : "") +
+      (options.record?.heard ? write(options.record.heard, !!options.incoming) : "") +
       `<Dial answerOnBridge="true" timeout="${options.seconds}" timeLimit="7200"${options.from ? ` callerId="${xml(options.from)}"` : ""}${options.then ? ` action="${xml(options.then)}" method="POST"` : ""}${
         options.record ? ` record="record-from-answer" recordingStatusCallback="${xml(options.record.recorded)}" recordingStatusCallbackEvent="completed" recordingStatusCallbackMethod="POST"` : ""
-      }><Number${options.record ? ` url="${xml(options.record.notice)}" method="POST"` : ""}>${xml(to)}</Number></Dial>`,
+      }><Number${options.record?.notice ? ` url="${xml(options.record.notice)}" method="POST"` : ""}>${xml(to)}</Number></Dial>`,
   );
 
 // What the contact hears first on a recorded call, in both languages (Québec law: people are told
 // a call is recorded).
-export const recordedNotice = () =>
-  response(`<Say voice="Polly.Gabrielle" language="fr-CA">Cet appel est enregistré.</Say><Say voice="Polly.Joanna" language="en-US">This call is recorded.</Say>`);
+export const recordedNotice = () => response(NOTICE);
 export const hangUp = () => response("<Hangup/>");
 // Nothing to do, nothing to say back (a text that came in).
 export const quiet = () => response("");

@@ -1048,6 +1048,61 @@ export type Database = {
           },
         ]
       }
+      client_logos: {
+        Row: {
+          agency_id: string
+          asked_by: string | null
+          client_id: string
+          finished_at: string | null
+          idea: string
+          spec: Json | null
+          started_at: string
+          status: string
+        }
+        Insert: {
+          agency_id?: string
+          asked_by?: string | null
+          client_id: string
+          finished_at?: string | null
+          idea: string
+          spec?: Json | null
+          started_at?: string
+          status?: string
+        }
+        Update: {
+          agency_id?: string
+          asked_by?: string | null
+          client_id?: string
+          finished_at?: string | null
+          idea?: string
+          spec?: Json | null
+          started_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_logos_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_logos_asked_by_fkey"
+            columns: ["asked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_logos_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: true
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_team: {
         Row: {
           agency_id: string
@@ -2109,6 +2164,7 @@ export type Database = {
         Row: {
           agency_id: string
           body: string
+          by_agent: boolean
           created_at: string
           direction: string
           error: string | null
@@ -2125,6 +2181,7 @@ export type Database = {
         Insert: {
           agency_id?: string
           body: string
+          by_agent?: boolean
           created_at?: string
           direction: string
           error?: string | null
@@ -2141,6 +2198,7 @@ export type Database = {
         Update: {
           agency_id?: string
           body?: string
+          by_agent?: boolean
           created_at?: string
           direction?: string
           error?: string | null
@@ -2378,6 +2436,71 @@ export type Database = {
             columns: ["pack_id"]
             isOneToOne: false
             referencedRelation: "packs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logo_requests: {
+        Row: {
+          agency_id: string
+          asked_by: string | null
+          client_id: string
+          closed_at: string | null
+          closed_by: string | null
+          created_at: string
+          id: string
+          note: string | null
+          status: string
+        }
+        Insert: {
+          agency_id?: string
+          asked_by?: string | null
+          client_id: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          status?: string
+        }
+        Update: {
+          agency_id?: string
+          asked_by?: string | null
+          client_id?: string
+          closed_at?: string | null
+          closed_by?: string | null
+          created_at?: string
+          id?: string
+          note?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "logo_requests_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logo_requests_asked_by_fkey"
+            columns: ["asked_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logo_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "logo_requests_closed_by_fkey"
+            columns: ["closed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -2776,8 +2899,10 @@ export type Database = {
           lead_id: string | null
           number: string
           provider_sid: string | null
+          recording_path: string | null
           recording_seconds: number | null
           recording_sid: string | null
+          recording_tries: number
           seconds: number
           seller_id: string | null
           status: string
@@ -2794,8 +2919,10 @@ export type Database = {
           lead_id?: string | null
           number: string
           provider_sid?: string | null
+          recording_path?: string | null
           recording_seconds?: number | null
           recording_sid?: string | null
+          recording_tries?: number
           seconds?: number
           seller_id?: string | null
           status?: string
@@ -2812,8 +2939,10 @@ export type Database = {
           lead_id?: string | null
           number?: string
           provider_sid?: string | null
+          recording_path?: string | null
           recording_seconds?: number | null
           recording_sid?: string | null
+          recording_tries?: number
           seconds?: number
           seller_id?: string | null
           status?: string
@@ -2864,6 +2993,7 @@ export type Database = {
           number_sid: string | null
           record_calls: boolean
           texts_ready: boolean
+          transcribe_calls: boolean
           trial: boolean
           updated_at: string
           updated_by: string | null
@@ -2880,6 +3010,7 @@ export type Database = {
           number_sid?: string | null
           record_calls?: boolean
           texts_ready?: boolean
+          transcribe_calls?: boolean
           trial?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -2896,6 +3027,7 @@ export type Database = {
           number_sid?: string | null
           record_calls?: boolean
           texts_ready?: boolean
+          transcribe_calls?: boolean
           trial?: boolean
           updated_at?: string
           updated_by?: string | null
@@ -3899,6 +4031,102 @@ export type Database = {
           },
         ]
       }
+      text_agent_leads: {
+        Row: {
+          agency_id: string
+          created_at: string
+          lead_id: string
+          next_at: string | null
+          status: string
+          step: number
+          tries: number
+          updated_at: string
+          why: string | null
+        }
+        Insert: {
+          agency_id?: string
+          created_at?: string
+          lead_id: string
+          next_at?: string | null
+          status?: string
+          step?: number
+          tries?: number
+          updated_at?: string
+          why?: string | null
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          lead_id?: string
+          next_at?: string | null
+          status?: string
+          step?: number
+          tries?: number
+          updated_at?: string
+          why?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "text_agent_leads_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "text_agent_leads_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: true
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      text_agents: {
+        Row: {
+          active: boolean
+          active_since: string | null
+          agency_id: string
+          link: boolean
+          offer: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          active?: boolean
+          active_since?: string | null
+          agency_id?: string
+          link?: boolean
+          offer?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          active?: boolean
+          active_since?: string | null
+          agency_id?: string
+          link?: boolean
+          offer?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "text_agents_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "text_agents_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       text_cells: {
         Row: {
           active: boolean
@@ -4496,7 +4724,7 @@ export type Database = {
         | "changes_requested"
         | "approved"
       sound_library_kind: "music" | "sfx"
-      user_role: "admin" | "editor" | "videographer" | "client" | "seller"
+      user_role: "admin" | "editor" | "videographer" | "client" | "seller" | "support"
       version_status:
         | "draft"
         | "fixes_requested"
@@ -4659,7 +4887,7 @@ export const Constants = {
         "approved",
       ],
       sound_library_kind: ["music", "sfx"],
-      user_role: ["admin", "editor", "videographer", "client", "seller"],
+      user_role: ["admin", "editor", "videographer", "client", "seller", "support"],
       version_status: [
         "draft",
         "fixes_requested",

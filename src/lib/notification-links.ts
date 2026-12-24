@@ -19,7 +19,7 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   // A connection to Instagram, Facebook or Google ended: where it is connected again.
   if (n.kind === "account_analytics") return role === "client" ? "/analytics/pages" : role === "admin" || role === "editor" ? `/analytics/pages?for=${n.client_id ?? "studio"}` : null;
   // Footage from the Filming Director is ready.
-  if (n.kind.startsWith("film")) return role === "seller" ? null : "/director";
+  if (n.kind.startsWith("film")) return role === "seller" || role === "support" ? null : "/director";
   // A client booked or called off a shoot.
   if (n.kind === "shoot_booked" || n.kind === "shoot_cancelled") {
     if (role === "videographer" || role === "admin") return n.video_id && n.kind === "shoot_booked" ? `/shoots/${n.video_id}` : "/shoots";
@@ -27,6 +27,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   }
   // A client said how their shoot went: only the managers read it.
   if (n.kind === "shoot_rated") return role === "admin" ? "/shoots/ratings" : null;
+  // A client wants a logo made by a designer, or theirs is ready.
+  if (n.kind.startsWith("logo_")) return role === "client" ? "/brand" : (role === "admin" || role === "editor") && n.client_id ? `/clients/${n.client_id}` : null;
   // A client wants a call, or called; the studio tried to reach them, or will call back.
   if (n.kind.startsWith("support")) return role === "client" ? "/service" : role === "videographer" ? null : n.client_id ? `/service?client=${n.client_id}` : "/service";
   if (n.kind.startsWith("referral")) return "/referrals";
@@ -39,6 +41,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
     if (role === "admin" || role === "editor") return `/clients/${n.client_id}/production`;
     return role === "seller" ? "/onboarding" : null;
   }
+  // The client service sees no video.
+  if (role === "support") return n.client_id ? `/service?client=${n.client_id}` : null;
   if (!n.video_id) return n.kind.startsWith("onboarding") && (role === "admin" || role === "seller") ? "/onboarding" : null;
   if (role === "client") return `/review/${n.video_id}`;
   if (role === "videographer") return `/shoots/${n.video_id}`;

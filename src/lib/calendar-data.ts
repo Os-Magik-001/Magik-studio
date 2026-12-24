@@ -13,6 +13,9 @@ import { getLang } from "@/lib/i18n-server";
 // with the server's key and keeps to the same rules (feedEvents). The app's own titles ("Shoot ·",
 // "Invoice … due") are in the person's language in the app, in English in the feed.
 
+// The roles that never see a video: neither its shoot nor its posting date.
+const withVideos = (role: Role) => role !== "seller" && role !== "support";
+
 type Access = { id: string; role: Role; clientId: string | null };
 
 const asColor = (c: string): EventColor => ((EVENT_COLORS as readonly string[]).includes(c) ? (c as EventColor) : "blue");
@@ -58,8 +61,8 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
   const none = Promise.resolve({ data: [] as never[] });
   const [ev, shoots, posts, dues, invoices] = await Promise.all([
     events,
-    role === "seller" || noVideos ? none : shootsQ,
-    role === "seller" || noVideos ? none : postsQ,
+    noVideos || !withVideos(role) ? none : shootsQ,
+    noVideos || !withVideos(role) ? none : postsQ,
     !staff || noVideos ? none : duesQ,
     sales || role === "client" ? invoicesQ : none,
   ]);
@@ -207,7 +210,7 @@ export async function feedEvents(userId: string, from: string, to: string, optio
     clientIds = p.client_id ? [p.client_id] : [];
     const { data } = p.client_id ? await admin.from("videos").select("id").eq("client_id", p.client_id) : { data: [] };
     videoIds = (data ?? []).map((v) => v.id);
-  } else if (p.role === "seller") {
+  } else if (!withVideos(p.role)) {
     videoIds = [];
     clientIds = [];
   }

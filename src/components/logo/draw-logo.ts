@@ -1,9 +1,9 @@
-// Draws a LogoSpec on a canvas: the six templates and the symbol set of the logo creator
-// (logo-creator.tsx). A logo is laid out in font units first (the name set at 100 px, measured
-// with the canvas's own text metrics, kerning kept), then scaled to fit the canvas. Nothing is
-// fetched: symbols are vector paths drawn from the SVG path data below.
+// Draws a LogoSpec on a canvas: the six layouts, with the mark drawn for the client. A logo is
+// laid out in font units first (the name set at 100 px, measured with the canvas's own text
+// metrics, kerning kept), then scaled to fit the canvas. Nothing is fetched.
 
-import { LOGO_FONTS, type LogoFontId, type LogoSpec, type LogoSymbolId } from "@/lib/logo-templates";
+import { contrast, luminance, type LogoArt } from "@/lib/logo-art";
+import { LOGO_FONTS, type LogoFontId, type LogoSpec } from "@/lib/logo-templates";
 
 export type LogoFontFamily = (id: LogoFontId) => string;
 
@@ -45,295 +45,15 @@ export function logoFontsFor(spec: Pick<LogoSpec, "font">): LogoFontId[] {
   return spec.font === TAGLINE_FONT[spec.font] ? [spec.font] : [spec.font, TAGLINE_FONT[spec.font]];
 }
 
-// ---------------------------------------------------------------- symbols
-// Each symbol is SVG path data in a 100 × 100 box. `box` is the ink bounds, used to centre the
-// mark; `optical` evens out visual size (a ring reads larger than a star of the same box).
+// ---------------------------------------------------------------- marks as paths
 
-type SymbolPart = { d: string; rule?: "evenodd"; stroke?: number };
-type SymbolArt = { parts: SymbolPart[]; box: [number, number, number, number]; optical: number };
-type Pt = readonly [number, number];
-
-const n2 = (v: number) => Math.round(v * 100) / 100;
-
-// A closed polygon with rounded corners (one radius, or one per vertex).
-function poly(points: Pt[], radius: number | number[] = 0) {
-  const k = 0.5523;
-  let d = "";
-  points.forEach((p, i) => {
-    const prev = points[(i - 1 + points.length) % points.length];
-    const next = points[(i + 1) % points.length];
-    const r = Array.isArray(radius) ? radius[i] : radius;
-    if (!r) {
-      d += `${i ? "L" : "M"}${n2(p[0])} ${n2(p[1])}`;
-      return;
-    }
-    const l1 = Math.hypot(prev[0] - p[0], prev[1] - p[1]);
-    const l2 = Math.hypot(next[0] - p[0], next[1] - p[1]);
-    const t = Math.min(r, l1 / 2, l2 / 2);
-    const a: Pt = [p[0] + ((prev[0] - p[0]) * t) / l1, p[1] + ((prev[1] - p[1]) * t) / l1];
-    const b: Pt = [p[0] + ((next[0] - p[0]) * t) / l2, p[1] + ((next[1] - p[1]) * t) / l2];
-    const c1: Pt = [a[0] + (p[0] - a[0]) * k, a[1] + (p[1] - a[1]) * k];
-    const c2: Pt = [b[0] + (p[0] - b[0]) * k, b[1] + (p[1] - b[1]) * k];
-    d += `${i ? "L" : "M"}${n2(a[0])} ${n2(a[1])}C${n2(c1[0])} ${n2(c1[1])} ${n2(c2[0])} ${n2(c2[1])} ${n2(b[0])} ${n2(b[1])}`;
-  });
-  return d + "Z";
-}
-
-function circle(cx: number, cy: number, r: number) {
-  return `M${n2(cx - r)} ${n2(cy)}A${n2(r)} ${n2(r)} 0 1 0 ${n2(cx + r)} ${n2(cy)}A${n2(r)} ${n2(r)} 0 1 0 ${n2(cx - r)} ${n2(cy)}Z`;
-}
-
-function rrect(x: number, y: number, w: number, h: number, r: number) {
-  return poly(
-    [
-      [x, y],
-      [x + w, y],
-      [x + w, y + h],
-      [x, y + h],
-    ],
-    r,
-  );
-}
-
-function starPoints(cx: number, cy: number, outer: number, inner: number, points: number): Pt[] {
-  return Array.from({ length: points * 2 }, (_, i) => {
-    const r = i % 2 ? inner : outer;
-    const a = -Math.PI / 2 + (i * Math.PI) / points;
-    return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const;
-  });
-}
-
-// Shrinks a convex polygon by d on every side (gem facets with even gaps between them).
-function inset(points: Pt[], d: number): Pt[] {
-  const cx = points.reduce((s, p) => s + p[0], 0) / points.length;
-  const cy = points.reduce((s, p) => s + p[1], 0) / points.length;
-  const lines = points.map((a, i) => {
-    const b = points[(i + 1) % points.length];
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy);
-    let nx = -dy / len;
-    let ny = dx / len;
-    if ((cx - a[0]) * nx + (cy - a[1]) * ny < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-    return { px: a[0] + nx * d, py: a[1] + ny * d, dx, dy };
-  });
-  return points.map((_, i) => {
-    const l1 = lines[(i - 1 + lines.length) % lines.length];
-    const l2 = lines[i];
-    const den = l1.dx * l2.dy - l1.dy * l2.dx;
-    const t = ((l2.px - l1.px) * l2.dy - (l2.py - l1.py) * l2.dx) / den;
-    return [l1.px + t * l1.dx, l1.py + t * l1.dy] as const;
-  });
-}
-
-function wave(y: number) {
-  return `M10 ${y}C16.7 ${y - 8} 23.3 ${y - 8} 30 ${y}S43.3 ${y + 8} 50 ${y}S63.3 ${y - 8} 70 ${y}S83.3 ${y + 8} 90 ${y}`;
-}
-
-function steam(x: number) {
-  return `M${x} 33C${x - 6} 27 ${x + 6} 20 ${x} 13`;
-}
-
-function blade(hx: number, hy: number, px: number, py: number, tipY: number) {
-  // From the middle of a handle's ring, through the pivot, to a point at tipY.
-  const dx = px - hx;
-  const dy = py - hy;
-  const len = Math.hypot(dx, dy);
-  const ux = dx / len;
-  const uy = dy / len;
-  const t = (tipY - hy) / uy;
-  const at = (d: number, off: number): Pt => [hx + ux * d - uy * off, hy + uy * d + ux * off];
-  const w = 7.4;
-  const belly = 11.5 + (t - 11.5) * 0.4;
-  return poly([at(11.5, w), at(belly, w * 1.12), at(t, 0), at(belly, -w * 1.12), at(11.5, -w)], [0, 4, 1.4, 4, 0]);
-}
-
-const GEM = (() => {
-  const TL: Pt = [27, 14];
-  const TR: Pt = [73, 14];
-  const GL: Pt = [3, 38];
-  const GR: Pt = [97, 38];
-  const P: Pt = [50, 93];
-  const g1: Pt = [35, 38];
-  const g2: Pt = [65, 38];
-  const facets: Pt[][] = [
-    [GL, TL, g1],
-    [TL, TR, g2, g1],
-    [TR, GR, g2],
-    [GL, g1, P],
-    [g1, g2, P],
-    [g2, GR, P],
-  ];
-  return facets.map((f) => poly(inset(f, 1.9), 0.8)).join("");
-})();
-
-const SYMBOL_ART: Record<Exclude<LogoSymbolId, "none">, SymbolArt> = {
-  spark: {
-    parts: [{ d: "M50 2C52.6 32 68 47.4 98 50C68 52.6 52.6 68 50 98C47.4 68 32 52.6 2 50C32 47.4 47.4 32 50 2Z" }],
-    box: [2, 2, 98, 98],
-    optical: 1.12,
-  },
-  star: {
-    parts: [{ d: poly(starPoints(50, 53.5, 49, 20.5, 5), [3.2, 1.6, 3.2, 1.6, 3.2, 1.6, 3.2, 1.6, 3.2, 1.6]) }],
-    box: [3.4, 5, 96.6, 93],
-    optical: 1.05,
-  },
-  diamond: { parts: [{ d: GEM }], box: [4.5, 15.5, 95.5, 90], optical: 1.1 },
-  circle: { parts: [{ d: circle(50, 50, 46) + circle(50, 50, 29), rule: "evenodd" }], box: [4, 4, 96, 96], optical: 0.8 },
-  bolt: {
-    parts: [
-      {
-        d: poly(
-          [
-            [56, 4],
-            [10, 59],
-            [48.5, 59],
-            [44, 96],
-            [90, 41],
-            [51.5, 41],
-          ],
-          [2.5, 2.5, 1.5, 2.5, 2.5, 1.5],
-        ),
-      },
-    ],
-    box: [10, 4, 90, 96],
-    optical: 1.02,
-  },
-  leaf: {
-    parts: [
-      { d: "M20 80C16 44 40 14 90 10C86 60 56 84 20 80ZM25.4 71.4L74 26L28.6 74.6Z", rule: "evenodd" },
-      { d: "M23 77L9 91", stroke: 5.5 },
-    ],
-    box: [6.2, 10, 90, 93.8],
-    optical: 0.97,
-  },
-  wave: { parts: [30, 50, 70].map((y) => ({ d: wave(y), stroke: 8 })), box: [6, 20, 94, 80], optical: 0.92 },
-  crown: {
-    parts: [
-      {
-        d:
-          poly(
-            [
-              [15, 80],
-              [7, 33],
-              [30, 54],
-              [50, 23],
-              [70, 54],
-              [93, 33],
-              [85, 80],
-            ],
-            [2.5, 1, 3, 1, 3, 1, 2.5],
-          ),
-      },
-      // Overlapping shapes fill one by one: opposite windings would cancel where they meet.
-      { d: circle(7, 29, 6.5) },
-      { d: circle(50, 17.5, 7) },
-      { d: circle(93, 29, 6.5) },
-      { d: rrect(15, 85, 70, 9, 3) },
-    ],
-    box: [0.5, 10.5, 99.5, 94],
-    optical: 1.0,
-  },
-  heart: {
-    parts: [
-      {
-        d: "M50 90C24 70 4 54 4 32C4 17 15 7 29 7C39 7 46 13 50 21C54 13 61 7 71 7C85 7 96 17 96 32C96 54 76 70 50 90Z",
-      },
-    ],
-    box: [4, 7, 96, 90],
-    optical: 0.93,
-  },
-  scissors: {
-    parts: [
-      { d: circle(28, 75, 16) + circle(28, 75, 8) + circle(72, 75, 16) + circle(72, 75, 8), rule: "evenodd" },
-      { d: blade(28, 75, 50, 46, 5) },
-      { d: blade(72, 75, 50, 46, 5) },
-    ],
-    box: [12, 5, 88, 91],
-    optical: 1.12,
-  },
-  camera: {
-    parts: [
-      {
-        d:
-          poly(
-            [
-              [6, 32],
-              [33, 32],
-              [39, 19],
-              [61, 19],
-              [67, 32],
-              [94, 32],
-              [94, 86],
-              [6, 86],
-            ],
-            [11, 3, 4, 4, 3, 11, 11, 11],
-          ) +
-          circle(50, 58, 21) +
-          circle(50, 58, 13.5) +
-          circle(81, 44, 4.5),
-        rule: "evenodd",
-      },
-    ],
-    box: [6, 19, 94, 86],
-    optical: 0.95,
-  },
-  coffee: {
-    parts: [
-      { d: "M12 40H72V64C72 79 61 89 47 89H37C23 89 12 79 12 64Z" },
-      { d: circle(73, 57, 14.5) + circle(73, 57, 7.5), rule: "evenodd" },
-      { d: rrect(4, 93, 76, 6, 3) },
-      ...[30, 42, 54].map((x) => ({ d: steam(x), stroke: 5 })),
-    ],
-    box: [4, 10.5, 87.5, 99],
-    optical: 0.94,
-  },
-  home: {
-    parts: [
-      {
-        d:
-          poly(
-            [
-              [50, 8],
-              [95, 47],
-              [84, 47],
-              [84, 90],
-              [16, 90],
-              [16, 47],
-              [5, 47],
-            ],
-            [3, 2.5, 1.5, 3, 3, 1.5, 2.5],
-          ) +
-          poly(
-            [
-              [41, 90],
-              [41, 64],
-              [59, 64],
-              [59, 90],
-            ],
-            [0, 4, 4, 0],
-          ),
-        rule: "evenodd",
-      },
-      { d: rrect(68, 15, 10, 24, 1.5) },
-    ],
-    box: [5, 8, 95, 90],
-    optical: 0.95,
-  },
+// The small stars that close an emblem's ring when there is no tagline.
+const STAR: LogoArt = {
+  parts: [{ d: "M50 5L61.5 37.7L96.6 38.9L68.7 60.1L78.5 93.5L50 73.5L21.5 93.5L31.3 60.1L3.4 38.9L38.5 37.7Z", tone: "main" }],
+  box: [3.4, 5, 96.6, 93.5],
 };
 
-// The symbol as SVG data, for icon buttons that match the canvas exactly.
-export function logoSymbolArt(id: LogoSymbolId) {
-  if (id === "none") return null;
-  const art = SYMBOL_ART[id];
-  const [x0, y0, x1, y1] = art.box;
-  const side = Math.max(x1 - x0, y1 - y0);
-  const viewBox = [(x0 + x1 - side) / 2, (y0 + y1 - side) / 2, side, side].map(n2).join(" ");
-  return { viewBox, parts: art.parts };
-}
+const n2 = (v: number) => Math.round(v * 100) / 100;
 
 const PATHS = new Map<string, Path2D>();
 function path2d(d: string) {
@@ -346,21 +66,6 @@ function path2d(d: string) {
 }
 
 // ---------------------------------------------------------------- colour
-
-function luminance(hex: string) {
-  const v = parseInt(hex.slice(1), 16);
-  const ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-}
-
-function contrast(a: string, b: string) {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
 
 // Ink for letters set on a fill: the brand's primary when it reads, else white or near-black.
 function inkOn(fill: string, preferred: string) {
@@ -454,13 +159,12 @@ function textMark(run: Run, x: number, y: number, color: string, alpha = 1): Mar
 }
 
 // `size` is the side of a square of the same area: wide marks (a crown, a wave) come out wider
-// rather than smaller, so every symbol carries about the same visual weight.
-function symbolMark(id: Exclude<LogoSymbolId, "none">, cx: number, cy: number, size: number, color: string): Mark {
-  const art = SYMBOL_ART[id];
+// rather than smaller, so every mark carries about the same visual weight.
+function artMark(art: LogoArt, cx: number, cy: number, size: number, main: string, second: string): Mark {
   const [bx0, by0, bx1, by1] = art.box;
   const bw = bx1 - bx0;
   const bh = by1 - by0;
-  const k = (size * art.optical) / Math.sqrt(bw * bh);
+  const k = size / Math.sqrt(bw * bh);
   const w = bw * k;
   const h = bh * k;
   return {
@@ -469,12 +173,11 @@ function symbolMark(id: Exclude<LogoSymbolId, "none">, cx: number, cy: number, s
       ctx.save();
       ctx.translate(cx - (bx0 + bw / 2) * k, cy - (by0 + bh / 2) * k);
       ctx.scale(k, k);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = color;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       for (const part of art.parts) {
         const p = path2d(part.d);
+        ctx.fillStyle = ctx.strokeStyle = part.tone === "second" ? second : main;
         if (part.stroke) {
           ctx.lineWidth = part.stroke;
           ctx.stroke(p);
@@ -660,18 +363,17 @@ function initialsMark(e: Env, cx: number, cy: number, maxW: number, maxCap: numb
   return textMark(run, cx - midX(run), cy + (capRef * k) / 2, color);
 }
 
-// What sits inside a badge, tile or seal of size `d`: the symbol when one is picked, else the
+// What sits inside a badge, tile or seal of size `d`: the mark when there is one, else the
 // initials, fitted by count: [max width, max cap height] as shares of d for 1, 2, 3 letters.
-function inner(e: Env, cx: number, cy: number, d: number, fit: [number, number][], symbolSize: number): Mark {
-  if (e.spec.symbol !== "none") return symbolMark(e.spec.symbol, cx, cy, symbolSize * d, e.onAccent);
+function inner(e: Env, cx: number, cy: number, d: number, fit: [number, number][], artSize: number): Mark {
+  if (e.spec.art) return artMark(e.spec.art, cx, cy, artSize * d, e.onAccent, e.onAccent);
   const [w, c] = fit[Math.min(3, Math.max(1, Array.from(e.spec.initials).length)) - 1];
   return initialsMark(e, cx, cy, w * d, c * d, e.onAccent);
 }
 
 function wordmark(e: Env): Mark[] {
   const { nameRun: name, capH } = e;
-  const hasSymbol = e.spec.symbol !== "none";
-  const leftAlign = hasSymbol;
+  const leftAlign = !!e.spec.art;
   const marks: Mark[] = [textMark(name, leftAlign ? -name.left : -midX(name), 0, e.primary)];
   let last = 0;
   if (e.tagline) {
@@ -679,11 +381,11 @@ function wordmark(e: Env): Mark[] {
     last = Math.max(name.descent, 0) + 0.36 * capH + tag.size * e.tagCapRatio;
     marks.push(textMark(tag, leftAlign ? -tag.left : -midX(tag), last, e.tagColor, e.tagAlpha));
   }
-  if (e.spec.symbol !== "none") {
+  if (e.spec.art) {
     // Beside the text, as tall as the block from the name's cap line to the last baseline.
     const span = last + capH;
     const size = Math.max(1.32 * capH, span * 1.04);
-    const sym = symbolMark(e.spec.symbol, 0, (last - capH) / 2, size, e.accent);
+    const sym = artMark(e.spec.art, 0, (last - capH) / 2, size, e.accent, e.primary);
     marks.push(shift(sym, -0.42 * capH - sym.box.x1, 0));
   }
   return marks;
@@ -696,8 +398,8 @@ function underline(e: Env): Mark[] {
   const barH = Math.max(0.075 * capH, e.stem * 0.7);
   const top = Math.max(name.descent, 0) + 0.4 * capH;
   let bottom = top + barH;
-  if (e.spec.symbol !== "none") {
-    const sym = symbolMark(e.spec.symbol, 0, top + barH / 2, 0.72 * capH, e.accent);
+  if (e.spec.art) {
+    const sym = artMark(e.spec.art, 0, top + barH / 2, 0.72 * capH, e.accent, e.primary);
     const gap = 0.3 * capH;
     const barW = Math.min(Math.max(0.17 * nameW, 0.7 * capH), 1.9 * capH);
     marks.push(sym);
@@ -754,14 +456,14 @@ function stacked(e: Env): Mark[] {
   const { nameRun: name, capH } = e;
   const nameW = inkW(name);
   const marks: Mark[] = [textMark(name, -midX(name), 0, e.primary)];
-  if (e.spec.symbol !== "none") {
-    const sym = symbolMark(e.spec.symbol, 0, 0, Math.min(Math.max(0.24 * nameW, 2 * capH), 3 * capH), e.accent);
+  if (e.spec.art) {
+    const sym = artMark(e.spec.art, 0, 0, Math.min(Math.max(0.24 * nameW, 2 * capH), 3 * capH), e.accent, e.primary);
     marks.push(shift(sym, 0, -Math.max(name.ascent, capH) - 0.5 * capH - sym.box.y1));
   }
   if (e.tagline) {
     let y = Math.max(name.descent, 0) + 0.38 * capH;
-    if (e.spec.symbol === "none") {
-      // No symbol: a short accent rule between the name and the tagline.
+    if (!e.spec.art) {
+      // No mark: a short accent rule between the name and the tagline.
       const h = Math.max(0.05 * capH, e.stem * 0.45);
       marks.push(barMark(-0.45 * capH, y, 0.9 * capH, h, e.accent));
       y += h + 0.38 * capH;
@@ -868,7 +570,7 @@ function emblem(e: Env): Mark[] {
       [15, 8],
     ]) {
       const t = ((90 + a) * Math.PI) / 180;
-      marks.push(symbolMark("star", rMid * Math.cos(t), rMid * Math.sin(t), size * u, e.accent));
+      marks.push(artMark(STAR, rMid * Math.cos(t), rMid * Math.sin(t), size * u, e.accent, e.accent));
     }
   }
   return marks;

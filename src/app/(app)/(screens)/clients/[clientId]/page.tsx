@@ -2,7 +2,7 @@ import { clientTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Phone } from "lucide-react";
+import { PenTool, Phone } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
@@ -10,7 +10,11 @@ import { FORMAT_LABEL } from "@/lib/workflow";
 import { Avatar, Card, CardHeader, EmptyState, LinkButton } from "@/components/ui";
 import { ClientHeader } from "@/components/clients/client-header";
 import { clientFaces, pictureState } from "@/lib/client-pictures";
+import { IconChip } from "@/components/analytics/figures";
 import { PageFace } from "@/components/analytics/page-face";
+import { LocalDate } from "@/components/local-date";
+import { LogoPreview } from "@/components/logo/logo-preview";
+import { readLogo } from "@/lib/logo";
 import { VideoStatusBadge } from "@/components/status";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { ReferenceList } from "@/components/references/list";
@@ -19,6 +23,7 @@ import {
   BrandKitForm,
   ClientSettingsForm,
   EditorToggle,
+  LogoUpload,
   NewVideoForm,
 } from "./forms";
 import { ResetPasswordButton } from "@/components/password-tools";
@@ -86,6 +91,9 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
   const assigned = new Set((team ?? []).map((m) => m.user_id));
   const logoUrl = kit?.logo_path ? (await signedUrls("brand", [kit.logo_path])).get(kit.logo_path) : undefined;
   const sheetUrls = await signedUrls("references", (references ?? []).flatMap((r) => r.sheets.slice(0, 1)));
+  const { data: logoAsk } = await (await agencyDb()).from("logo_requests").select("note, created_at").eq("client_id", clientId).eq("status", "open").maybeSingle();
+  // What was drawn from their idea and didn't suit them: the designer starts from there.
+  const drawnLogo = logoAsk ? (await readLogo(clientId, client.name)).spec : null;
   const watching = (references ?? []).some((r) => r.status === "queued" || r.status === "running");
 
   return (
@@ -120,6 +128,22 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-6">
+          {logoAsk && (
+            <section className="lg flex flex-col gap-5 rounded-[28px] p-6">
+              <div className="flex items-start gap-4">
+                <IconChip icon={<PenTool />} tone="violet" size={46} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[21px] leading-tight font-bold tracking-[-0.02em] text-ink">{t("They need a logo", "Un logo à faire")}</h2>
+                  <p className="mt-0.5 text-[15px] text-muted">
+                    <LocalDate value={logoAsk.created_at} prefix={t("Asked ", "Demandé le ")} preset="short" />
+                  </p>
+                  {logoAsk.note && <p className="mt-3 text-[17px] whitespace-pre-line text-ink">{logoAsk.note}</p>}
+                </div>
+                {drawnLogo && <LogoPreview spec={drawnLogo} padding={0.14} className="h-28 w-44 shrink-0 rounded-[18px]" />}
+              </div>
+              <LogoUpload clientId={client.id} label={t("Upload their logo", "Déposer son logo")} />
+            </section>
+          )}
           {production && <ProductionCard p={production} />}
 
           <Card>

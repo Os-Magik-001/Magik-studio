@@ -3,6 +3,7 @@ import type { Db } from "@/lib/supabase/admin";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { scopedClient } from "@/lib/supabase/agency";
 import { stopWord } from "@/lib/crm/texts";
+import type { Why } from "@/lib/crm/text-agent";
 import { hookTexts, stepUrl, twilio, type Line } from "./line";
 import { e164, readable } from "./number";
 
@@ -14,33 +15,41 @@ import { e164, readable } from "./number";
 
 const E164 = /^\+[1-9]\d{6,14}$/;
 
-// fromCell: written on a cell, not in the CRM.
-export type TextLine = { id: string; direction: "out" | "in"; body: string; media: number; status: string; error: string | null; sellerId: string | null; at: string; unread: boolean; fromCell: boolean };
+// fromCell: written on a cell, not in the CRM. byAgent: by the text agent, on its own.
+export type TextLine = { id: string; direction: "out" | "in"; body: string; media: number; status: string; error: string | null; sellerId: string | null; at: string; unread: boolean; fromCell: boolean; byAgent: boolean };
 export type Conversation = { lines: TextLine[]; stopped: boolean };
 
 // A contact's texts, oldest first (the last 100), and whether they asked for no more. Null: no
 // such contact in this studio.
 export async function readConversation(db: Db, leadId: string): Promise<Conversation | null> {
   const [{ data }, { data: lead }] = await Promise.all([
-    db.from("lead_messages").select("id, direction, body, media, status, error, seller_id, read_at, created_at, from_cell").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(100),
+    db.from("lead_messages").select("id, direction, body, media, status, error, seller_id, read_at, created_at, from_cell, by_agent").eq("lead_id", leadId).order("created_at", { ascending: false }).limit(100),
     db.from("leads").select("texts_stopped_at").eq("id", leadId).maybeSingle(),
   ]);
   if (!lead) return null;
-  const lines = (data ?? []).reverse().map((r): TextLine => ({ id: r.id, direction: r.direction === "in" ? "in" : "out", body: r.body, media: r.media, status: r.status, error: r.error, sellerId: r.seller_id, at: r.created_at, unread: r.direction === "in" && !r.read_at, fromCell: r.from_cell }));
+  const lines = (data ?? []).reverse().map((r): TextLine => ({ id: r.id, direction: r.direction === "in" ? "in" : "out", body: r.body, media: r.media, status: r.status, error: r.error, sellerId: r.seller_id, at: r.created_at, unread: r.direction === "in" && !r.read_at, fromCell: r.from_cell, byAgent: r.by_agent }));
   return { lines, stopped: !!lead.texts_stopped_at };
+}
+
+// The text agent (crm/text-agent-run.ts) leaves a contact alone from now on: they answered, or
+// someone of the team took over.
+export async function leaveLead(db: Db, leadId: string, why: Why) {
+  await db.from("text_agent_leads").update({ status: "stopped", why, next_at: null }).eq("lead_id", leadId).eq("status", "on");
 }
 
 export type Sent = { id: string; problem: string | null };
 
 // Hands one text to Twilio. `problem`: why it didn't go (a code textProblem() reads), or null.
-export async function sendText(agencyId: string, line: Line & { number: string }, text: { leadId: string; to: string; body: string; sellerId: string; fromCell?: boolean }, origin: string): Promise<Sent | null> {
+export async function sendText(agencyId: string, line: Line & { number: string }, text: { leadId: string; to: string; body: string; sellerId: string | null; fromCell?: boolean; byAgent?: boolean }, origin: string): Promise<Sent | null> {
   const db = scopedClient(agencyId);
   await hookTexts(agencyId, line, origin);
-  const { data: row, error } = await db.from("lead_messages").insert({ lead_id: text.leadId, seller_id: text.sellerId, direction: "out", number: text.to, body: text.body, status: "sending", from_cell: !!text.fromCell }).select("id").maybeSingle();
+  const { data: row, error } = await db.from("lead_messages").insert({ lead_id: text.leadId, seller_id: text.sellerId, direction: "out", number: text.to, body: text.body, status: "sending", from_cell: !!text.fromCell, by_agent: !!text.byAgent }).select("id").maybeSingle();
   if (error || !row) {
     console.error("[texts] write", error?.message);
     return null;
   }
+  // Someone of the team writes to them: the text agent leaves them alone.
+  if (!text.byAgent) await leaveLead(db, text.leadId, "team");
   let problem: string | null = null;
   let sid: string | null = null;
   try {
@@ -111,6 +120,8 @@ export async function textCame(agencyId: string, fields: URLSearchParams): Promi
   }
   const word = stopWord(body);
   if (word) await db.from("leads").update({ texts_stopped_at: word === "stop" ? new Date().toISOString() : null }).eq("id", leadId);
+
+  await leaveLead(db, leadId, word === "stop" ? "stop" : "replied");
 
   const { data: lead } = await db.from("leads").select("first_name, last_name, owner_id").eq("id", leadId).maybeSingle();
   // Told once for a burst: not again while an earlier reply from them is still unread.

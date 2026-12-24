@@ -16,7 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // The studio's phone line, set up once by a studio manager: the account, then the number. After
 // that every seller calls from the CRM.
 export default async function PhonePage({ searchParams }: { searchParams: Promise<{ change?: string }> }) {
-  const [{ viewer }, t, q] = await Promise.all([crmViewer(), getT(), searchParams]);
+  const [{ viewer, db }, t, q] = await Promise.all([crmViewer(), getT(), searchParams]);
   if (viewer.role !== "admin") redirect("/crm");
   const line = await phoneLine(viewer.agencyId);
   const ready = isReady(line);
@@ -24,6 +24,7 @@ export default async function PhonePage({ searchParams }: { searchParams: Promis
   // Upgraded since the keys were pasted? Asked again as long as it was a trial account.
   const account = line?.trial ? await checkAccount(line) : null;
   const trial = !!line?.trial && !(account && "trial" in account && !account.trial);
+  const { count: kept } = await db.from("phone_calls").select("id", { count: "exact", head: true }).not("recording_path", "is", null);
   const numbers = line && (!ready || change === "number") ? await ownNumbers(line) : null;
 
   return (
@@ -42,7 +43,7 @@ export default async function PhonePage({ searchParams }: { searchParams: Promis
             back={ready}
           />
         ) : (
-          <PhoneReady number={readable(line.number!)} forward={line.forwardTo ? readable(line.forwardTo) : null} trial={trial} recording={line.recordCalls} />
+          <PhoneReady number={readable(line.number!)} forward={line.forwardTo ? readable(line.forwardTo) : null} trial={trial} copies={line.recordCalls} words={line.transcribeCalls} kept={kept ?? 0} />
         )}
       </CrmShell>
     </WindowPage>

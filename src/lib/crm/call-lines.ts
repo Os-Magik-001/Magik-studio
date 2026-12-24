@@ -7,14 +7,14 @@ export type HeardLine = { track: Track; seq: number; said: string; at: string };
 export type SaidLine = { track: string; seq: number; said: string; said_at: string };
 
 // On the browser's own leg of the call, what comes in is the caller's voice and what goes out to
-// the browser is the contact's.
-export const trackOf = (track: string | null): Track | null => (track === "inbound_track" ? "seller" : track === "outbound_track" ? "contact" : null);
+// the browser is the contact's. When the contact called the studio (incoming), it is their leg.
+export const trackOf = (track: string | null, incoming = false): Track | null => (track === "inbound_track" ? (incoming ? "contact" : "seller") : track === "outbound_track" ? (incoming ? "seller" : "contact") : null);
 
 // One final line of a transcription event, or null for anything else (a start, a stop, a
 // half-heard line).
-export function heardLine(fields: URLSearchParams, now = new Date()): HeardLine | null {
+export function heardLine(fields: URLSearchParams, now = new Date(), incoming = false): HeardLine | null {
   if (fields.get("TranscriptionEvent") !== "transcription-content" || fields.get("Final") === "false") return null;
-  const track = trackOf(fields.get("Track"));
+  const track = trackOf(fields.get("Track"), incoming);
   const seq = Number(fields.get("SequenceId"));
   if (!track || !Number.isInteger(seq) || seq < 0) return null;
   let said = "";

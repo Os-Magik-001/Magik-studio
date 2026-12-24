@@ -3,7 +3,7 @@ import "server-only";
 // Stand-in answers for the agents, for testing the studio's flow on a local copy without calling
 // Claude. Only with MAGIK_FAKE_AGENTS=1, and never in production.
 
-export type FakeKind = "strategy" | "fonts" | "plan" | "script" | "adapt" | "revise" | "design" | "invoice" | "logos";
+export type FakeKind = "strategy" | "fonts" | "plan" | "script" | "adapt" | "revise" | "design" | "invoice" | "logo";
 
 export const fakeAgents = () => process.env.MAGIK_FAKE_AGENTS === "1" && process.env.NODE_ENV !== "production";
 
@@ -142,7 +142,22 @@ const FAKES: Record<FakeKind, (prompt: string, name: string) => unknown> = {
     editor_notes: "Hold the crack shot clean for 1.5 s.",
   }),
   invoice: () => ({ detail: "Production de vidéos courtes pour Instagram, selon le forfait choisi.", note: "Merci de votre confiance ! Paiement dû dans les délais indiqués." }),
-  logos: () => ({ ideas: [] }),
+  logo: (prompt) => ({
+    concept: "Un croissant de lune qui sort du four.",
+    name: pick(prompt, /Business: (.+)/, "Studio"),
+    tagline: "",
+    initials: "CL",
+    layout: "stacked",
+    font: "playfair",
+    uppercase: false,
+    tracking: 0.01,
+    primary: "#2B1B12",
+    accent: "#C2792B",
+    mark: [
+      { d: "M62 8C36 10 16 30 16 54C16 78 36 94 60 94C70 94 79 91 86 86C62 88 44 72 44 50C44 32 52 18 62 8Z", kind: "fill", thickness: 0, holes: false, tone: "main" },
+      { d: "M70 34L74 46L86 50L74 54L70 66L66 54L54 50L66 46Z", kind: "fill", thickness: 0, holes: false, tone: "second" },
+    ],
+  }),
 };
 
 export function fakeAnswer(kind: FakeKind, prompt: string) {

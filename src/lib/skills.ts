@@ -8,12 +8,12 @@ import { getAgency } from "@/lib/brand-server";
 // reads the editor's, the sound designer's and the researcher's; the app reads the rest here. The
 // files ship with the app (next.config.ts, outputFileTracingIncludes).
 
-export type AgentKey = "strategist" | "planner" | "researcher" | "scriptwriter" | "motion" | "sound" | "editor";
+export type AgentKey = "strategist" | "planner" | "researcher" | "scriptwriter" | "motion" | "sound" | "editor" | "logo";
 // `agency`: the agencies a skill is kept for (its own clients, its own style); none = everyone's.
 export type Skill = { folder: string; name: string; description: string; agents: AgentKey[]; agency: string[]; body: string };
 
 const DIR = path.join(process.cwd(), "engine", "skills");
-const KEYS = new Set<AgentKey>(["strategist", "planner", "researcher", "scriptwriter", "motion", "sound", "editor"]);
+const KEYS = new Set<AgentKey>(["strategist", "planner", "researcher", "scriptwriter", "motion", "sound", "editor", "logo"]);
 
 function parse(text: string, folder: string): Skill | null {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);

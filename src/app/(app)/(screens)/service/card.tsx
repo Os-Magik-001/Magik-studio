@@ -187,7 +187,7 @@ export function ServiceCard({ client: c, inApp, mayEdit, note, onSaved, onClose 
               )
             ) : mode === "after" ? null : (
               <>
-                <Round icon={<FolderOpen />} label={t("File", "Fiche")} href={c.href} />
+                {c.href ? <Round icon={<FolderOpen />} label={t("File", "Fiche")} href={c.href} /> : here && <Round icon={<NotebookPen />} label={t("Note it", "Noter")} onClick={line.write} />}
                 {here ? (
                   <Round icon={<Phone fill="currentColor" strokeWidth={0} />} label={t("Call", "Appeler")} kind="go" disabled={!!taken} onClick={() => (fresh(), line.callHere())} />
                 ) : (
@@ -210,9 +210,9 @@ export function ServiceCard({ client: c, inApp, mayEdit, note, onSaved, onClose 
             {error}
           </p>
         )}
-        {mode === "ready" && (here || why) && (
+        {mode === "ready" && ((here && c.href) || why) && (
           <div className="flex justify-center gap-7 text-[16px] font-medium text-accent">
-            {here && (
+            {here && c.href && (
               <button type="button" onClick={line.write}>
                 {t("Note a call", "Noter un appel")}
               </button>

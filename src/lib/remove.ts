@@ -2,6 +2,7 @@ import "server-only";
 import type { Db } from "@/lib/supabase/admin";
 import { removePictures } from "@/lib/analytics/pictures";
 import { removeClientPicture } from "@/lib/client-pictures";
+import { recordingsOf, removeRecordings } from "@/lib/phone/copies";
 import type { ClientHolds } from "@/lib/delete-words";
 
 // Deleting a client or a video for good. The database drops everything that hangs off the row
@@ -108,7 +109,7 @@ export async function removeClient(db: Db, clientId: string): Promise<{ gone: st
     db.from("clients").select("agency_id").eq("id", clientId).not("picture_at", "is", null).maybeSingle(),
   ]);
   if (!people || !videos || !films) return { stuck: "client" };
-  const clips = await directorClips(db, videos.map((v) => v.id));
+  const [clips, calls] = await Promise.all([directorClips(db, videos.map((v) => v.id)), recordingsOf(db, { client: clientId })]);
   // The sign-ins first: their profiles would go with the client, but not the sign-ins, and their
   // emails could never be used again. If one is refused the client is still there to try again.
   for (const { id } of people) {
@@ -131,9 +132,20 @@ export async function removeClient(db: Db, clientId: string): Promise<{ gone: st
     ["contracts", clientId],
   ]);
   await removeLooseClips(db, clips);
+  await removeRecordings(db, calls);
   if (pages?.length) await removePictures(db, pages[0].agency_id, pages.map((p) => p.id));
   if (pictured) await removeClientPicture(db, pictured.agency_id, clientId);
   return { gone };
+}
+
+// A contact of the CRM, with their calls and the recordings of them.
+export async function removeLead(db: Db, leadId: string): Promise<boolean> {
+  const calls = await recordingsOf(db, { lead: leadId });
+  const { error, count } = await db.from("leads").delete({ count: "exact" }).eq("id", leadId);
+  if (error) console.error("[remove] contact", error);
+  if (error || !count) return false;
+  await removeRecordings(db, calls);
+  return true;
 }
 
 // How much each client's folder holds, said before it is deleted.

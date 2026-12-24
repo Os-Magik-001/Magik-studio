@@ -1,13 +1,14 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { requireRole, type Viewer } from "@/lib/auth";
 import { claudeConfigured } from "@/lib/claude";
-import { designLogoIdeas } from "@/lib/agents";
 import { readAnswers } from "@/lib/questionnaire";
 import { REQUIRED_SETUP_QUESTIONS, SETUP_QUESTION_KEYS } from "@/lib/onboarding";
-import { LOGO_FONTS, cleanSpec, suggestLogos, type LogoSpec } from "@/lib/logo-templates";
+import { askDesigners, readLogo } from "@/lib/logo";
+import { LOGO_FONTS } from "@/lib/logo-templates";
 import { parseReferenceLink } from "@/lib/reference-links";
 import { inviteByToken } from "@/lib/invites";
 import { notifySales } from "@/lib/notify";
@@ -242,6 +243,12 @@ async function finishBrand(viewer: Viewer & { clientId: string }, hasBrand: bool
   });
 }
 
+// Still in the setup: its brand step isn't done.
+async function inSetup(clientId: string) {
+  const { data } = await (await agencyDb()).from("onboardings").select("completed_at").eq("client_id", clientId).maybeSingle();
+  return !!data && !data.completed_at;
+}
+
 async function replaceLogo(clientId: string, path: string, patch: Record<string, unknown>) {
   const admin = await agencyDb();
   const { data: kit } = await admin.from("brand_kits").select("logo_path").eq("client_id", clientId).maybeSingle();
@@ -292,56 +299,45 @@ export async function uploadBrandLogo(_: ActionResult, formData: FormData): Prom
   redirect("/setup?step=done");
 }
 
-// "No, create one": the logo they built in the creator, as a transparent PNG.
-export async function saveCreatedLogo(formData: FormData): Promise<ActionResult> {
+// "Use this logo": the one drawn from their idea, as the transparent PNG their browser made of it.
+// During the setup it finishes the brand step; later, from Brand, it only takes its place.
+export async function keepLogo(formData: FormData): Promise<ActionResult> {
   const viewer = await setupClient();
   const t = await getT();
-  const unreadable = t("Couldn't read the logo. Try again.", "Impossible de lire le logo. Réessayez.");
   const file = formData.get("logo");
-  if (!(file instanceof File) || file.type !== "image/png" || !file.size) return fail(unreadable);
+  if (!(file instanceof File) || file.type !== "image/png" || !file.size) return fail(t("Couldn't read the logo. Try again.", "Impossible de lire le logo. Réessayez."));
   if (file.size > 4 * 1024 * 1024) return fail(t("The logo came out too large. Try again.", "Le logo est trop lourd. Réessayez."));
-  let spec: LogoSpec;
-  try {
-    spec = cleanSpec(JSON.parse(text(formData, "spec")), await clientName(viewer.clientId));
-  } catch {
-    return fail(unreadable);
-  }
+  const { spec } = await readLogo(viewer.clientId, await clientName(viewer.clientId));
+  if (!spec) return fail(t("Your logo isn't ready yet.", "Votre logo n'est pas encore prêt."));
   const admin = await agencyDb();
   const path = `${viewer.clientId}/${crypto.randomUUID()}-logo.png`;
   const { error } = await admin.storage.from("brand").upload(path, file, { contentType: "image/png", upsert: false });
   if (error) return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
+  const [settingUp, { data: kit }] = await Promise.all([inSetup(viewer.clientId), admin.from("brand_kits").select("colors, fonts").eq("client_id", viewer.clientId).maybeSingle()]);
+  // The colors and fonts already chosen for the brand stay.
   const saved = await replaceLogo(viewer.clientId, path, {
     logo_source: "created",
     logo_spec: spec,
-    colors: [spec.colors.primary, spec.colors.accent],
-    fonts: [LOGO_FONTS.find((f) => f.id === spec.font)?.name ?? "Montserrat"],
+    ...(kit?.colors?.length ? {} : { colors: [spec.colors.primary, spec.colors.accent] }),
+    ...(kit?.fonts?.length ? {} : { fonts: [LOGO_FONTS.find((f) => f.id === spec.font)?.name ?? "Montserrat"] }),
   });
   if (!saved) {
     await admin.storage.from("brand").remove([path]);
     return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   }
-  await finishBrand(viewer, false, "They created their logo in the setup.");
+  if (settingUp) await finishBrand(viewer, false, "Their logo was drawn from their idea in the setup.");
+  else refresh();
   return done();
 }
 
-// Six starting points for the logo creator: designed from their answers by Claude when it's
-// connected, otherwise picked from the templates by their personality words.
-export async function logoSuggestions(): Promise<LogoSpec[]> {
+// "Ask the design team": the studio's designers make the logo, and the setup goes on without it.
+export async function askDesignTeam(): Promise<ActionResult> {
   const viewer = await setupClient();
-  const supabase = await createClient();
-  const [name, { data: form }] = await Promise.all([
-    clientName(viewer.clientId),
-    supabase.from("brand_questionnaires").select("answers").eq("client_id", viewer.clientId).maybeSingle(),
-  ]);
-  const answers = readAnswers(form?.answers);
-  if (claudeConfigured()) {
-    try {
-      const ideas = await designLogoIdeas({ clientName: name, answers });
-      const specs = ideas.map((idea) => cleanSpec({ ...idea, colors: { ...idea.colors, background: null } }, name));
-      if (specs.length >= 3) return specs.slice(0, 6);
-    } catch {}
-  }
-  return suggestLogos(name, answers.tone ?? "");
+  const t = await getT();
+  if (!(await askDesigners(viewer.clientId, viewer.id))) return fail(t("Couldn't send your request. Try again.", "Impossible d'envoyer votre demande. Réessayez."));
+  if (await inSetup(viewer.clientId)) await finishBrand(viewer, false, "They asked the design team for a logo.");
+  else refresh();
+  return done();
 }
 
 // ---------------------------------------------------------------- done

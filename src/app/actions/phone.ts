@@ -9,7 +9,7 @@ import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import { checkAccount, closeLine, isReady, openLine, ownNumbers, phoneLine, saveAccount, type Line } from "@/lib/phone/line";
 import { e164 } from "@/lib/phone/number";
 import { voiceToken } from "@/lib/phone/wire";
-import { caller } from "@/lib/phone/caller";
+import { caller, mayHear } from "@/lib/phone/caller";
 import { serviceViewer, teamClient } from "@/lib/service/data";
 import type { Db } from "@/lib/supabase/admin";
 import type { T } from "@/lib/i18n";
@@ -60,16 +60,18 @@ export async function savePhoneNumber(_: ActionResult, formData: FormData): Prom
   return done(t("Saved. Your team can call and text from the CRM.", "Enregistré. Votre équipe peut appeler et texter depuis le CRM."));
 }
 
-// Calls from the CRM recorded, written down and summed up in the contact's file, or not.
-export async function setRecording(on: boolean): Promise<ActionResult> {
+// A copy of each call kept in the contact's or the client's file (copy), and what was said written
+// down and summed up beside it (words), or not.
+export async function setRecording(what: "copy" | "words", on: boolean): Promise<ActionResult> {
   const t = await getT();
   const viewer = await manager();
   if (!viewer) return fail(t("Only a studio manager can change this.", "Seul un gestionnaire du studio peut changer ceci."));
   const { db } = await crmViewer();
-  const { error } = await db.from("phone_lines").update({ record_calls: on === true, updated_by: viewer.id }).eq("agency_id", viewer.agencyId);
+  const { error } = await db.from("phone_lines").update({ ...(what === "words" ? { transcribe_calls: on === true } : { record_calls: on === true }), updated_by: viewer.id }).eq("agency_id", viewer.agencyId);
   if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
   refresh();
-  return done(on ? t("Calls are recorded from now on.", "Les appels sont enregistrés à partir de maintenant.") : t("Calls are no longer recorded.", "Les appels ne sont plus enregistrés."));
+  if (what === "words") return done(on ? t("Calls are summed up from now on.", "Les appels sont résumés à partir de maintenant.") : t("Calls are no longer summed up.", "Les appels ne sont plus résumés."));
+  return done(on ? t("A copy of each call is kept from now on.", "Une copie de chaque appel est gardée à partir de maintenant.") : t("Calls are no longer recorded.", "Les appels ne sont plus enregistrés."));
 }
 
 export async function removePhone(): Promise<ActionResult> {
@@ -125,12 +127,12 @@ export async function callOutcome(callId: string): Promise<{ status: string; sec
   return data;
 }
 
-// What was said on a recorded call, line by line: for a studio manager and the person who called.
+// What was said on a recorded call, line by line, for whoever may hear it.
 export async function callTranscript(callId: string): Promise<{ who: "seller" | "contact"; said: string }[] | null> {
   const { viewer, db } = await caller();
   if (!/^[0-9a-f-]{36}$/i.test(callId)) return null;
-  const { data: call } = await db.from("phone_calls").select("seller_id").eq("id", callId).maybeSingle();
-  if (!call || (viewer.role !== "admin" && call.seller_id !== viewer.id)) return null;
+  const { data: call } = await db.from("phone_calls").select("seller_id, client_id").eq("id", callId).maybeSingle();
+  if (!call || !mayHear(viewer, call)) return null;
   const { data } = await db.from("call_lines").select("track, seq, said, said_at").eq("phone_call_id", callId).limit(2000);
   return inOrder(data ?? []).map((l) => ({ who: l.track === "seller" ? ("seller" as const) : ("contact" as const), said: l.said }));
 }

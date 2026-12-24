@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const clientId = viewer.role === "client" ? viewer.clientId : null;
   const apps = appsFor(viewer.role, brand.hiddenApps);
   const sells = (viewer.role === "admin" || viewer.role === "seller") && apps.some((a) => a.id === "crm");
-  const serves = (viewer.role === "admin" || viewer.role === "seller") && apps.some((a) => a.id === "service");
+  const serves = (viewer.role === "admin" || viewer.role === "seller" || viewer.role === "support") && apps.some((a) => a.id === "service");
   const [{ count }, face, toRate, feeding] = await Promise.all([
     supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null),
     clientId ? clientFaces().then((f) => f.get(clientId) ?? null) : null,

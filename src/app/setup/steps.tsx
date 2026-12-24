@@ -2,21 +2,19 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, ImageUp, Link2, Plus, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ExternalLink, FileText, ImageUp, Link2, PenTool, Plus, X } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Button, Input, cx } from "@/components/ui";
 import { Field } from "@/components/field";
-import { LogoCreator } from "@/components/logo/logo-creator";
+import { LogoMaker } from "@/components/logo/logo-maker";
 import { PLATFORM_LABEL, type ReferencePlatform } from "@/lib/reference-links";
-import type { LogoSpec } from "@/lib/logo-templates";
+import type { ClientLogo } from "@/lib/logo";
 import {
   addSetupReference,
   completeSetup,
   finishQuestions,
   finishReferences,
-  logoSuggestions,
   removeSetupReference,
-  saveCreatedLogo,
   saveSetupAnswer,
   signContract,
   uploadBrandLogo,
@@ -368,92 +366,39 @@ export function ReferencesStep({ library, added }: { library: LibraryItem[]; add
 
 // ---------------------------------------------------------------- the brand
 
-export function BrandStep({ brandName, initial }: { brandName: string; initial: LogoSpec | null }) {
+export function BrandStep({ logo, canDraw }: { logo: ClientLogo; canDraw: boolean }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"choose" | "upload" | "create">("choose");
-  const [suggestions, setSuggestions] = useState<LogoSpec[] | null>(null);
-  const [loadError, setLoadError] = useState(false);
+  // Back on the page with a logo asked for: straight to it.
+  const [mode, setMode] = useState<"choose" | "upload" | "create">(logo.status === "none" ? "choose" : "create");
   const t = useT();
 
-  useEffect(() => {
-    if (mode !== "create" || suggestions) return;
-    logoSuggestions()
-      .then(setSuggestions)
-      .catch(() => setLoadError(true));
-  }, [mode, suggestions]);
-
-  if (mode === "choose") {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
-        <p className="kicker">{t("Last step", "Dernière étape")}</p>
-        <h1 className="mt-2 font-display text-[32px] leading-tight font-bold tracking-tight text-ink">{t("Do you already have a brand?", "Avez-vous déjà une marque ?")}</h1>
-        <p className="mt-2 max-w-lg text-[14.5px] text-ink-2">{t("Your logo goes on every video we make for you.", "Votre logo figure sur chaque vidéo que nous réalisons pour vous.")}</p>
-        <div className="mt-9 grid w-full max-w-[720px] gap-4 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => setMode("upload")}
-            className="group flex flex-col items-center rounded-[24px] bg-white/[0.05] px-6 py-9 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] transition-[background-color,transform] hover:bg-white/[0.09] active:scale-[0.98]"
-          >
-            <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,#7cc4ff,#2f6bf0)" }}>
-              <ImageUp size={30} aria-hidden />
-            </span>
-            <span className="mt-5 text-[18px] font-semibold text-ink">{t("Yes, I have a logo", "Oui, j'ai un logo")}</span>
-            <span className="mt-1 text-[13.5px] text-muted">{t("Upload it, with your colors and fonts", "Téléversez-le, avec vos couleurs et vos polices")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("create")}
-            className="group flex flex-col items-center rounded-[24px] bg-white/[0.05] px-6 py-9 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] transition-[background-color,transform] hover:bg-white/[0.09] active:scale-[0.98]"
-          >
-            <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,var(--accent-light),var(--accent-deep))" }}>
-              <Sparkles size={30} color="var(--accent-ink)" aria-hidden />
-            </span>
-            <span className="mt-5 text-[18px] font-semibold text-ink">{t("No, let's create one", "Non, créons-en un")}</span>
-            <span className="mt-1 text-[13.5px] text-muted">{t("Start from ready-made designs and make it yours", "Partez de modèles prêts et personnalisez-le")}</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (mode === "upload") return <UploadLogo onBack={() => setMode("choose")} />;
+  if (mode === "create") return <LogoMaker start={logo} ready={canDraw} onBack={() => setMode("choose")} onDone={() => router.replace("/setup?step=done")} />;
 
-  if (!suggestions) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-16 text-center">
-        {loadError ? (
-          <>
-            <p className="text-[14px] text-ink-2">{t("We couldn't load the designs.", "Nous n'avons pas pu charger les modèles.")}</p>
-            <Button variant="secondary" onClick={() => (setLoadError(false), setSuggestions(null), setMode("create"))}>
-              {t("Try again", "Réessayer")}
-            </Button>
-          </>
-        ) : (
-          <>
-            <span className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-accent" aria-hidden />
-            <p className="text-[14px] text-ink-2">{t(`Preparing designs for ${brandName}…`, `Préparation des modèles pour ${brandName}…`)}</p>
-          </>
-        )}
-      </div>
-    );
-  }
-
+  const choice =
+    "group flex flex-col items-center rounded-[28px] bg-white/[0.06] px-6 py-10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] transition-[background-color,transform] hover:bg-white/[0.1] active:scale-[0.98]";
   return (
-    <LogoCreator
-      brandName={brandName}
-      suggestions={suggestions}
-      initial={initial}
-      onBack={() => setMode("choose")}
-      onSave={async (png, spec) => {
-        const data = new FormData();
-        data.set("logo", new File([png], "logo.png", { type: "image/png" }));
-        data.set("spec", JSON.stringify(spec));
-        const res = await saveCreatedLogo(data);
-        if (res.error) return { error: res.error };
-        router.replace("/setup?step=done");
-        return {};
-      }}
-    />
+    <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
+      <p className="kicker">{t("Last step", "Dernière étape")}</p>
+      <h1 className="mt-2 font-display text-[clamp(30px,4.6vw,42px)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{t("Do you have a logo?", "Avez-vous un logo?")}</h1>
+      <p className="mt-2 max-w-lg text-[17px] text-ink-2">{t("It goes on every video we make for you.", "Il figure sur chaque vidéo que nous réalisons pour vous.")}</p>
+      <div className="mt-9 grid w-full max-w-[760px] gap-4 sm:grid-cols-2">
+        <button type="button" onClick={() => setMode("upload")} className={choice}>
+          <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,#7cc4ff,#2f6bf0)" }}>
+            <ImageUp size={30} aria-hidden />
+          </span>
+          <span className="mt-5 text-[21px] font-semibold text-ink">{t("Yes, I have one", "Oui, j'en ai un")}</span>
+          <span className="mt-1 text-[15px] text-muted">{t("Upload the file", "Déposez le fichier")}</span>
+        </button>
+        <button type="button" onClick={() => setMode("create")} className={choice}>
+          <span className="app-icon h-16 w-16" style={{ background: "linear-gradient(180deg,var(--accent-light),var(--accent-deep))" }}>
+            <PenTool size={28} color="var(--accent-ink)" aria-hidden />
+          </span>
+          <span className="mt-5 text-[21px] font-semibold text-ink">{t("No, make me one", "Non, faites-m'en un")}</span>
+          <span className="mt-1 text-[15px] text-muted">{t("From your idea", "À partir de votre idée")}</span>
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -553,7 +498,7 @@ function UploadLogo({ onBack }: { onBack: () => void }) {
 
 // ---------------------------------------------------------------- done
 
-export function DoneStep({ name, clientName, logo }: { name: string; clientName: string; logo: string | null }) {
+export function DoneStep({ name, clientName, logo, asked }: { name: string; clientName: string; logo: string | null; asked: boolean }) {
   const brand = useBrand();
   const t = useT();
   return (
@@ -575,6 +520,11 @@ export function DoneStep({ name, clientName, logo }: { name: string; clientName:
           `Le studio a tout ce qu'il faut pour commencer les vidéos de ${clientName}. Vous les trouverez, avec votre marque et vos documents, sur votre bureau ${brand.short}.`,
         )}
       </p>
+      {asked && (
+        <p className="animate-rise-in mt-6 flex items-center gap-2.5 rounded-[22px] text-left border border-white/[0.12] bg-white/[0.06] px-5 py-2.5 text-[15px] text-ink [animation-delay:0.3s]">
+          <PenTool size={17} className="shrink-0 text-accent" aria-hidden /> {t("Our designers are on your logo. We'll let you know.", "Nos designers s'occupent de votre logo. On vous avise.")}
+        </p>
+      )}
       <form action={completeSetup} className="animate-rise-in mt-9 [animation-delay:0.35s]">
         <Button variant="primary" className="h-11 px-7 text-[15px]">
           {t("Go to my desktop", "Aller à mon bureau")} <ArrowRight size={16} aria-hidden />

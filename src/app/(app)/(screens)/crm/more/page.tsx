@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, FileText, History, Mail, Megaphone, Phone } from "lucide-react";
+import { CalendarDays, ChevronRight, FileText, History, Mail, Megaphone, MessageCircleMore, Phone } from "lucide-react";
 import { IconChip } from "@/components/analytics/figures";
 import { WindowPage } from "@/components/desktop/window-page";
 import { bookingCalendar, crmViewer } from "@/lib/crm/data";
@@ -28,13 +28,14 @@ export default async function MorePage() {
   const week = new Date(nowMs() - 7 * 86_400_000).toISOString();
   let calls = db.from("lead_calls").select("id", { count: "exact", head: true }).gte("called_at", week);
   if (!admin) calls = calls.eq("seller_id", viewer.id);
-  const [{ count: made }, calendar, { count: pages }, { data: box }, { data: zoho }, line] = await Promise.all([
+  const [{ count: made }, calendar, { count: pages }, { data: box }, { data: zoho }, line, { data: agent }] = await Promise.all([
     calls,
     bookingCalendar(db, { profileId: viewer.id }),
     db.from("lead_sources").select("id", { count: "exact", head: true }).eq("active", true),
     db.from("mail_boxes").select("address, problem").eq("user_id", viewer.id).maybeSingle(),
     db.from("zoho_links").select("connected_at").maybeSingle(),
     phoneLine(viewer.agencyId),
+    db.from("text_agents").select("active").maybeSingle(),
   ]);
   const off = t("Set up", "À configurer");
   const groups: Row[][] = [
@@ -43,6 +44,7 @@ export default async function MorePage() {
       { href: "/crm/booking", icon: <CalendarDays />, tone: "red", name: t("My calendar", "Mon calendrier"), say: t("Your link: people pick a time on their own", "Votre lien : les gens choisissent leur heure"), state: calendar?.active ? t("On", "Activé") : off, on: !!calendar?.active },
     ],
     [
+      { href: "/crm/agent", icon: <MessageCircleMore />, tone: "green", name: t("Text agent", "Agent de textos"), say: t("Texts each new lead on its own", "Texte chaque nouveau lead tout seul"), state: agent?.active ? t("On", "Activé") : t("Off", "Désactivé"), on: !!agent?.active },
       { href: "/crm/ads", icon: <Megaphone />, tone: "blue", name: t("Meta ads", "Pubs Meta"), say: t("Leads from Facebook and Instagram, straight into Call", "Les leads de Facebook et Instagram, directement dans Appeler"), state: pages ? t(`${pages} ${pages === 1 ? "Page" : "Pages"} connected`, `${pages} ${pages === 1 ? "Page connectée" : "Pages connectées"}`) : off, on: !!pages },
       { href: "/crm/mail", icon: <Mail />, tone: "aqua", name: t("Emails", "Courriels"), say: t("Your Outlook, in each contact's file", "Votre Outlook, dans le dossier de chaque contact"), state: box?.problem ? t("Sign in again", "À reconnecter") : box ? t("Connected", "Connecté") : off, on: !!box && !box.problem },
       ...(admin

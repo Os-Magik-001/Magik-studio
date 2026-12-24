@@ -54,6 +54,7 @@ export const ROLE_LABEL = {
   videographer: l("Videographer", "Vidéaste"),
   client: l("Client", "Client"),
   seller: l("Seller", "Vendeur"),
+  support: l("Client service", "Service client"),
 } as const;
 
 export function formatTimecode(ms: number) {

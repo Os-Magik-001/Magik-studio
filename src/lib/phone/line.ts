@@ -20,16 +20,18 @@ export type Line = {
   forwardTo: string | null;
   // The number's texts come to this server.
   textsReady: boolean;
-  // Calls from the CRM are recorded, written down and summed up.
+  // A copy of each call is kept.
   recordCalls: boolean;
+  // What was said is written down too, and summed up.
+  transcribeCalls: boolean;
 };
 export type ReadyLine = Line & { keySid: string; keySecret: string; appSid: string; number: string };
 
 export async function phoneLine(agencyId: string): Promise<Line | null> {
-  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to, texts_ready, record_calls").maybeSingle();
+  const { data } = await scopedClient(agencyId).from("phone_lines").select("account_sid, auth_token, trial, key_sid, key_secret, app_sid, number, number_sid, forward_to, texts_ready, record_calls, transcribe_calls").maybeSingle();
   const authToken = unseal<string>(data?.auth_token);
   if (!data || !authToken) return null;
-  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to, textsReady: data.texts_ready, recordCalls: data.record_calls };
+  return { accountSid: data.account_sid, authToken, trial: data.trial, keySid: data.key_sid, keySecret: unseal<string>(data.key_secret), appSid: data.app_sid, number: data.number, numberSid: data.number_sid, forwardTo: data.forward_to, textsReady: data.texts_ready, recordCalls: data.record_calls, transcribeCalls: data.record_calls && data.transcribe_calls };
 }
 
 export const isReady = (line: Line | null): line is ReadyLine => !!(line?.keySid && line.keySecret && line.appSid && line.number);

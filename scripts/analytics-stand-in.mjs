@@ -47,7 +47,11 @@
 //   /__mailbox?who=...                             what a mailbox holds
 //   /__msexpire?on=1                               the mailboxes' sign-ins have ended
 //   /__msconsent?on=1                              sign-ins ask for an administrator's consent
-// The Claude API (ANTHROPIC_BASE_URL=http://127.0.0.1:3210/api.anthropic.com): a call summary.
+// The Claude API (ANTHROPIC_BASE_URL=http://127.0.0.1:3210/api.anthropic.com): a call summary, and
+// a logo (a croissant moon: a rough one first, a better one once it is shown its picture).
+//   /__claude                the last request, with its pictures left out
+//   /__sheet                 the last picture it was shown
+//   /__say?text=...          what it writes for the text agent (empty: a good text)
 // Google Drive (footage): any service account key signs in; it holds what the test puts there.
 //   POST /__drive            {"<id>": {"name": "Vidéo 1", "in": "<folder id>", "folder": true}, ...}; a
 //                            file has "size" (and "mime", video/mp4 unless given). GET shows it.
@@ -506,6 +510,34 @@ function twilio(path, method, auth, body) {
   return [404, { code: 20404, message: "not found", status: 404 }];
 }
 
+// The Claude API: an answer sent as it is written, as the agents read theirs.
+let askedClaude = null;
+let saying = null;
+let sheet = null;
+function stream(res, model, text) {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  send("message_start", { message: { id: "msg_standin", type: "message", role: "assistant", model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5200, output_tokens: 1 } } });
+  send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+  for (let i = 0; i < text.length; i += 80) send("content_block_delta", { index: 0, delta: { type: "text_delta", text: text.slice(i, i + 80) } });
+  send("content_block_stop", { index: 0 });
+  send("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 900 } });
+  send("message_stop", {});
+  res.end();
+}
+const croissant = (seen) => ({
+  concept: "Un croissant doré qui dessine une lune.",
+  name: "Fournil Belle Lune", tagline: "", initials: "BL", layout: "stacked", font: "playfair", uppercase: false, tracking: 0,
+  primary: "#3A2418", accent: "#C67A2B",
+  mark: seen
+    ? [
+        { d: "M58 8 C31 9 11 29 11 53 C11 77 31 93 55 93 C62 93 68 91.5 73 89 L62 72 C45 73 33 63 33 49 C33 38 41 29 53 26 Z", kind: "fill", thickness: 0, holes: false, tone: "main" },
+        { d: "M20 33 L38 42 M12.5 58 L33 54 M27 81 L41 66", kind: "line", thickness: 5, holes: false, tone: "second" },
+        { d: "M72 32 L76.4 45.6 L90 50 L76.4 54.4 L72 68 L67.6 54.4 L54 50 L67.6 45.6 Z", kind: "fill", thickness: 0, holes: false, tone: "second" },
+      ]
+    : [{ d: "M70 10 C30 10 10 40 20 65 C30 92 60 95 80 80 C55 80 42 65 44 45 C45 30 55 18 70 10 Z", kind: "fill", thickness: 0, holes: false, tone: "main" }],
+});
+
 // Zoho CRM.
 const zoho = { accounts: [], contacts: [], deals: [], notes: [], revoked: 0 };
 let zohoMandatory = false;
@@ -671,6 +703,9 @@ http.createServer(async (req, res) => {
     return json(res, { sent: fields, app: await playBack(msg.callback, fields) });
   }
   if (host === "__drive") { if (raw) drive = JSON.parse(raw); return json(res, drive); }
+  if (host === "__say") { saying = q.get("text") || null; return json(res, { saying }); }
+  if (host === "__claude") return json(res, askedClaude);
+  if (host === "__sheet") { res.writeHead(sheet ? 200 : 404, { "content-type": "image/png" }); return res.end(sheet); }
   if (host === "__zoho") return json(res, zoho);
   if (host === "__zohomandatory") { zohoMandatory = q.get("on") === "1"; return json(res, { zohoMandatory }); }
   if (host === "__zohostale") { zohoStale = q.get("on") === "1"; return json(res, { zohoStale }); }
@@ -709,7 +744,18 @@ http.createServer(async (req, res) => {
   }
   if (host === "api.anthropic.com" && path === "/v1/messages") {
     const asked = JSON.parse(raw || "{}");
+    const picture = asked.messages?.[0]?.content?.find?.((c) => c.type === "image")?.source?.data;
+    if (picture) sheet = Buffer.from(picture, "base64");
+    askedClaude = JSON.parse(JSON.stringify(asked, (k, v) => (k === "data" && typeof v === "string" ? `(${v.length} characters)` : v)));
+    if (asked.output_config?.format?.schema?.properties?.mark) return stream(res, asked.model, JSON.stringify(croissant(!!picture)));
     const said = JSON.stringify(asked.messages ?? []);
+    // The text agent: a text of its own, or the one a test asks for (/__say?text=...).
+    if (asked.output_config?.format?.schema?.properties?.text) {
+      const who = /first name: ([^.\\]+)/.exec(said)?.[1] ?? "";
+      const biz = /The business: ([^\\]+?)\.\\n/.exec(said)?.[1] ?? "";
+      const text = saying ?? `Bonjour ${who}, ici ${biz}. Merci pour votre demande de vidéos! Quand peut-on vous appeler, le matin ou l'après-midi?`;
+      return json(res, { id: "msg_standin", type: "message", role: "assistant", model: asked.model, content: [{ type: "text", text: JSON.stringify({ text }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 700, output_tokens: 60 } });
+    }
     const fr = /fr/.test(said.slice(0, 400)) || said.includes("Bonjour");
     return json(res, { id: "msg_standin", type: "message", role: "assistant", model: asked.model, content: [{ type: "text", text: JSON.stringify(fr ? { points: ["Veut refaire sa toiture au printemps.", "Budget autour de 12 000 $."], next: "Envoyer la soumission vendredi." } : { points: ["Wants a new roof in the spring.", "Budget around $12,000."], next: "Send the quote Friday." }) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 420, output_tokens: 60 } });
   }

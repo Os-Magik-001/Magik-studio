@@ -6,6 +6,7 @@ import { schedulePush } from "@/lib/google-calendar";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { visibleVideo } from "@/lib/access";
+import { closeLogoRequest } from "@/lib/logo";
 import { notify } from "@/lib/notify";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -154,7 +155,7 @@ export async function saveBrandKit(_: ActionResult, formData: FormData): Promise
 }
 
 export async function setBrandLogo(input: { clientId: string; path: string }): Promise<ActionResult> {
-  await requireRole("admin", "editor");
+  const viewer = await requireRole("admin", "editor");
   const t = await getT();
   if (!input.path.startsWith(`${input.clientId}/`)) return fail(t("Upload didn't match this client.", "Le fichier téléversé ne correspond pas à ce client."));
   const supabase = await createClient();
@@ -165,8 +166,9 @@ export async function setBrandLogo(input: { clientId: string; path: string }): P
     .maybeSingle();
   const { error } = await supabase
     .from("brand_kits")
-    .upsert({ client_id: input.clientId, logo_path: input.path });
+    .upsert({ client_id: input.clientId, logo_path: input.path, logo_source: "uploaded", logo_spec: null });
   if (error) return fail(t("Couldn't save the logo.", "Impossible d'enregistrer le logo."));
+  await closeLogoRequest(input.clientId, viewer.id);
   if (kit?.logo_path && kit.logo_path !== input.path) {
     await (await agencyDb()).storage.from("brand").remove([kit.logo_path]);
   }
@@ -176,7 +178,7 @@ export async function setBrandLogo(input: { clientId: string; path: string }): P
 
 // ---------------------------------------------------------------- team
 
-const ROLES: Role[] = ["admin", "editor", "videographer", "client", "seller"];
+const ROLES: Role[] = ["admin", "editor", "videographer", "client", "seller", "support"];
 
 export async function addTeamMember(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requireRole("admin");

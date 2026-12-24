@@ -15,9 +15,9 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) throw new Error("
 
 const TABLES = [
   "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items",
-  "client_inspirations", "client_invites", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
-  "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
-  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "support_calls", "support_requests", "trend_reports", "usage_events", "versions", "videos",
+  "client_inspirations", "client_invites", "client_logos", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
+  "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "logo_requests", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
+  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "studio_settings", "support_calls", "support_requests", "text_agent_leads", "text_agents", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
 const PASSWORD = "walls-test-2026";
@@ -128,6 +128,16 @@ for (const [agency, admin, tag] of [[first, firstAdmin, "first"], [second, secon
   fileOf[tag] = { lead, call };
 }
 
+// The agents outside the videos, in each agency: the one that texts leads (its switch, who it
+// follows) and the one that draws a client's logo (the idea, the ask to the designers).
+for (const [agency, client, lead] of [[first, aClient.id, fileOf.first.lead], [second, bClient, fileOf.walls.lead]]) {
+  await must(service.from("text_agents").upsert({ agency_id: agency, offer: "walls" }, { onConflict: "agency_id", ignoreDuplicates: true }), "the text agent");
+  await must(service.from("text_agent_leads").upsert({ agency_id: agency, lead_id: lead, status: "stopped", why: "manual" }, { onConflict: "lead_id", ignoreDuplicates: true }), "a lead it follows");
+  await must(service.from("client_logos").upsert({ agency_id: agency, client_id: client, idea: "walls", status: "failed" }, { onConflict: "client_id", ignoreDuplicates: true }), "a logo's idea");
+  if (!(await must(service.from("logo_requests").select("id").eq("client_id", client).eq("status", "open"), "a logo asked for")).length) await must(service.from("logo_requests").insert({ agency_id: agency, client_id: client, note: "walls" }), "ask for a logo");
+}
+await person("support@walls.test", "support");
+
 const signIn = async (email, password) => {
   const c = createClient(url, publishable, opts);
   const { error } = await c.auth.signInWithPassword({ email, password });
@@ -136,6 +146,7 @@ const signIn = async (email, password) => {
 };
 const asSecond = await signIn("admin@walls.test", PASSWORD);
 const asSecondClient = await signIn("client@walls.test", PASSWORD);
+const asSecondSupport = await signIn("support@walls.test", PASSWORD);
 const asFirst = await signIn(firstEmail, firstPassword);
 
 // ---------------------------------------------------------------- reads, table by table
@@ -156,7 +167,17 @@ async function reads(client, who, own, other) {
 console.log("Reads through each person's own access");
 await reads(asSecond, "second agency's admin", second, first);
 await reads(asSecondClient, "second agency's client", second, first);
+await reads(asSecondSupport, "second agency's client service", second, first);
 await reads(asFirst, "first agency's admin", first, second);
+// The client service: the studio's clients, and nothing of the videos, the money or the leads.
+check(((await asSecondSupport.from("clients").select("id")).data ?? []).some((c) => c.id === bClient), "the client service sees the studio's clients");
+for (const table of ["videos", "invoices", "contracts", "leads", "lead_calls", "scripts", "footage", "versions", "comments", "brand_questionnaires", "client_invites"]) {
+  check(((await asSecondSupport.from(table).select("agency_id")).data ?? []).length === 0, `the client service reads ${table}`);
+}
+await asSecondSupport.from("clients").update({ name: "renamed by support" }).eq("id", bClient);
+check((await must(service.from("clients").select("name").eq("id", bClient).single(), "reread")).name === "Walls Test Client", "the client service renames a client");
+await asSecondSupport.from("profiles").update({ role: "admin" }).eq("email", "support@walls.test");
+check((await must(service.from("profiles").select("role").eq("email", "support@walls.test").single(), "reread")).role === "support", "the client service makes itself a manager");
 check(((await asSecond.from("clients").select("id")).data ?? []).some((c) => c.id === bClient), "second agency's admin sees their own client");
 check(((await asFirst.from("clients").select("id")).data ?? []).some((c) => c.id === aClient.id), "first agency's admin sees their own client");
 for (const [table, id] of [["clients", aClient.id], ["videos", aVideo.id], ["profiles", aProfile.id], ["analytics_accounts", aPages.account]]) {
@@ -183,6 +204,14 @@ for (const [who, c] of [["manager", asSecond], ["client", asSecondClient]]) {
     const planted = await c.from(table).insert(row).select("id");
     check(!!planted.error && !planted.data?.length, `a signed-in ${who} writes ${table} directly`);
     check(((await c.from(table).update({ client_id: bClient }).eq("client_id", bClient).select("id")).data ?? []).length === 0, `a signed-in ${who} changes ${table} directly`);
+  }
+}
+// The text agent and the logo agent: read and written by the server only.
+for (const [who, c] of [["manager", asSecond], ["client", asSecondClient], ["client service", asSecondSupport]]) {
+  for (const [table, row] of [["text_agents", { agency_id: second, active: true }], ["text_agent_leads", { lead_id: fileOf.walls.lead }], ["client_logos", { client_id: bClient, idea: "planted" }], ["logo_requests", { client_id: bClient, status: "done", closed_at: new Date().toISOString() }]]) {
+    check(((await c.from(table).select("agency_id")).data ?? []).length === 0, `a signed-in ${who} reads ${table} directly`);
+    check(!!(await c.from(table).insert(row).select("agency_id")).error, `a signed-in ${who} writes ${table} directly`);
+    check(((await c.from(table).update({ agency_id: second }).eq("agency_id", second).select("agency_id")).data ?? []).length === 0, `a signed-in ${who} changes ${table} directly`);
   }
 }
 for (const table of ["zoho_links", "mail_apps", "mail_boxes", "lead_emails", "call_lines"]) {
@@ -257,11 +286,16 @@ for (const [what, table, row] of [
   ["a call asked for in the second agency by the first's client", "support_requests", { client_id: aClient.id, status: "done", closed_at: new Date().toISOString(), agency_id: second }],
   ["a call of the second agency with the first's client", "support_calls", { client_id: aClient.id, outcome: "solved", agency_id: second }],
   ["a phone call of the second agency with the first's client", "phone_calls", { client_id: aClient.id, number: "+15145559877", agency_id: second }],
+  ["a lead followed by the second agency's text agent, of the first", "text_agent_leads", { lead_id: fileOf.first.lead, agency_id: second }],
+  ["a logo of the second agency for the first's client", "client_logos", { client_id: aClient.id, idea: "planted", agency_id: second }],
+  ["a logo asked for in the second agency by the first's client", "logo_requests", { client_id: aClient.id, status: "done", closed_at: new Date().toISOString(), agency_id: second }],
   ["an inspiration of the second agency on the first's client", "client_inspirations", { client_id: aClient.id, kind: "creator", platform: "instagram", url: "https://www.instagram.com/planted/", agency_id: second }],
 ]) {
-  const { data, error } = await service.from(table).insert(row).select("id");
+  const { data, error } = await service.from(table).insert(row).select("*");
   check(!!error && !data?.length, `the server writes ${what}`);
-  if (data?.length) await service.from(table).delete().eq("id", data[0].id);
+  // Two tables have no id: their one row per lead, or per client.
+  const key = ["id", "lead_id", "client_id"].find((k) => data?.[0]?.[k]);
+  if (key) await service.from(table).delete().eq(key, data[0][key]).eq("agency_id", second);
 }
 {
   // A child with no agency given takes its parent's.
@@ -301,6 +335,19 @@ for (const [bucket, id, what] of [["brand", aClient.id, "client"], ["footage", a
   check(!!(await asSecond.storage.from("posts").createSignedUrl(path, 60)).error, "second agency's admin signs a link to a post's picture of the first agency");
   check(!((await asSecond.storage.from("posts").list(`${first}/walls-test`)).data ?? []).length, "second agency's admin lists the first agency's pictures");
   await service.storage.from("posts").remove([path]);
+}
+{
+  // The copies of the calls: only the server reads and writes them, for whoever may hear them.
+  const path = `${first}/walls-test-${Date.now()}.mp3`;
+  const sound = new Blob(["x"], { type: "audio/mpeg" });
+  check(!!(await asSecond.storage.from("calls").upload(path, sound)).error, "second agency's admin uploads a call under the first agency");
+  await must(service.storage.from("calls").upload(path, sound), "a call's copy");
+  for (const [who, c] of [["second agency's admin", asSecond], ["the first agency's own admin, without the server,", asFirst]]) {
+    check(!!(await c.storage.from("calls").download(path)).error, `${who} hears a call of the first agency`);
+    check(!!(await c.storage.from("calls").createSignedUrl(path, 60)).error, `${who} signs a link to a call of the first agency`);
+    check(!((await c.storage.from("calls").list(first)).data ?? []).length, `${who} lists the first agency's calls`);
+  }
+  await service.storage.from("calls").remove([path]);
 }
 {
   // A client's profile picture, in the same bucket: a studio can't put one on, or read, another's.

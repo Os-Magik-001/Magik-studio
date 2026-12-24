@@ -7,6 +7,9 @@ const event = (fields: Record<string, string>) => new URLSearchParams({ Transcri
 test("each side of the call is named from the browser's leg", () => {
   assert.equal(trackOf("inbound_track"), "seller");
   assert.equal(trackOf("outbound_track"), "contact");
+  // They called the studio: it's their leg.
+  assert.equal(trackOf("inbound_track", true), "contact");
+  assert.equal(trackOf("outbound_track", true), "seller");
   assert.equal(trackOf("both_tracks"), null);
   assert.equal(trackOf(null), null);
 });

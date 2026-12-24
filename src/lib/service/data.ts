@@ -4,6 +4,7 @@ import { displayName, requireRole, type Viewer } from "@/lib/auth";
 import { getBrand, requireApp } from "@/lib/brand-server";
 import { clientFaces } from "@/lib/client-pictures";
 import { onboardingFacts } from "@/lib/home";
+import { mayHear } from "@/lib/phone/caller";
 import { isReady, phoneLine } from "@/lib/phone/line";
 import { e164 } from "@/lib/phone/number";
 import type { Db } from "@/lib/supabase/admin";
@@ -13,10 +14,10 @@ import { byNeed, isLate, isTopic, whyCall, type Facts, type Topic, type Why } fr
 import { opening } from "./words";
 
 // What the client service reads. The team's side is for the people who talk with clients: the
-// managers, the sellers, and each editor with their own clients. A client only ever reads what
+// managers, the client service, the sellers, and each editor with their own clients. A client only ever reads what
 // clientService() gives them: never the notes, the recordings or what the team says of a call.
 
-export const TEAM = ["admin", "seller", "editor"] as const;
+export const TEAM = ["admin", "support", "seller", "editor"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function serviceViewer(): Promise<{ viewer: Viewer; db: Db }> {
@@ -47,14 +48,15 @@ export type Line = {
   by: string | null;
   seconds: number;
   notes: string | null;
-  // The call placed in the app, when it was recorded.
+  // The call that went through the studio's number, when it was recorded. `mine`: this person may
+  // hear it.
   record: { id: string; state: "waiting" | "working" | "done" | "failed" | "none" | null; summary: string | null; mine: boolean; sound: boolean } | null;
 };
 export type Fact =
-  | { key: "approval"; script: boolean; title: string; since: string; href: string }
+  | { key: "approval"; script: boolean; title: string; since: string; href?: string }
   | { key: "shoot"; at: string }
   | { key: "videos"; open: number; delivered: number }
-  | { key: "invoice"; number: string; cents: number; currency: string; late: boolean; href: string }
+  | { key: "invoice"; number: string; cents: number; currency: string; late: boolean; href?: string }
   | { key: "rating"; overall: number }
   | { key: "setup" };
 export type ServiceClient = {
@@ -73,8 +75,9 @@ export type ServiceClient = {
   busyWith: string | null;
   facts: Fact[];
   lines: Line[];
-  // Where the client's own page is, for this person.
-  href: string;
+  // Where the client's own page is, for this person. The client service has none: all it needs is
+  // on the card.
+  href: string | null;
 };
 export type Desk = { clients: ServiceClient[]; now: number; planned: number; hello: number };
 
@@ -102,7 +105,7 @@ type Rung = NonNullable<Awaited<ReturnType<typeof askRings>>["data"]>[number];
 function linesOf(calls: Written[], rings: Rung[], name: string, viewer: Viewer): Line[] {
   const ringOf = new Map(rings.map((r) => [r.id, r]));
   const written = new Set(calls.map((c) => c.phone_call_id).filter(Boolean));
-  const record = (r: Rung | undefined): Line["record"] => (r && (r.recording_sid || r.summary_state) ? { id: r.id, state: r.summary_state as NonNullable<Line["record"]>["state"], summary: r.summary, mine: viewer.role === "admin" || r.seller_id === viewer.id, sound: !!r.recording_sid } : null);
+  const record = (r: Rung | undefined): Line["record"] => (r && (r.recording_sid || r.summary_state) ? { id: r.id, state: r.summary_state as NonNullable<Line["record"]>["state"], summary: r.summary, mine: mayHear(viewer, r), sound: !!r.recording_sid } : null);
   return [
     ...calls.map((c) => ({ id: c.id, clientId: c.client_id, client: name, at: c.called_at, outcome: c.outcome, status: null, incoming: false, by: c.staff ? displayName(c.staff) : null, seconds: c.seconds, notes: c.notes, record: record(ringOf.get(c.phone_call_id ?? "")) })),
     // Still being placed, or never left: nothing to say about it.
@@ -133,7 +136,7 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
       .limit(1000),
     db.from("shoot_ratings").select("client_id, overall, arrival, created_at").eq("held", true).order("created_at", { ascending: false }).limit(500),
     money ? db.from("invoices").select("id, client_id, number, status, due_on, total_cents, currency").in("status", ["issued", "sent"]).gt("total_cents", 0).order("due_on").limit(1000) : none,
-    money ? onboardingFacts() : [],
+    money ? onboardingFacts(viewer.role === "support" ? db : undefined) : [],
     clientFaces(),
   ]);
 
@@ -150,6 +153,7 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
   const setupOf = new Map(setups.map((s) => [s.client.id, s]));
   const day = new Date(now).toISOString().slice(0, 10);
   const caller = displayName(viewer).split(/\s+/)[0];
+  const files = viewer.role !== "support";
 
   const rows = (clients ?? []).map((c): ServiceClient => {
     const request = requestOf.get(c.id) ?? null;
@@ -213,15 +217,15 @@ export const loadDesk = cache(async (viewer: Viewer, now: number): Promise<Desk>
       ),
       busyWith: busy?.seller ? displayName(busy.seller).split(/\s+/)[0] : null,
       facts: [
-        ...waiting.slice(0, 2).map((w) => ({ key: "approval" as const, ...w })),
+        ...waiting.slice(0, 2).map((w) => ({ key: "approval" as const, ...w, href: files ? w.href : undefined })),
         ...(shoots[0] ? [{ key: "shoot" as const, at: shoots[0] }] : []),
         ...(stuck ? [{ key: "setup" as const }] : []),
-        ...(bill ? [{ key: "invoice" as const, number: bill.number, cents: bill.total_cents, currency: bill.currency, late: overdue, href: `/invoices/${bill.id}` }] : []),
+        ...(bill ? [{ key: "invoice" as const, number: bill.number, cents: bill.total_cents, currency: bill.currency, late: overdue, href: files ? `/invoices/${bill.id}` : undefined }] : []),
         ...(films.length ? [{ key: "videos" as const, open: films.length - delivered.length, delivered: delivered.length }] : []),
         ...(rating?.overall && now - Date.parse(rating.created_at) < 60 * DAY ? [{ key: "rating" as const, overall: rating.overall }] : []),
       ],
       lines: linesOf(mine, rang, c.name, viewer).slice(0, 8),
-      href: viewer.role === "seller" ? `/onboarding/${c.id}` : `/clients/${c.id}`,
+      href: !files ? null : viewer.role === "seller" ? `/onboarding/${c.id}` : `/clients/${c.id}`,
     };
   });
   rows.sort((a, b) => (a.why && b.why ? byNeed(a.why, b.why) : a.why ? -1 : b.why ? 1 : 0));

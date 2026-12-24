@@ -13,6 +13,10 @@ import { getT } from "@/lib/i18n-server";
 import { asCharte, asPillars } from "@/lib/agent-types";
 import { parseBrandType } from "@/lib/typography";
 import { FontChooser } from "@/components/agents/brand-identity";
+import { LogoMaker } from "@/components/logo/logo-maker";
+import { DesignTeamButton } from "@/components/logo/logo-request";
+import { claudeConfigured } from "@/lib/claude";
+import { readLogo } from "@/lib/logo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -35,7 +39,7 @@ export default async function YourBrand() {
   const admin = await agencyDb();
   const [{ data: form }, { data: kit }, { data: refs }, { data: client }, { data: strategy }] = await Promise.all([
     supabase.from("brand_questionnaires").select("answers").eq("client_id", viewer.clientId).maybeSingle(),
-    supabase.from("brand_kits").select("logo_path, colors, fonts").eq("client_id", viewer.clientId).maybeSingle(),
+    supabase.from("brand_kits").select("logo_path, logo_source, colors, fonts").eq("client_id", viewer.clientId).maybeSingle(),
     // Clients don't read reference_videos through RLS; these are their own, by client id.
     admin.from("reference_videos").select("id, url, platform, title, note").eq("client_id", viewer.clientId).is("video_id", null).order("created_at"),
     supabase.from("clients").select("name").eq("id", viewer.clientId).maybeSingle(),
@@ -44,6 +48,7 @@ export default async function YourBrand() {
   ]);
   const type = parseBrandType(asCharte(strategy?.charte)?.type);
   const logo = kit?.logo_path ? (await signedUrls("brand", [kit.logo_path])).get(kit.logo_path) : null;
+  const drawn = await readLogo(viewer.clientId, client?.name ?? "");
 
   return (
     <WindowPage>
@@ -51,17 +56,22 @@ export default async function YourBrand() {
         title={t("Your brand", "Votre marque")}
         description={t("Your logo, colors, favorite videos and business details. We use them on every video.", "Votre logo, vos couleurs, vos vidéos préférées et votre entreprise. Nous nous en servons pour chaque vidéo.")}
       />
+      {!logo && (
+        <section className="lg mb-5 flex min-h-[420px] flex-col rounded-[30px] p-6 @min-[48rem]:p-9">
+          <LogoMaker start={drawn} ready={claudeConfigured()} />
+        </section>
+      )}
       <div className="grid gap-5 @min-[64rem]:grid-cols-2">
         <Card>
-          <CardHeader title={t("Logo and colors", "Logo et couleurs")} />
+          <CardHeader title={logo ? t("Logo and colors", "Logo et couleurs") : t("Colors", "Couleurs")} />
           <div className="flex flex-wrap items-center gap-6 p-5">
-            {logo ? (
+            {logo && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logo} alt={t("Your logo", "Votre logo")} className="h-28 w-56 rounded-[16px] bg-white object-contain p-4" />
-            ) : (
-              <p className="text-[13.5px] text-muted">{t("No logo yet. Send it to the studio and we'll add it.", "Pas encore de logo. Envoyez-le au studio et nous l'ajouterons.")}</p>
             )}
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
+              {logo && (kit?.logo_source === "created" || drawn.asked) && <DesignTeamButton asked={drawn.asked} />}
+              {!logo && !kit?.colors?.length && <p className="text-[15px] text-muted">{t("None yet.", "Aucune pour l'instant.")}</p>}
               {!!kit?.colors?.length && (
                 <div className="flex gap-1.5">
                   {kit.colors.map((c) => (

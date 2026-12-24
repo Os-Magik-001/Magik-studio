@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { deliver } from "@/lib/notify";
+import { removeLead } from "@/lib/remove";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { bookingCalendar, busyFor, contactById, crmViewer, sellers, slugOf } from "@/lib/crm/data";
 import { isFree, validZone } from "@/lib/crm/slots";
+import { leaveLead } from "@/lib/phone/texts";
 import { DAYS, LENGTHS, OUTCOMES, fullName, isClosed, isOutcome, isStage, minutesOf, type Hours } from "@/lib/crm/types";
 import { getT } from "@/lib/i18n-server";
 import { sendOnQuote } from "@/lib/crm/zoho";
@@ -69,6 +71,7 @@ export async function moveContact(leadId: string, stage: string): Promise<Action
   const { data: before } = await db.from("leads").select("status").eq("id", leadId).maybeSingle();
   const { error } = await db.from("leads").update({ status: stage, ...(isClosed(stage) ? { follow_up_at: null } : {}) }).eq("id", leadId);
   if (error) return fail(t("Couldn't move it.", "Impossible de le déplacer."));
+  if (stage !== "new") await leaveLead(db, leadId, "stage");
   // A quote went out: the contact goes to the studio's Zoho, for the invoicing done there.
   if (stage === "quote" && before?.status !== "quote") {
     const agencyId = viewer.agencyId;
@@ -126,6 +129,8 @@ export async function logCall(report: CallReport): Promise<ActionResult> {
   const followUp = outcome.again && report.followUpAt ? future(report.followUpAt) : null;
   await db.from("leads").update({ status, last_contact_at: now, follow_up_at: followUp, owner_id: contact.ownerId ?? viewer.id }).eq("id", contact.id);
 
+  if (outcome.id !== "no_answer" && outcome.id !== "voicemail") await leaveLead(db, contact.id, "team");
+
   if (meeting && meetingStart) {
     const minutes = (LENGTHS as readonly number[]).includes(meeting.minutes) ? meeting.minutes : 30;
     const name = fullName({ first_name: contact.firstName, last_name: contact.lastName });
@@ -148,8 +153,7 @@ export async function deleteContact(_: ActionResult, formData: FormData): Promis
   await requireRole("admin");
   const t = await getT();
   const id = text(formData, "leadId");
-  const { error, count } = UUID.test(id) ? await (await agencyDb()).from("leads").delete({ count: "exact" }).eq("id", id) : { error: null, count: 0 };
-  if (error || !count) return fail(t("Couldn't delete this contact. Reload the page and try again.", "Impossible de supprimer ce contact. Rechargez la page et réessayez."));
+  if (!UUID.test(id) || !(await removeLead(await agencyDb(), id))) return fail(t("Couldn't delete this contact. Reload the page and try again.", "Impossible de supprimer ce contact. Rechargez la page et réessayez."));
   return done();
 }
 

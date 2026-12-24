@@ -47,6 +47,9 @@ export type AppDef = {
   // Its icon (src/components/shell/app-icon.tsx).
   icon: AppIconName;
   roles: Role[];
+  // Roles whose work isn't there: they don't see the app, but its pages still open for them from a
+  // link (a manager reading what a client said of a shoot).
+  quiet?: Role[];
   // One line for Spotlight.
   hint: L;
   // A shorter name under the Dock's icon, when the name doesn't fit there.
@@ -57,7 +60,7 @@ export type AppDef = {
   dock?: false;
 };
 
-const EVERYONE: Role[] = ["admin", "editor", "videographer", "client", "seller"];
+const EVERYONE: Role[] = ["admin", "editor", "videographer", "client", "seller", "support"];
 
 export const APPS: AppDef[] = [
   {
@@ -150,7 +153,7 @@ export const APPS: AppDef[] = [
     href: "/service",
     match: ["/service"],
     icon: "service",
-    roles: ["admin", "seller", "editor", "client"],
+    roles: ["admin", "seller", "editor", "support", "client"],
     hint: l("The studio and its clients, on the phone", "Le studio et ses clients, au téléphone"),
     size: [1240, 880],
   },
@@ -201,6 +204,7 @@ export const APPS: AppDef[] = [
     match: ["/library"],
     icon: "library",
     roles: ["admin", "editor"],
+    quiet: ["admin"],
     hint: l("Reference videos clients pick from", "Les vidéos de référence que les clients choisissent"),
     size: [1120, 800],
   },
@@ -211,6 +215,7 @@ export const APPS: AppDef[] = [
     match: ["/sounds"],
     icon: "sound",
     roles: ["admin", "editor"],
+    quiet: ["admin"],
     hint: l("Music and sound-effect libraries", "Musiques et effets sonores"),
     size: [1100, 780],
   },
@@ -221,6 +226,7 @@ export const APPS: AppDef[] = [
     match: ["/prompts"],
     icon: "prompts",
     roles: ["admin", "editor"],
+    quiet: ["admin"],
     hint: l("Motion prompt library", "Bibliothèque d'animations"),
     size: [1120, 800],
   },
@@ -231,6 +237,7 @@ export const APPS: AppDef[] = [
     match: ["/shoots"],
     icon: "shoots",
     roles: ["admin", "videographer"],
+    quiet: ["admin"],
     hint: l("Shoot calendar, shot lists and footage", "Calendrier des tournages, plans et images"),
     size: [1120, 800],
   },
@@ -241,6 +248,7 @@ export const APPS: AppDef[] = [
     match: ["/director"],
     icon: "director",
     roles: ["admin", "editor", "videographer", "client"],
+    quiet: ["admin"],
     hint: l("Film b-roll shot by shot: what to film, a check of every take, clips sorted for the edit", "Filmez plan par plan, chaque prise vérifiée, les clips triés pour le montage"),
     size: [1180, 880],
   },
@@ -334,8 +342,8 @@ export const HOME: AppDef = {
 // The apps a studio can turn off in Settings > Branding. The rest are what the desktop needs.
 export const OPTIONAL_APPS = ["crm", "service", "director", "make", "agents", "analytics", "report", "library", "sounds", "prompts", "shoots", "website", "referrals"];
 
-// A role's apps, without the ones its studio has turned off.
-export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !hidden.includes(a.id));
+// The apps a role finds in its Dock and in the search, without the ones its studio has turned off.
+export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !a.quiet?.includes(role) && !hidden.includes(a.id));
 
 export const appById = (id: string) => (id === "home" ? HOME : (APPS.find((a) => a.id === id) ?? null));
 
@@ -347,7 +355,8 @@ export function appForPath(path: string, role: Role): AppDef | null {
   if (pathname === "/") return HOME;
   let best: AppDef | null = null;
   let bestLength = -1;
-  for (const app of appsFor(role)) {
+  for (const app of APPS) {
+    if (!app.roles.includes(role)) continue;
     for (const m of app.match) {
       if (owns(m, pathname) && m.length > bestLength) {
         best = app;

@@ -36,6 +36,7 @@ const LINE: Record<Role, [L, L]> = {
   admin: [l("Your entire business.", "Toute votre entreprise."), l("One command center.", "Un seul centre de commande.")],
   editor: [l("Every edit, every client.", "Chaque montage, chaque client."), l("One place.", "Un seul endroit.")],
   seller: [l("Every client, from the first call", "Chaque client, du premier appel"), l("to their first video.", "à sa première vidéo.")],
+  support: [l("Every client, well looked after.", "Chaque client, bien entouré."), l("One call at a time.", "Un appel à la fois.")],
   videographer: [l("Your shoots and your footage.", "Vos tournages et vos images."), l("One place.", "Un seul endroit.")],
   client: [l("Your videos, your brand.", "Vos vidéos, votre marque."), l("All in one place.", "Tout au même endroit.")],
 };
@@ -102,14 +103,15 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Panel>
         ),
       },
-      ...(own ? [{ id: "leads", node: <LeadsPanel data={own} /> }] : []),
       ...(shows("report") ? [report] : []),
+      ...(own ? [{ id: "leads", node: <LeadsPanel data={own} /> }] : []),
       ...(shows("service") ? [service()] : []),
       { id: "brand", node: <ClientBrandPanel logo={data.client.logo} colors={data.client.colors} fonts={data.client.fonts} /> },
       { id: "documents", node: <ClientDocumentsPanel invoice={data.client.invoice} contract={data.client.contract} /> },
     );
   } else {
-    // The managers' desktop: every client's pages and pipeline, around the studio's own numbers.
+    // The managers' desktop: every client's pages with the month's report beside them, then the
+    // leads, the calls and each client's pipeline, around the studio's own numbers.
     if (role === "admin" && shows("analytics"))
       panels.push({
         id: "social",
@@ -121,8 +123,10 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Suspense>
         ),
       });
+    if (role === "admin" && shows("report")) panels.push({ ...report, tall: true });
+    if (role === "support" && shows("service")) panels.push({ ...service(true), tall: true });
     if (data.overview) panels.push({ tall: role === "admin" || role === "seller", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
-    // The leads with where each one stands, and the month's report beside them.
+    // The leads with where each one stands.
     if ((role === "admin" || role === "seller") && shows("crm"))
       panels.push({
         id: "leads",
@@ -134,9 +138,8 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Suspense>
         ),
       });
-    if (role === "admin" && shows("report")) panels.push({ ...report, tall: true });
     // The clients to call, with the new ones beside them.
-    const calls = role !== "videographer" && shows("service") ? service(role === "admin") : null;
+    const calls = role !== "videographer" && role !== "support" && shows("service") ? service(role === "admin") : null;
     const welcome = data.onboarding && { id: "onboarding", node: <OnboardingPanel rows={data.onboarding.rows} open={data.onboarding.open} waiting={data.onboarding.waiting} /> };
     if (role === "admin" && calls) panels.push(calls, ...(welcome ? [welcome] : []));
     if (role === "admin")
@@ -149,7 +152,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
           </Suspense>
         ),
       });
-    else if (data.production && role !== "seller")
+    else if (data.production && role !== "seller" && role !== "support")
       panels.push({ id: "production", node: <ProductionPanel rows={data.production.rows} deadlines={data.production.deadlines} href={role === "videographer" ? "/shoots" : "/pipeline"} /> });
     if (role !== "admin" && calls) panels.push(calls);
     if (welcome && !(role === "admin" && calls)) panels.push(welcome);
@@ -192,7 +195,7 @@ const nowMs = () => Date.now();
 async function Service({ viewer }: { viewer: Viewer }) {
   if (viewer.role === "client") return viewer.clientId ? <AskPanel data={await clientService(viewer.clientId, viewer.agencyId)} /> : null;
   const desk = await loadDesk(viewer, nowMs());
-  return <ServicePanel rows={desk.clients.filter((c) => c.why).slice(0, 8).map((c) => ({ id: c.id, name: c.name, face: c.face, why: c.why!, late: c.late, topic: c.topic }))} waiting={desk.now} planned={desk.planned} hello={desk.hello} />;
+  return <ServicePanel rows={desk.clients.filter((c) => c.why).slice(0, 8).map((c) => ({ id: c.id, name: c.name, face: c.face, why: c.why!, late: c.late, topic: c.topic }))} waiting={desk.now} planned={desk.planned} hello={desk.hello} guide={viewer.role === "support"} />;
 }
 
 async function Pipelines() {

@@ -375,7 +375,11 @@ export default async function ClientOnboardingPage({
                   <img src={signed.get(kit.logo_path)} alt={t(`${client.name} logo`, `Logo de ${client.name}`)} className="h-36 w-64 rounded-[16px] bg-white object-contain p-5" />
                 ) : null}
                 <div className="flex flex-col gap-2">
-                  <Badge tone="success">{kit?.logo_source === "created" ? t("Logo created in the setup", "Logo créé pendant la configuration") : t("Logo uploaded", "Logo téléversé")}</Badge>
+                  {kit?.logo_path ? (
+                    <Badge tone="success">{kit.logo_source === "created" ? t("Logo drawn from their idea", "Logo dessiné à partir de son idée") : t("Logo uploaded", "Logo téléversé")}</Badge>
+                  ) : (
+                    <Badge tone="warning">{t("Logo to make: asked of the design team", "Logo à faire : demandé à l'équipe design")}</Badge>
+                  )}
                   {!!kit?.colors?.length && (
                     <div className="flex gap-1.5">
                       {kit.colors.map((c) => (
@@ -392,7 +396,7 @@ export default async function ClientOnboardingPage({
                 </div>
               </div>
             ) : (
-              <ClientStatus ok={false} yes="" no={t("Last step: the client uploads their logo, or creates one.", "Dernière étape : le client téléverse son logo, ou en crée un.")} />
+              <ClientStatus ok={false} yes="" no={t("Last step: the client uploads their logo, or has one drawn.", "Dernière étape : le client téléverse son logo, ou en fait dessiner un.")} />
             ))}
 
           {next && done[active] && (

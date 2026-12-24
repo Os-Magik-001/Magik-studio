@@ -27,6 +27,7 @@ const TIPS: Record<"all" | Role, string[]> = {
   editor: ["Right-click an app in the Dock to see all its windows.", "Option-W closes the window in front, Option-M puts it in the Dock."],
   videographer: ["Your shoots are orange in the Calendar."],
   seller: ["Onboarding, then New client: details, pack, invoice, contract, then send the link."],
+  support: ["Client service lists who to call first, the longest wait at the top.", "Every call is kept in Client service, under History."],
 };
 
 const ASK: Record<Role, string[]> = {
@@ -35,6 +36,7 @@ const ASK: Record<Role, string[]> = {
   editor: ["Where do I start my day?", "How do I set a posting date?", "How do windows work?"],
   videographer: ["Where are my shoots?", "How do I send the footage?", "How do windows work?"],
   seller: ["How do I start a new client?", "How do referrals work?", "How do windows work?"],
+  support: ["Who do I call first?", "How do I hear a call again?", "How do windows work?"],
 };
 
 const QUIET_KEY = "magik.motchi.quiet";

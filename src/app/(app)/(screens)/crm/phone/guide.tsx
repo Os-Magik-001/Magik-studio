@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, Mic } from "lucide-react";
+import { CircleCheck, Mic, ScrollText } from "lucide-react";
 import { Switch } from "@/components/switch";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Click, Field, Hint, Open, Step } from "@/components/setup-steps";
@@ -132,41 +132,32 @@ export function PhoneNumber({ numbers, problem, picked, forward, trial, back }: 
   );
 }
 
-// Recording the CRM's calls: one switch, and what it means for the contact and the bill.
-function Recording({ on }: { on: boolean }) {
-  const t = useT();
+// One choice about the calls, saved as it is switched.
+function Setting({ icon, title, on, what, disabled, children, onChanged }: { icon: ReactNode; title: string; on: boolean; what: "copy" | "words"; disabled?: boolean; children: ReactNode; onChanged?: (on: boolean) => void }) {
   const [checked, setChecked] = useState(on);
   const [said, setSaid] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const change = (next: boolean) => {
     setChecked(next);
+    onChanged?.(next);
     start(async () => {
-      const r = await setRecording(next);
-      if (r.error) setChecked(!next);
+      const r = await setRecording(what, next);
+      if (r.error) {
+        setChecked(!next);
+        onChanged?.(!next);
+      }
       setSaid(r.error ?? r.message ?? null);
     });
   };
   return (
     <div className="flex flex-col gap-2 rounded-[14px] bg-white/[0.05] p-4">
       <div className="flex items-center justify-between gap-4">
-        <p className="flex items-center gap-2 text-[17px] font-medium text-ink">
-          <Mic size={16} aria-hidden className="text-accent" /> {t("Record calls", "Enregistrer les appels")}
+        <p className="flex items-center gap-2.5 text-[17px] font-medium text-ink [&>svg]:shrink-0 [&>svg]:text-accent">
+          {icon} {title}
         </p>
-        <Switch checked={checked} onChange={change} disabled={pending} label={t("Record calls", "Enregistrer les appels")} />
+        <Switch checked={checked && !disabled} onChange={change} disabled={pending || disabled} label={title} />
       </div>
-      <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-ink-2">
-        <li>{t("The contact first hears: “This call is recorded.”", "Le contact entend d'abord : « Cet appel est enregistré. »")}</li>
-        <li>{t("The recording, what was said and a short summary go into the contact's file.", "L'enregistrement, ce qui a été dit et un court résumé vont dans le dossier du contact.")}</li>
-        <li>{t("Twilio bills it to your account: a few cents a minute.", "Twilio le facture à votre compte : quelques cents la minute.")}</li>
-      </ul>
-      <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
-        <p className="text-[15px] text-ink">
-          {t("Before switching it on, once at Twilio:", "Avant de l'activer, une fois chez Twilio :")} <Click>Privacy & Security</Click> → {t("tick", "cochez")} <Click>Predictive and Generative AI/ML Features Addendum</Click> → <Click>Save</Click>
-        </p>
-        <div>
-          <Open href="https://console.twilio.com/us1/develop/voice/settings/general">{t("Open Twilio's voice settings", "Ouvrir les réglages voix de Twilio")}</Open>
-        </div>
-      </div>
+      {children}
       {said && (
         <p role="status" className="text-[15px] text-muted">
           {said}
@@ -176,7 +167,37 @@ function Recording({ on }: { on: boolean }) {
   );
 }
 
-export function PhoneReady({ number, forward, trial, recording }: { number: string; forward: string | null; trial: boolean; recording: boolean }) {
+// What the studio keeps of its calls: a copy of each one, and, beside it, what was said and a
+// short summary. The second needs the first, and a box ticked at the phone company.
+function Kept({ copies, words, kept }: { copies: boolean; words: boolean; kept: number }) {
+  const t = useT();
+  const [copying, setCopying] = useState(copies);
+  return (
+    <>
+      <Setting icon={<Mic size={17} aria-hidden />} title={t("Keep a copy of each call", "Garder une copie de chaque appel")} what="copy" on={copies} onChanged={setCopying}>
+        <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-ink-2">
+          <li>{t("Listen again or download it from the contact's or the client's file.", "À réécouter ou à télécharger dans la fiche du contact ou du client.")}</li>
+          <li>{t("The other person first hears: “This call is recorded.”", "L'autre personne entend d'abord : « Cet appel est enregistré. »")}</li>
+          <li>{t("A call placed with your own phone can't be copied.", "Un appel fait avec votre propre téléphone ne peut pas être copié.")}</li>
+        </ul>
+        {kept > 0 && <p className="text-[15px] font-medium text-success">{t(`${kept} ${kept > 1 ? "calls" : "call"} kept`, `${kept} ${kept > 1 ? "appels gardés" : "appel gardé"}`)}</p>}
+      </Setting>
+      <Setting icon={<ScrollText size={17} aria-hidden />} title={t("Write a summary of each call", "Écrire un résumé de chaque appel")} what="words" on={words} disabled={!copying}>
+        <p className="text-[15px] text-ink-2">{t("What was said and a short summary, beside the copy. A few cents a minute, billed by Twilio.", "Ce qui a été dit et un court résumé, à côté de la copie. Quelques cents la minute, facturés par Twilio.")}</p>
+        <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
+          <p className="text-[15px] text-ink">
+            {t("Before switching it on, once at Twilio:", "Avant de l'activer, une fois chez Twilio :")} <Click>Privacy & Security</Click> → {t("tick", "cochez")} <Click>Predictive and Generative AI/ML Features Addendum</Click> → <Click>Save</Click>
+          </p>
+          <div>
+            <Open href="https://console.twilio.com/us1/develop/voice/settings/general">{t("Open Twilio's voice settings", "Ouvrir les réglages voix de Twilio")}</Open>
+          </div>
+        </div>
+      </Setting>
+    </>
+  );
+}
+
+export function PhoneReady({ number, forward, trial, copies, words, kept }: { number: string; forward: string | null; trial: boolean; copies: boolean; words: boolean; kept: number }) {
   const t = useT();
   return (
     <section className={`${CARD} flex flex-col gap-4`}>
@@ -192,7 +213,7 @@ export function PhoneReady({ number, forward, trial, recording }: { number: stri
         <dd className="text-ink">{t("arrive in CRM › Texts, and on the cell of each person who turns it on there", "arrivent dans CRM › Textos, et sur le cell de chaque personne qui l'active là")}</dd>
       </dl>
       {trial && <Trial />}
-      <Recording on={recording} />
+      <Kept copies={copies} words={words} kept={kept} />
       <div className="flex flex-wrap items-center gap-2">
         <LinkButton href="/crm" variant="primary">
           {t("Start calling", "Commencer à appeler")}

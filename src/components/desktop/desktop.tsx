@@ -46,6 +46,11 @@ const QUICK_ACTIONS: Partial<Record<ShellViewer["role"], QuickAction[]>> = {
   admin: [NEW_CLIENT, NEW_EVENT, { label: l("Add a team member", "Ajouter un membre"), hint: l("Team", "Équipe"), href: "/team" }],
   editor: [NEW_EVENT],
   seller: [NEW_CLIENT, NEW_EVENT],
+  support: [
+    { label: l("Who to call", "Qui appeler"), hint: l("Client service", "Service client"), href: "/service" },
+    { label: l("Find a client", "Trouver un client"), hint: l("Client service", "Service client"), href: "/service/clients" },
+    NEW_EVENT,
+  ],
   videographer: [NEW_EVENT],
   client: [
     { label: l("Videos waiting for me", "Vidéos qui m'attendent"), hint: l("Your videos", "Vos vidéos"), href: "/review" },

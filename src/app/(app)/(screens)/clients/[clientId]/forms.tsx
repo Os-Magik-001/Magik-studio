@@ -90,6 +90,26 @@ export function NewVideoForm({
   );
 }
 
+// Their logo, dropped here: it goes on every video, and answers the client who asked for one.
+export function LogoUpload({ clientId, label }: { clientId: string; label: string }) {
+  const router = useRouter();
+  const t = useT();
+  return (
+    <Uploader
+      bucket="brand"
+      folder={clientId}
+      accept="image/png,image/jpeg,image/svg+xml,image/webp"
+      label={label}
+      hint={t("PNG, SVG, JPG or WebP", "PNG, SVG, JPG ou WebP")}
+      onUploaded={async ({ path }) => {
+        const res = await setBrandLogo({ clientId, path });
+        if (!res.error) router.refresh();
+        return res;
+      }}
+    />
+  );
+}
+
 export function BrandKitForm({
   clientId,
   logoUrl,
@@ -99,7 +119,6 @@ export function BrandKitForm({
   logoUrl?: string;
   kit: { colors: string; fonts: string; musicMood: string; styleRules: string; editStyle: string; graphics: string };
 }) {
-  const router = useRouter();
   const t = useT();
   return (
     <div className="flex flex-col gap-5">
@@ -113,18 +132,7 @@ export function BrandKitForm({
           </div>
         )}
         <div className="min-w-60 flex-1">
-          <Uploader
-            bucket="brand"
-            folder={clientId}
-            accept="image/png,image/jpeg,image/svg+xml,image/webp"
-            label={logoUrl ? t("Replace logo", "Remplacer le logo") : t("Upload logo", "Téléverser le logo")}
-            hint={t("PNG, SVG, JPG or WebP", "PNG, SVG, JPG ou WebP")}
-            onUploaded={async ({ path }) => {
-              const res = await setBrandLogo({ clientId, path });
-              if (!res.error) router.refresh();
-              return res;
-            }}
-          />
+          <LogoUpload clientId={clientId} label={logoUrl ? t("Replace logo", "Remplacer le logo") : t("Upload logo", "Téléverser le logo")} />
         </div>
       </div>
       <ActionForm action={saveBrandKit} className="grid gap-4 @min-[40rem]:grid-cols-2">

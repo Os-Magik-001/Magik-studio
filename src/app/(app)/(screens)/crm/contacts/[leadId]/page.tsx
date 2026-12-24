@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { after } from "next/server";
-import { ArrowRight, CalendarClock, Mail, MessageCircle, PhoneCall } from "lucide-react";
+import { ArrowRight, CalendarClock, Mail, MessageCircle, MessageCircleMore, PhoneCall } from "lucide-react";
 import { LocalDate } from "@/components/local-date";
 import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -16,6 +16,7 @@ import { fullName, outcomeName } from "@/lib/crm/types";
 import { STANDARD, type Answer } from "@/lib/crm/meta-parse";
 import { getT } from "@/lib/i18n-server";
 import { siteOrigin } from "@/lib/invites";
+import { mayHear } from "@/lib/phone/caller";
 import { isReady, phoneLine } from "@/lib/phone/line";
 import { e164, readable } from "@/lib/phone/number";
 import { readConversation } from "@/lib/phone/texts";
@@ -25,6 +26,7 @@ import { Pane } from "../../pane";
 import { CrmShell } from "../../shell";
 import { FollowUp, StageSelect } from "../../tools";
 import { TextThread, type TextBlock } from "../../texts";
+import { StopLead } from "../../agent/tools";
 import { ContactForm } from "../form";
 import { CallRecord, SummaryWatch, type CallRecordView } from "@/components/phone/call-record";
 import { summarizeCall } from "@/lib/crm/call-summary";
@@ -57,7 +59,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
     readConversation(db, contact.id),
     siteOrigin(),
     // Calls placed from the CRM: recorded ones carry the recording and what was said.
-    db.from("phone_calls").select("id, seller_id, status, seconds, created_at, recording_sid, summary, summary_state").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(100),
+    db.from("phone_calls").select("id, seller_id, client_id, direction, status, seconds, created_at, recording_sid, summary, summary_state").eq("lead_id", contact.id).order("created_at", { ascending: false }).limit(100),
     // The studio's Zoho, and this contact's deal there.
     db.from("zoho_links").select("region, org, connected_at").maybeSingle(),
     db.from("leads").select("zoho_deal_id, zoho_problem").eq("id", contact.id).maybeSingle(),
@@ -66,6 +68,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
     db.from("mail_boxes").select("problem").eq("user_id", viewer.id).maybeSingle(),
     db.from("lead_emails").select("id, direction, from_address, to_addresses, subject, body, attachments, sent_at, user_id, link").eq("lead_id", contact.id).order("sent_at", { ascending: false }).limit(60),
   ]);
+  const { data: followed } = await db.from("text_agent_leads").select("next_at").eq("lead_id", contact.id).eq("status", "on").maybeSingle();
   const mailSetup: MailSetup = !mailApp ? "none" : !myBox ? "no_box" : myBox.problem ? "signed_out" : "ready";
   const emails: FileEmail[] = (emailRows ?? []).map((e) => ({
     id: e.id,
@@ -95,10 +98,10 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   const open = (calls ?? []).filter((c) => viewer.role === "admin" || c.seller_id === viewer.id).map((c) => c.id);
   const { data: comments } = open.length ? await db.from("lead_call_comments").select("id, call_id, author_id, body").in("call_id", open).order("created_at") : { data: [] };
   const said = (callId: string) => (comments ?? []).filter((m) => m.call_id === callId).map((m) => ({ id: m.id, by: m.author_id === viewer.id ? t("You", "Vous") : who(m.author_id), body: m.body }));
-  // Recorded calls: the summary for all, the recording and the words for a manager and the caller.
+  // Recorded calls: the summary for all, the recording and the words for whoever may hear them.
   const recordOf = (p: NonNullable<typeof placed>[number] | undefined): CallRecordView | null =>
     p && (p.recording_sid || p.summary_state)
-      ? { id: p.id, state: p.summary_state as CallRecordView["state"], summary: p.summary, playable: !!p.recording_sid && (viewer.role === "admin" || p.seller_id === viewer.id), canRead: viewer.role === "admin" || p.seller_id === viewer.id }
+      ? { id: p.id, state: p.summary_state as CallRecordView["state"], summary: p.summary, playable: !!p.recording_sid && mayHear(viewer, p), canRead: mayHear(viewer, p) }
       : null;
   const logged = new Set((calls ?? []).map((c) => c.phone_call_id).filter(Boolean));
   // A summary still waiting long after the call (its last signal lost): written now.
@@ -107,10 +110,10 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
   // Calls and meetings, newest first, in one line of time.
   const history = [
     ...(calls ?? []).map((c) => ({ key: `c${c.id}`, at: c.called_at, kind: "call" as const, title: t(outcomeName(c.outcome)), by: who(c.seller_id), detail: [c.seconds ? clock(c.seconds) : null, c.notes].filter(Boolean).join(" · "), comments: said(c.id), record: recordOf((placed ?? []).find((p) => p.id === c.phone_call_id)) })),
-    // Recorded calls nobody wrote down yet.
+    // Recorded calls nobody wrote down yet, and the times they called the studio's number.
     ...(placed ?? [])
-      .filter((p) => !logged.has(p.id) && recordOf(p))
-      .map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "call" as const, title: t("Recorded call", "Appel enregistré"), by: who(p.seller_id), detail: p.seconds ? clock(p.seconds) : "", comments: [] as ReturnType<typeof said>, record: recordOf(p) })),
+      .filter((p) => !logged.has(p.id) && (p.direction === "in" || recordOf(p)))
+      .map((p) => ({ key: `p${p.id}`, at: p.created_at, kind: "call" as const, title: p.direction !== "in" ? t("Recorded call", "Appel enregistré") : p.status === "completed" ? t("They called", "A appelé") : t("Missed call", "Appel manqué"), by: p.direction === "in" ? name : who(p.seller_id), detail: p.seconds ? clock(p.seconds) : "", comments: [] as ReturnType<typeof said>, record: recordOf(p) })),
     ...(meetings ?? []).map((m) => ({ key: `m${m.id}`, at: m.starts_at, kind: "meeting" as const, title: m.title, by: who(m.owner_id), detail: Date.parse(m.starts_at) > now ? t("Coming up", "À venir") : "", comments: [] as ReturnType<typeof said>, record: null })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   const writing = history.some((h) => h.record?.state === "waiting" || h.record?.state === "working");
@@ -136,6 +139,15 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
               title={t("Texts", "Textos")}
               note={line?.number ? t(`From the studio's number, ${readable(line.number)}`, `Depuis le numéro du studio, ${readable(line.number)}`) : undefined}
             >
+              {followed?.next_at && (
+                <div className="mx-4 my-4 flex items-center gap-3 rounded-[18px] bg-white/[0.06] py-2 pr-2 pl-4 text-[15px] text-ink-2">
+                  <MessageCircleMore size={18} className="shrink-0 text-success" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    {t("Text agent, next text:", "Agent de textos, prochain texto :")} <LocalDate value={followed.next_at} preset="short" />
+                  </span>
+                  <StopLead id={contact.id} />
+                </div>
+              )}
               <TextThread
                 leadId={contact.id}
                 initial={texts?.lines ?? []}

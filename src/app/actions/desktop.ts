@@ -17,19 +17,19 @@ export async function searchDesktop(query: string): Promise<SpotlightHit[]> {
   const role = viewer.role;
   const hits: SpotlightHit[] = [];
 
-  if (role === "admin" || role === "editor" || role === "seller") {
+  if (role === "admin" || role === "editor" || role === "seller" || role === "support") {
     const { data } = await supabase.from("clients").select("id, name").ilike("name", like).order("name").limit(6);
     for (const c of data ?? []) {
       hits.push({
         kind: "client",
         id: c.id,
         title: c.name,
-        subtitle: role === "seller" ? "Client onboarding" : "Client folder",
-        href: role === "seller" ? `/onboarding/${c.id}` : `/clients/${c.id}`,
+        subtitle: role === "seller" ? "Client onboarding" : role === "support" ? "Client service" : "Client folder",
+        href: role === "seller" ? `/onboarding/${c.id}` : role === "support" ? `/service?client=${c.id}` : `/clients/${c.id}`,
       });
     }
   }
-  if (role !== "seller") {
+  if (role !== "seller" && role !== "support") {
     const { data } = await supabase
       .from("videos")
       .select("id, title, clients(name)")

@@ -6,7 +6,8 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { signedUrls } from "@/lib/storage";
 import { QUESTIONS, readAnswers } from "@/lib/questionnaire";
 import { REQUIRED_SETUP_QUESTIONS, SETUP_QUESTION_KEYS } from "@/lib/onboarding";
-import { cleanSpec } from "@/lib/logo-templates";
+import { claudeConfigured } from "@/lib/claude";
+import { readLogo } from "@/lib/logo";
 import { SetupFrame } from "@/components/setup/setup-frame";
 import { Button } from "@/components/ui";
 import { BrandStep, ContractStep, DoneStep, QuestionsStep, ReferencesStep } from "./steps";
@@ -42,7 +43,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
     supabase.from("reference_library").select("id, url, platform, title, note, tags, cover_path").eq("active", true).order("sort").order("created_at", { ascending: false }),
     // Clients don't read reference_videos through RLS; these are their own, by client id.
     admin.from("reference_videos").select("id, url, platform, title, note, library_id").eq("client_id", clientId).is("video_id", null).order("created_at"),
-    supabase.from("brand_kits").select("logo_path, logo_spec").eq("client_id", clientId).maybeSingle(),
+    supabase.from("brand_kits").select("logo_path").eq("client_id", clientId).maybeSingle(),
   ]);
   // No onboarding yet: the studio hasn't opened this client's setup. The app waits for it.
   if (!progress || !client) return <BeingPrepared name={displayName(viewer)} t={t} />;
@@ -85,8 +86,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
           added={(refs ?? []).map((r) => ({ id: r.id, url: r.url, platform: r.platform, title: r.title, note: r.note, libraryId: r.library_id }))}
         />
       )}
-      {step === "brand" && <BrandStep brandName={client.name} initial={kit?.logo_spec ? cleanSpec(kit.logo_spec as never, client.name) : null} />}
-      {step === "done" && <DoneStep name={displayName(viewer)} clientName={client.name} logo={logo} />}
+      {step === "brand" && <BrandStep logo={await readLogo(clientId, client.name)} canDraw={claudeConfigured()} />}
+      {step === "done" && <DoneStep name={displayName(viewer)} clientName={client.name} logo={logo} asked={!logo && (await readLogo(clientId, client.name)).asked} />}
     </SetupFrame>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { History, Phone, UsersRound } from "lucide-react";
+import { GuideVideo } from "@/components/service/guide-video";
 import { cx } from "@/components/ui";
 import { l } from "@/lib/i18n";
 import { getT } from "@/lib/i18n-server";
@@ -18,7 +19,10 @@ export async function ServiceShell({ active, waiting = 0, fill, children }: { ac
     <div className="crm" data-fill={fill || undefined}>
       <div aria-hidden className="crm-light" />
       <header className="crm-head">
-        <h1 className="crm-title">{active === "call" ? t("Client service", "Service client") : t(TABS.find((x) => x.key === active)!.label)}</h1>
+        <div className="flex flex-row! items-center! gap-3.5">
+          <h1 className="crm-title">{active === "call" ? t("Client service", "Service client") : t(TABS.find((x) => x.key === active)!.label)}</h1>
+          <GuideVideo />
+        </div>
       </header>
       <nav className="crm-tabs is-three" aria-label={t("Client service", "Service client")}>
         {TABS.map((x) => (

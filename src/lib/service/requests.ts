@@ -3,6 +3,7 @@ import type { Db } from "@/lib/supabase/admin";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { scopedClient } from "@/lib/supabase/agency";
 import { e164, readable } from "@/lib/phone/number";
+import { contactFor } from "@/lib/phone/texts";
 import { endedAs } from "@/lib/phone/wire";
 
 // The calls to give back, and who hears about them. Every function takes the studio's own client
@@ -53,9 +54,9 @@ async function tell(db: Db, people: { id: string; preferences: unknown; paused_a
   if (error) console.error("[service] notice", error.message);
 }
 
-// The studio's managers and its sellers, each in their own language.
+// The studio's managers, its client service and its sellers, each in their own language.
 export async function tellTeam(db: Db, clientId: string, kind: "support_ask" | "support_missed", words: Words) {
-  const { data } = await db.from("profiles").select("id, preferences, paused_at").in("role", ["admin", "seller"]);
+  const { data } = await db.from("profiles").select("id, preferences, paused_at").in("role", ["admin", "seller", "support"]);
   await tell(db, data, { kind, client_id: clientId }, words);
 }
 export async function tellClient(db: Db, clientId: string, kind: "support_tried" | "support_planned", words: Words) {
@@ -63,7 +64,7 @@ export async function tellClient(db: Db, clientId: string, kind: "support_tried"
   await tell(db, data, { kind, client_id: clientId }, words);
 }
 
-// ---------------------------------------------------------------- a client calls the studio
+// ---------------------------------------------------------------- someone calls the studio
 
 // The client whose number this is, whichever way it was typed.
 async function clientAt(db: Db, number: string) {
@@ -71,16 +72,21 @@ async function clientAt(db: Db, number: string) {
   return (data ?? []).find((c) => e164(c.phone) === number)?.id ?? null;
 }
 
-// Someone rings the studio's number: when it is a client, the call is written down. Its id, to
-// hear how it ended. Never stands in the way of the call itself.
-export async function clientRings(agencyId: string, fields: URLSearchParams): Promise<string | null> {
+// Someone rings the studio's number: when it is a client, or a contact of the CRM, the call is
+// written down. Its id, to hear how it ended. Never stands in the way of the call itself.
+export async function someoneRings(agencyId: string, fields: URLSearchParams, written: boolean): Promise<string | null> {
   try {
     const from = e164(fields.get("From"));
     if (!from) return null;
     const db = scopedClient(agencyId);
     const clientId = await clientAt(db, from);
-    if (!clientId) return null;
-    const { data } = await db.from("phone_calls").insert({ client_id: clientId, direction: "in", number: from, status: "ringing", provider_sid: fields.get("CallSid") }).select("id").maybeSingle();
+    const leadId = clientId ? null : await contactFor(agencyId, from);
+    if (!clientId && !leadId) return null;
+    const { data } = await db
+      .from("phone_calls")
+      .insert({ client_id: clientId, lead_id: leadId, direction: "in", number: from, status: "ringing", provider_sid: fields.get("CallSid"), ...(written ? { summary_state: "waiting" } : {}) })
+      .select("id")
+      .maybeSingle();
     return data?.id ?? null;
   } catch (e) {
     console.error("[service] incoming", e);

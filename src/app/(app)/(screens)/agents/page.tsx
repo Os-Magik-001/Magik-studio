@@ -17,6 +17,7 @@ import { PageFace } from "@/components/analytics/page-face";
 import { clientFaces } from "@/lib/client-pictures";
 import { AgentHud, type HudEvent, type HudLink, type HudNode, type NodeId, type NodeState } from "@/components/agents/hud";
 import { DesignBriefView, FindingsView, ShootPlanView, SoundView, StrategyView } from "@/components/agents/views";
+import { StudioAgents } from "@/components/agents/studio-agents";
 import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
 import { getT } from "@/lib/i18n-server";
@@ -58,7 +59,7 @@ const busy = (status?: string | null) => status === "queued" || status === "runn
 export default async function AgentsPage({ searchParams }: { searchParams: Promise<{ client?: string; video?: string }> }) {
   const t = await getT();
   await requireApp("agents");
-  await requireRole("admin", "editor");
+  const viewer = await requireRole("admin", "editor");
   // "3 ideas" / "3 idées", in the viewer's language.
   const count = (n: number, one: L, many: L) => `${n} ${plural(t.lang, n, one, many)}`;
   const who = (...names: (keyof typeof WHO)[]) => names.map((k) => t(WHO[k])).join(" → ");
@@ -643,6 +644,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
           </Link>
         ))}
       </nav>
+      <StudioAgents viewer={viewer} client={client} />
       {(videos ?? []).length > 1 && (
         <nav aria-label={t("Video", "Vidéo")} className="mb-4 flex flex-wrap gap-2">
           {(videos ?? []).map((v) => (

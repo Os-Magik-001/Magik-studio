@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ArrowDownToLine, ChevronDown, Sparkles } from "lucide-react";
 import { useT } from "@/components/i18n";
 import { cx } from "@/components/ui";
 import { callTranscript } from "@/app/actions/phone";
@@ -11,13 +11,13 @@ export type CallRecordView = {
   id: string;
   state: "waiting" | "working" | "done" | "failed" | "none" | null;
   summary: string | null;
-  // The recording can be played here (a manager, or the person who called).
+  // The recording can be played and downloaded here.
   playable: boolean;
   canRead: boolean;
 };
 
-// A recorded call in the contact's file: the summary for everyone, the recording and the whole
-// conversation for a manager and the person who called.
+// A recorded call in the contact's or the client's file: the summary for everyone, the copy of the
+// recording and the whole conversation for whoever may hear it (mayHear).
 export function CallRecord({ call }: { call: CallRecordView }) {
   const t = useT();
   const [lines, setLines] = useState<{ who: "seller" | "contact"; said: string }[] | null>(null);
@@ -45,9 +45,14 @@ export function CallRecord({ call }: { call: CallRecordView }) {
       {(call.state === "waiting" || call.state === "working") && <p className="text-[14px] text-muted">{t("Writing the summary…", "Résumé en cours…")}</p>}
       {call.state === "failed" && <p className="text-[14px] text-muted">{t("The summary couldn't be written. The conversation is below.", "Le résumé n'a pas pu être écrit. La conversation est plus bas.")}</p>}
       {call.playable && (
-        <audio controls preload="none" src={`/api/phone/recording/${call.id}`} className="h-9 w-full max-w-[420px]" aria-label={t("Call recording", "Enregistrement de l'appel")}>
-          <track kind="captions" />
-        </audio>
+        <div className="flex items-center gap-2">
+          <audio controls preload="none" src={`/api/phone/recording/${call.id}`} className="h-10 w-full max-w-[420px] min-w-0" aria-label={t("Call recording", "Enregistrement de l'appel")}>
+            <track kind="captions" />
+          </audio>
+          <a href={`/api/phone/recording/${call.id}?download=1`} download title={t("Download the copy", "Télécharger la copie")} aria-label={t("Download the copy", "Télécharger la copie")} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/[0.09] text-ink hover:bg-white/[0.16]">
+            <ArrowDownToLine size={18} aria-hidden />
+          </a>
+        </div>
       )}
       {call.canRead && call.state !== "none" && call.state !== null && (
         <div>

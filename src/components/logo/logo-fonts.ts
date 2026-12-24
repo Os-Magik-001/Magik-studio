@@ -12,20 +12,20 @@ import {
 } from "next/font/google";
 import { LOGO_FONTS, type LogoFontId } from "@/lib/logo-templates";
 
-// The logo creator's ten typefaces (LOGO_FONTS), self-hosted by next/font in the one weight
+// The ten typefaces a logo can be set in (LOGO_FONTS), self-hosted by next/font in the one weight
 // each is offered in. The canvas draws with `font.style.fontFamily`; a font only downloads
-// once something asks for it, so the creator calls loadLogoFonts before it draws.
+// once something asks for it, so the preview calls loadLogoFonts before it draws.
 
-const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], display: "swap", variable: "--logo-font-bebas" });
-const archivo = Archivo_Black({ weight: "400", subsets: ["latin"], display: "swap", variable: "--logo-font-archivo" });
-const montserrat = Montserrat({ weight: "800", subsets: ["latin"], display: "swap", variable: "--logo-font-montserrat" });
-const space = Space_Grotesk({ weight: "700", subsets: ["latin"], display: "swap", variable: "--logo-font-space" });
-const unbounded = Unbounded({ weight: "700", subsets: ["latin"], display: "swap", variable: "--logo-font-unbounded" });
-const syne = Syne({ weight: "800", subsets: ["latin"], display: "swap", variable: "--logo-font-syne" });
-const poppins = Poppins({ weight: "600", subsets: ["latin"], display: "swap", variable: "--logo-font-poppins" });
-const playfair = Playfair_Display({ weight: "700", subsets: ["latin"], display: "swap", variable: "--logo-font-playfair" });
-const dmserif = DM_Serif_Display({ weight: "400", subsets: ["latin"], display: "swap", variable: "--logo-font-dmserif" });
-const cormorant = Cormorant_Garamond({ weight: "600", subsets: ["latin"], display: "swap", variable: "--logo-font-cormorant" });
+const bebas = Bebas_Neue({ weight: "400", subsets: ["latin"], display: "swap" });
+const archivo = Archivo_Black({ weight: "400", subsets: ["latin"], display: "swap" });
+const montserrat = Montserrat({ weight: "800", subsets: ["latin"], display: "swap" });
+const space = Space_Grotesk({ weight: "700", subsets: ["latin"], display: "swap" });
+const unbounded = Unbounded({ weight: "700", subsets: ["latin"], display: "swap" });
+const syne = Syne({ weight: "800", subsets: ["latin"], display: "swap" });
+const poppins = Poppins({ weight: "600", subsets: ["latin"], display: "swap" });
+const playfair = Playfair_Display({ weight: "700", subsets: ["latin"], display: "swap" });
+const dmserif = DM_Serif_Display({ weight: "400", subsets: ["latin"], display: "swap" });
+const cormorant = Cormorant_Garamond({ weight: "600", subsets: ["latin"], display: "swap" });
 
 export const LOGO_FONT_FACES = {
   bebas,
@@ -38,28 +38,13 @@ export const LOGO_FONT_FACES = {
   playfair,
   dmserif,
   cormorant,
-} satisfies Record<LogoFontId, { className: string; variable: string; style: { fontFamily: string } }>;
-
-// Put on a wrapper: it declares --logo-font-<id> for each font without changing the wrapper's
-// own font, so CSS can use any of them.
-export const logoFontsClassName = Object.values(LOGO_FONT_FACES)
-  .map((f) => f.variable)
-  .join(" ");
+} satisfies Record<LogoFontId, { className: string; style: { fontFamily: string } }>;
 
 const WEIGHT = Object.fromEntries(LOGO_FONTS.map((f) => [f.id, f.weight])) as Record<LogoFontId, number>;
 
 // The CSS font-family list for a logo font (with next/font's metric-matched fallback).
 export function logoFontFamily(id: LogoFontId) {
   return LOGO_FONT_FACES[id].style.fontFamily;
-}
-
-export function logoFontWeight(id: LogoFontId) {
-  return WEIGHT[id];
-}
-
-// CSS for a picker option set in its own typeface.
-export function logoFontStyle(id: LogoFontId) {
-  return { fontFamily: logoFontFamily(id), fontWeight: WEIGHT[id] };
 }
 
 // ---------------------------------------------------------------- loading

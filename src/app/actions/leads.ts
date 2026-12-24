@@ -1,8 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { getAgency } from "@/lib/brand-server";
+import { runTextAgent } from "@/lib/crm/text-agent-run";
+import { siteOrigin } from "@/lib/invites";
 import { deliver } from "@/lib/notify";
+import { removeLead } from "@/lib/remove";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { COPY, TIER_LABEL, readAnswers, scoreLead, type Locale } from "@/lib/lead-quiz";
@@ -82,6 +87,13 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
     })),
   ).catch(() => null);
 
+  // The studio's text agent, when it is on, says hello right away.
+  const [{ data: agent }, origin] = await Promise.all([db.from("text_agents").select("active").maybeSingle(), siteOrigin()]);
+  if (agent?.active && phone) {
+    const { id } = await getAgency();
+    after(() => runTextAgent(id, origin).catch((e) => console.error("[text agent] quiz", e)));
+  }
+
   // Only the pack's name and what it includes go back to the page: never its price.
   return done(undefined, { tier: result.tier, pack: pack?.name ?? "", features: (pack?.features ?? []).slice(0, 6).join("\n") });
 }
@@ -106,7 +118,6 @@ export async function deleteLead(_: ActionResult, formData: FormData): Promise<A
   await requireRole("admin");
   const t = await getT();
   const id = text(formData, "leadId");
-  const { error, count } = UUID.test(id) ? await (await agencyDb()).from("leads").delete({ count: "exact" }).eq("id", id) : { error: null, count: 0 };
-  if (error || !count) return fail(t("Couldn't delete this lead. Reload the page and try again.", "Impossible de supprimer ce prospect. Rechargez la page et réessayez."));
+  if (!UUID.test(id) || !(await removeLead(await agencyDb(), id))) return fail(t("Couldn't delete this lead. Reload the page and try again.", "Impossible de supprimer ce prospect. Rechargez la page et réessayez."));
   return done();
 }

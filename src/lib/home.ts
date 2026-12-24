@@ -1,5 +1,6 @@
 import "server-only";
 import type { Viewer } from "@/lib/auth";
+import type { Db } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
 import { notificationHref } from "@/lib/notification-links";
@@ -71,15 +72,17 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
   const role = viewer.role;
   const staff = role === "admin" || role === "editor";
   const sales = role === "admin" || role === "seller";
+  // Sellers and the client service don't work on videos.
+  const films = role !== "seller" && role !== "support";
   const today = localDay(new Date());
   const weekAhead = localDay(new Date(Date.now() + 7 * DAY));
 
   const [notes, videos, shoots, invoices] = await Promise.all([
     supabase.from("notifications").select("id, title, body, kind, read_at, created_at, video_id, client_id").order("created_at", { ascending: false }).limit(5),
-    role === "seller"
+    !films
       ? Promise.resolve({ data: [] as { id: string; title: string; status: VideoStatus; due_on: string | null; updated_at: string; clients: { name: string } | null }[] })
       : supabase.from("videos").select("id, title, status, due_on, updated_at, clients(name)").eq("internal", false).order("updated_at", { ascending: false }).limit(200),
-    role === "seller"
+    !films
       ? Promise.resolve({ data: [] as { id: string; video_id: string; starts_at: string; location: string | null; videos: { title: string } | null }[] })
       : supabase.from("shoots").select("id, video_id, starts_at, location, videos(title)").gte("starts_at", iso(new Date(Date.now() - 3 * 3600_000))).order("starts_at").limit(8),
     sales || role === "client"
@@ -139,7 +142,7 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
   const weekEnd = iso(new Date(Date.now() + 7 * DAY));
   const [{ data: events }, { data: posts }] = await Promise.all([
     supabase.from("calendar_events").select("id, title, starts_at, all_day, location").gte("ends_at", iso(new Date(Date.now() - 3600_000))).lt("starts_at", weekEnd).order("starts_at").limit(8),
-    role === "seller"
+    !films
       ? Promise.resolve({ data: [] as { id: string; title: string; post_at: string | null; clients: { name: string } | null }[] })
       : supabase.from("videos").select("id, title, post_at, clients(name)").gte("post_at", iso(new Date(Date.now() - 3600_000))).lt("post_at", weekEnd).order("post_at").limit(6),
   ]);
@@ -274,9 +277,10 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
   return { today: items.slice(0, 6), overview, production, onboarding, invoices: invoicePanel, activity, client };
 }
 
-// Every onboarding the viewer can see, with where it stands. Used by Home and the Onboarding app.
-export async function onboardingFacts() {
-  const supabase = await createClient();
+// Every onboarding the viewer can see, with where it stands. Used by Home, the Onboarding app and
+// the client service, which reads it with the studio's own client (`db`).
+export async function onboardingFacts(db?: Db) {
+  const supabase = db ?? (await createClient());
   const [{ data: rows }, { data: invoices }, { data: contracts }, { data: invites }, { data: accounts }] = await Promise.all([
     supabase.from("onboardings").select("client_id, questions_done_at, references_done_at, brand_done_at, completed_at, invoice_skipped_at, contract_skipped_at, created_at, clients(id, name, contact_name, email, pack_id, seller_id)"),
     supabase.from("invoices").select("client_id, status, created_at").order("created_at", { ascending: false }),

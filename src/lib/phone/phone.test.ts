@@ -73,3 +73,15 @@ test("a recorded call says so to the contact, records once answered, and writes 
   assert.doesNotMatch(plain, /Transcription|record=|<Number url/);
   assert.match(recordedNotice(), /fr-CA[\s\S]*Cet appel est enregistré[\s\S]*This call is recorded/);
 });
+
+test("a copy without the words, and a call that comes in", () => {
+  const copied = ring("+15145550199", { seconds: 35, record: { recorded: "https://a.test/r", notice: "https://a.test/n" } });
+  assert.match(copied, /record="record-from-answer"/);
+  assert.doesNotMatch(copied, /Transcription/);
+  // Someone who calls the studio hears it first, and nothing is said to the person who answers.
+  const incoming = ring("+14385550123", { seconds: 25, incoming: true, record: { recorded: "https://a.test/r", heard: "https://a.test/h" } });
+  assert.ok(incoming.indexOf("Cet appel est enregistré") > 0 && incoming.indexOf("Cet appel est enregistré") < incoming.indexOf("<Dial"));
+  assert.doesNotMatch(incoming, /<Number url/);
+  assert.match(incoming, /inboundTrackLabel="contact" outboundTrackLabel="caller"/);
+  assert.doesNotMatch(ring("+14385550123", { seconds: 25, incoming: true }), /enregistré|record=/);
+});

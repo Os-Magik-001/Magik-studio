@@ -147,7 +147,7 @@ export function TextThread({
                   <p className={cx("mt-0.5 px-1 text-[13px]", l.status === "failed" ? "text-danger" : "text-muted")}>
                     {ready && formatDate(l.at, "time", true, t.lang)}
                     {out && ` · ${state(l)}`}
-                    {out && l.sellerId !== me && ` · ${who(l.sellerId)}`}
+                    {out && l.sellerId !== me && ` · ${l.byAgent ? t("Text agent", "Agent de textos") : who(l.sellerId)}`}
                     {out && l.fromCell && ` · ${t("from the cell", "depuis le cell")}`}
                   </p>
                   {out && l.status === "failed" && <p className="max-w-[300px] px-1 text-right text-[13px] leading-snug text-danger">{t(textProblem(l.error))}</p>}

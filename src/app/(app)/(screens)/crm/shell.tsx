@@ -22,6 +22,7 @@ const TABS = [
 const UNDER = {
   calls: l("Call log", "Journal des appels"),
   booking: l("My calendar", "Mon calendrier"),
+  agent: l("Text agent", "Agent de textos"),
   ads: l("Meta ads", "Pubs Meta"),
   mail: l("Emails", "Courriels"),
   zoho: l("Zoho", "Zoho"),

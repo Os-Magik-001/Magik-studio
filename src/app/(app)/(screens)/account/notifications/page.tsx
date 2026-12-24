@@ -15,11 +15,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // The kinds of news each role can get.
 const CATEGORIES: Record<Role, string[]> = {
-  admin: ["videos", "comments", "scripts", "shoots", "production", "onboarding", "leads", "calendar", "referrals", "studio"],
+  admin: ["videos", "comments", "scripts", "shoots", "production", "onboarding", "leads", "support", "calendar", "referrals", "studio"],
   editor: ["videos", "comments", "scripts", "shoots", "production", "calendar", "referrals", "studio"],
   videographer: ["videos", "shoots", "calendar", "referrals", "studio"],
-  seller: ["onboarding", "leads", "calendar", "referrals", "studio"],
-  client: ["videos", "comments", "scripts", "shoots", "calendar", "referrals", "studio"],
+  seller: ["onboarding", "leads", "support", "calendar", "referrals", "studio"],
+  support: ["support", "calendar", "referrals", "studio"],
+  client: ["videos", "comments", "scripts", "shoots", "support", "calendar", "referrals", "studio"],
 };
 
 export default async function NotificationSettingsPage() {
