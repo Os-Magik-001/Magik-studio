@@ -22,6 +22,7 @@ export type Database = {
           id: string
           max_running_edits: number
           name: string
+          paused_at: string | null
           slug: string
           sound_sets: string[]
           updated_at: string
@@ -33,6 +34,7 @@ export type Database = {
           id?: string
           max_running_edits?: number
           name: string
+          paused_at?: string | null
           slug: string
           sound_sets?: string[]
           updated_at?: string
@@ -44,6 +46,7 @@ export type Database = {
           id?: string
           max_running_edits?: number
           name?: string
+          paused_at?: string | null
           slug?: string
           sound_sets?: string[]
           updated_at?: string
@@ -1339,6 +1342,8 @@ export type Database = {
           contact_name: string | null
           created_at: string
           email: string | null
+          from_agency_id: string | null
+          given_at: string | null
           id: string
           instagram: string | null
           language: string
@@ -1362,6 +1367,8 @@ export type Database = {
           contact_name?: string | null
           created_at?: string
           email?: string | null
+          from_agency_id?: string | null
+          given_at?: string | null
           id?: string
           instagram?: string | null
           language?: string
@@ -1385,6 +1392,8 @@ export type Database = {
           contact_name?: string | null
           created_at?: string
           email?: string | null
+          from_agency_id?: string | null
+          given_at?: string | null
           id?: string
           instagram?: string | null
           language?: string
@@ -1403,6 +1412,20 @@ export type Database = {
           website?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "clients_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clients_from_agency_id_fkey"
+            columns: ["from_agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "clients_pack_id_fkey"
             columns: ["pack_id"]
@@ -1903,6 +1926,238 @@ export type Database = {
             columns: ["video_id"]
             isOneToOne: false
             referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      franchise_lines: {
+        Row: {
+          agency_id: string
+          amount_cents: number
+          client: string
+          id: string
+          invoice_id: string | null
+          number: string
+          paid_on: string
+          statement_id: string
+        }
+        Insert: {
+          agency_id: string
+          amount_cents: number
+          client: string
+          id?: string
+          invoice_id?: string | null
+          number: string
+          paid_on: string
+          statement_id: string
+        }
+        Update: {
+          agency_id?: string
+          amount_cents?: number
+          client?: string
+          id?: string
+          invoice_id?: string | null
+          number?: string
+          paid_on?: string
+          statement_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "franchise_lines_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "franchises"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "franchise_lines_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "franchise_lines_statement_id_fkey"
+            columns: ["statement_id"]
+            isOneToOne: false
+            referencedRelation: "franchise_statements"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      franchise_statements: {
+        Row: {
+          agency_id: string
+          created_at: string
+          currency: string
+          due_on: string
+          id: string
+          month: string
+          paid_at: string | null
+          received_cents: number
+          sent_at: string | null
+          share: number
+          share_cents: number
+          taxes: Json
+          total_cents: number
+        }
+        Insert: {
+          agency_id: string
+          created_at?: string
+          currency: string
+          due_on: string
+          id?: string
+          month: string
+          paid_at?: string | null
+          received_cents: number
+          sent_at?: string | null
+          share: number
+          share_cents: number
+          taxes?: Json
+          total_cents: number
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          currency?: string
+          due_on?: string
+          id?: string
+          month?: string
+          paid_at?: string | null
+          received_cents?: number
+          sent_at?: string | null
+          share?: number
+          share_cents?: number
+          taxes?: Json
+          total_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "franchise_statements_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "franchises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      franchises: {
+        Row: {
+          agency_id: string
+          city: string | null
+          contact_name: string | null
+          contract_name: string | null
+          contract_path: string | null
+          created_at: string
+          created_by: string | null
+          email: string | null
+          ended_on: string | null
+          language: string
+          launched_at: string | null
+          link_expires_at: string | null
+          link_hash: string | null
+          link_opened_at: string | null
+          link_sent_at: string | null
+          link_used_at: string | null
+          notes: string | null
+          online_at: string | null
+          payments_skipped_at: string | null
+          phone: string | null
+          share: number
+          signed_at: string | null
+          signed_by: string | null
+          signed_ip: string | null
+          signed_name: string | null
+          signed_outside: boolean
+          starts_on: string | null
+          status: string
+          team_skipped_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          agency_id: string
+          city?: string | null
+          contact_name?: string | null
+          contract_name?: string | null
+          contract_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          ended_on?: string | null
+          language?: string
+          launched_at?: string | null
+          link_expires_at?: string | null
+          link_hash?: string | null
+          link_opened_at?: string | null
+          link_sent_at?: string | null
+          link_used_at?: string | null
+          notes?: string | null
+          online_at?: string | null
+          payments_skipped_at?: string | null
+          phone?: string | null
+          share?: number
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_ip?: string | null
+          signed_name?: string | null
+          signed_outside?: boolean
+          starts_on?: string | null
+          status?: string
+          team_skipped_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          agency_id?: string
+          city?: string | null
+          contact_name?: string | null
+          contract_name?: string | null
+          contract_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string | null
+          ended_on?: string | null
+          language?: string
+          launched_at?: string | null
+          link_expires_at?: string | null
+          link_hash?: string | null
+          link_opened_at?: string | null
+          link_sent_at?: string | null
+          link_used_at?: string | null
+          notes?: string | null
+          online_at?: string | null
+          payments_skipped_at?: string | null
+          phone?: string | null
+          share?: number
+          signed_at?: string | null
+          signed_by?: string | null
+          signed_ip?: string | null
+          signed_name?: string | null
+          signed_outside?: boolean
+          starts_on?: string | null
+          status?: string
+          team_skipped_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "franchises_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "franchises_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "franchises_signed_by_fkey"
+            columns: ["signed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -4144,7 +4399,15 @@ export type Database = {
           updated_at?: string
           website?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "studio_settings_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: true
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       support_calls: {
         Row: {
@@ -4971,6 +5234,37 @@ export type Database = {
         Args: { run?: string; agency?: string }
         Returns: Database["public"]["Tables"]["agent_runs"]["Row"][]
       }
+      close_franchise_month: {
+        Args: { p_agency: string; p_month: string }
+        Returns: Database["public"]["Tables"]["franchise_statements"]["Row"][]
+      }
+      franchise_figures: {
+        Args: { p_agencies: string[] }
+        Returns: {
+          agency_id: string
+          clients: number
+          given: number
+          videos_open: number
+          videos_out: number
+          people: number
+          managers: number
+          packs: number
+          business: boolean
+          payments: boolean
+          seen_at: string | null
+          moved_at: string | null
+        }[]
+      }
+      franchise_months: {
+        Args: { p_agencies: string[]; p_from: string }
+        Returns: { agency_id: string; month: string; currency: string; received_cents: number; payments: number }[]
+      }
+      franchise_owed: {
+        Args: { p_agency: string; p_until: string }
+        Returns: { invoice_id: string; number: string; client: string; paid_on: string; currency: string; amount_cents: number }[]
+      }
+      last_seen: { Args: { p_agencies: string[] }; Returns: { user_id: string; agency_id: string; seen_at: string | null }[] }
+      move_client: { Args: { p_client: string; p_to: string }; Returns: undefined }
       take_invoice_number: { Args: { agency: string }; Returns: string }
     }
     Enums: {

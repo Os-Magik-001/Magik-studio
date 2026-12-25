@@ -16,7 +16,7 @@ import { clientAsk, sameName, type ClientHolds } from "@/lib/delete-words";
 // together. Together or not, each one goes through the same delete, one after the other, so a
 // long list never runs out of time and one that is refused doesn't stop the rest.
 
-export type ClientRow = { id: string; name: string; face: string | null; open: number; review: number; holds: ClientHolds | null };
+export type ClientRow = { id: string; name: string; face: string | null; open: number; review: number; given?: boolean; holds: ClientHolds | null };
 
 export function ClientList({ clients, manager }: { clients: ClientRow[]; manager: boolean }) {
   const t = useT();
@@ -124,6 +124,7 @@ export function ClientList({ clients, manager }: { clients: ClientRow[]; manager
                 <span className="block truncate font-medium text-ink">{c.name}</span>
                 <span className="mt-0.5 block text-[13px] text-muted">
                   {t(`${c.open} in progress`, `${c.open} en cours`)}
+                  {c.given && ` · ${t("given by Magik", "confié par Magik")}`}
                   {c.review > 0 && ` · ${t(`${c.review} with client`, `${c.review} chez le client`)}`}
                 </span>
               </span>

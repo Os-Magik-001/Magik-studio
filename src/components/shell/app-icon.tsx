@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { PhoneCall, Bell, Headset, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, Store, Headset, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -370,6 +370,19 @@ const ICONS: Record<AppIconName, Icon> = {
       </>
     ),
   },
+  // A shop under its awning.
+  franchises: {
+    from: "#ff9a6b",
+    to: "#d9342b",
+    glyph: (cut) => (
+      <>
+        <path d="M12.4 22.5h23.2v13.3a2.7 2.7 0 0 1-2.7 2.7H15.1a2.7 2.7 0 0 1-2.7-2.7Z" fill={W} />
+        <path d="M12.9 10.5h22.2a2 2 0 0 1 1.9 1.4l2.3 7.4a3.9 3.9 0 0 1-7.6 1.1 3.9 3.9 0 0 1-7.7 0 3.9 3.9 0 0 1-7.7 0 3.9 3.9 0 0 1-7.6-1.1l2.3-7.4a2 2 0 0 1 1.9-1.4Z" fill={W} stroke={cut} strokeWidth={1.3} />
+        <rect x={26.4} y={27.4} width={5.6} height={11.1} rx={1.4} fill={cut} />
+        <rect x={16} y={27.4} width={7.4} height={5.8} rx={1.4} fill={cut} />
+      </>
+    ),
+  },
   help: {
     from: "#64d2ff",
     to: "#1a86f5",
@@ -449,6 +462,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   website: Globe,
   videos: Clapperboard,
   video: Play,
+  franchises: Store,
   help: CircleHelp,
 };
 

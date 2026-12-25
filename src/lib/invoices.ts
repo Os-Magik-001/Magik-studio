@@ -18,6 +18,9 @@ export type PackForInvoice = {
   features: string[];
 };
 
+// Who an invoice was made for, as printed on it: still known when the client has moved to a franchise.
+export const billedTo = (billTo: unknown): string => (billTo && typeof billTo === "object" && "name" in billTo && typeof billTo.name === "string" ? billTo.name : "");
+
 export function readTaxes(raw: unknown): TaxSetting[] {
   if (!Array.isArray(raw)) return [];
   return raw

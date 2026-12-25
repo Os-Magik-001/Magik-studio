@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { appsFor } from "@/lib/apps";
 import { displayName, getViewer } from "@/lib/auth";
-import { getBrand } from "@/lib/brand-server";
+import { getAgency } from "@/lib/brand-server";
 import { clientFaces } from "@/lib/client-pictures";
 import { setupPending } from "@/lib/setup";
 import { createClient } from "@/lib/supabase/server";
@@ -23,12 +23,12 @@ export const instant = false;
 // Magik OS: the desktop (Home), the app windows, the menu bar and the Dock.
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const t = await getT();
-  const [viewer, brand] = await Promise.all([getViewer(), getBrand()]);
+  const [viewer, { brand, franchise }] = await Promise.all([getViewer(), getAgency()]);
   // A client uses Magik OS once their onboarding is finished; until then, the setup assistant.
   if (viewer.role === "client" && (await setupPending(viewer))) redirect("/setup");
   const supabase = await createClient();
   const clientId = viewer.role === "client" ? viewer.clientId : null;
-  const apps = appsFor(viewer.role, brand.hiddenApps);
+  const apps = appsFor(viewer.role, brand.hiddenApps, { platform: viewer.platformAdmin, franchise: !!franchise });
   const sells = (viewer.role === "admin" || viewer.role === "seller") && apps.some((a) => a.id === "crm");
   const serves = (viewer.role === "admin" || viewer.role === "seller" || viewer.role === "support") && apps.some((a) => a.id === "service");
   const [{ count }, face, toRate, feeding] = await Promise.all([

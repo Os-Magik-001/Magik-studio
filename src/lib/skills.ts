@@ -1,6 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { MAGIK } from "@/lib/brand";
 import { getAgency } from "@/lib/brand-server";
 
 // Every agent's skills live in one library, engine/skills: a folder per skill holding a SKILL.md
@@ -51,16 +52,23 @@ export async function allSkills(): Promise<Skill[]> {
   return skills;
 }
 
-// The library as the request's agency has it: everyone's skills and its own.
+// Whose skills the request's agency works with: everyone's, its own, and for a franchise the first
+// agency's.
+const own = async () => {
+  const { slug, franchise } = await getAgency();
+  return (s: Skill) => !s.agency.length || s.agency.includes(slug) || (!!franchise && franchise !== "ended" && s.agency.includes(MAGIK.slug));
+};
+
+// The library as the request's agency has it.
 export const agencySkills = async () => {
-  const { slug } = await getAgency();
-  return (await allSkills()).filter((s) => !s.agency.length || s.agency.includes(slug));
+  const mine = await own();
+  return (await allSkills()).filter(mine);
 };
 
 // One agent's skills, for the agency of the request.
 export const skillsFor = async (agent: AgentKey) => {
-  const { slug } = await getAgency();
-  return (await allSkills()).filter((s) => s.agents.includes(agent) && (!s.agency.length || s.agency.includes(slug)));
+  const mine = await own();
+  return (await allSkills()).filter((s) => s.agents.includes(agent) && mine(s));
 };
 
 // An agent's skills as a block for its system prompt.

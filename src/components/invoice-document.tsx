@@ -1,4 +1,6 @@
 import { INVOICE_LABELS, money, readLines, readTaxLines, type Lang } from "@/lib/invoices";
+import type { ReactNode } from "react";
+import type { Brand } from "@/lib/brand";
 import { BrandLockup } from "@/components/brand";
 
 export type InvoiceRow = {
@@ -25,8 +27,9 @@ const longDate = (iso: string, lang: Lang) =>
 // The invoice as the client receives it: a white page that prints (or saves as PDF) cleanly.
 // The studio's own document: no mention of how it was made. Its labels, dates and amounts
 // follow `lang` (the viewer's language); without it, the language the invoice was issued in.
-// The lines and the note stay as they were written.
-export function InvoiceDocument({ invoice, lang: viewerLang }: { invoice: InvoiceRow; lang?: Lang }) {
+// The lines and the note stay as they were written. `title`: another name for the document,
+// `brand`: whose logo it carries, `children`: what comes under the totals (a franchise's statement).
+export function InvoiceDocument({ invoice, lang: viewerLang, title, brand, children }: { invoice: InvoiceRow; lang?: Lang; title?: string; brand?: Brand; children?: ReactNode }) {
   const lang: Lang = viewerLang ?? (invoice.language === "en" ? "en" : "fr");
   const L = INVOICE_LABELS[lang];
   const lines = readLines(invoice.lines);
@@ -47,9 +50,9 @@ export function InvoiceDocument({ invoice, lang: viewerLang }: { invoice: Invoic
         </div>
       )}
       <header className="flex items-start justify-between gap-6">
-        <BrandLockup dark className="h-auto w-[190px]" />
+        <BrandLockup brand={brand} dark className="h-auto w-[190px]" />
         <div className="text-right">
-          <h1 className="font-display text-[30px] leading-none font-bold tracking-tight uppercase">{L.invoice}</h1>
+          <h1 className="font-display text-[30px] leading-none font-bold tracking-tight uppercase">{title ?? L.invoice}</h1>
           <p className="mt-2 text-[13px] text-[#6e6e73]">
             {L.number} <span className="font-semibold text-[#1d1d1f]">{invoice.number}</span>
           </p>
@@ -119,6 +122,8 @@ export function InvoiceDocument({ invoice, lang: viewerLang }: { invoice: Invoic
           <span className="text-[18px] font-bold tabular-nums">{m(invoice.total_cents)}</span>
         </div>
       </section>
+
+      {children}
 
       <footer className="mt-12 grid gap-6 text-[12.5px] text-[#3a3a3c] sm:grid-cols-2">
         {invoice.notes && (

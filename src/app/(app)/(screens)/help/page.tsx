@@ -9,7 +9,7 @@ import { LocalDate } from "@/components/local-date";
 import { IconChip } from "@/components/analytics/figures";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AnswerForm, AskForm } from "./help-forms";
-import { getBrand } from "@/lib/brand-server";
+import { getAgency } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { l, type L } from "@/lib/i18n";
 
@@ -30,7 +30,7 @@ const TOPIC: Record<string, L> = { question: l("Question", "Question"), problem:
 export default async function HelpPage() {
   const t = await getT();
   const viewer = await getViewer();
-  const brand = await getBrand();
+  const { brand, franchise } = await getAgency();
   const supabase = await createClient();
   const [{ data: mine }, { data: inbox }] = await Promise.all([
     supabase.from("help_requests").select("id, topic, body, status, created_at").eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(10),
@@ -93,7 +93,7 @@ export default async function HelpPage() {
         <Card>
           <CardHeader title={t("Questions people ask", "Questions fréquentes")} />
           <div className="divide-y divide-white/[0.07]">
-            {faqFor(viewer.role, brand, t.lang).map(([q, a]) => (
+            {faqFor(viewer.role, brand, t.lang, { platform: viewer.platformAdmin, franchise: !!franchise }).map(([q, a]) => (
               <details key={q} className="group px-5 py-3.5">
                 <summary className="flex cursor-pointer list-none items-center gap-2 text-[14px] font-medium text-ink">
                   <CircleHelp size={15} className="shrink-0 text-accent" aria-hidden />

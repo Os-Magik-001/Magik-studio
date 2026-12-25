@@ -3,8 +3,8 @@
 import { refresh, updateTag } from "next/cache";
 import { getViewer, requireRole } from "@/lib/auth";
 import { getT } from "@/lib/i18n-server";
-import type { T } from "@/lib/i18n";
-import { BrandRecord } from "@/lib/brand";
+import { BrandRecord, isUnder } from "@/lib/brand";
+import { SLUG, domainsTaken, readDomains } from "@/lib/agency-address";
 import { WALLPAPERS } from "@/lib/wallpapers";
 import { OPTIONAL_APPS } from "@/lib/apps";
 import { passwordProblem } from "@/lib/passwords";
@@ -34,21 +34,23 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
   const viewer = await requireRole("admin");
   const t = await getT();
   const db = createPlatformClient();
-  const { data: agency } = await db.from("agencies").select("id, brand").eq("id", viewer.agencyId).maybeSingle();
+  const { data: agency } = await db.from("agencies").select("id, slug, brand").eq("id", viewer.agencyId).maybeSingle();
   if (!agency) return fail(t("Couldn't find your studio.", "Votre studio est introuvable."));
   const current = (agency.brand ?? {}) as Stored;
 
   const product = text(formData, "product").slice(0, 60);
   const studio = text(formData, "studio").slice(0, 60);
   const short = text(formData, "short").slice(0, 60);
+  // A franchise under the first studio's name sets how its desktop looks and its apps, not the brand.
+  const under = isUnder(agency);
   const first = text(formData, "wordmarkFirst").slice(0, 24).toUpperCase();
   const second = text(formData, "wordmarkSecond").slice(0, 12).toUpperCase();
   const accent = text(formData, "accent").toLowerCase();
   const wallpaper = text(formData, "wallpaper");
-  if (!product || !studio || !short) return fail(t("Give the app's name, the studio's name and its short name.", "Indiquez le nom de l'app, le nom du studio et son nom court."));
-  if (!first) return fail(t("Give the name shown in the menu bar.", "Indiquez le nom affiché dans la barre des menus."));
-  if (!/^#[0-9a-f]{6}$/.test(accent)) return fail(t("Pick an accent colour.", "Choisissez une couleur d'accent."));
-  if (!WALLPAPERS.some((w) => w.id === wallpaper && w.image)) return fail(t("Pick a wallpaper.", "Choisissez un fond d'écran."));
+  if (!under && (!product || !studio || !short)) return fail(t("Give the app's name, the studio's name and its short name.", "Indiquez le nom de l'app, le nom du studio et son nom court."));
+  if (!under && !first) return fail(t("Give the name shown in the menu bar.", "Indiquez le nom affiché dans la barre des menus."));
+  if (!under && !/^#[0-9a-f]{6}$/.test(accent)) return fail(t("Pick an accent colour.", "Choisissez une couleur d'accent."));
+  if (!under && !WALLPAPERS.some((w) => w.id === wallpaper && w.image)) return fail(t("Pick a wallpaper.", "Choisissez un fond d'écran."));
   // The look, and the apps left unticked (only the ones a studio may turn off).
   const chosen = text(formData, "look");
   const look = chosen === "simple" || chosen === "glass" ? chosen : "classic";
@@ -56,6 +58,14 @@ export async function saveBranding(_: ActionResult, formData: FormData): Promise
   const hiddenApps = OPTIONAL_APPS.filter((id) => !shown.includes(id));
   // A videographer and booked shoots, or a studio that films itself.
   const crew = formData.get("crew") === "on";
+
+  if (under) {
+    const { error } = await db.from("agencies").update({ brand: { ...current, look, hiddenApps, crew } as unknown as Json }).eq("id", agency.id);
+    if (error) return fail(t("Couldn't save the branding.", "Impossible d'enregistrer l'image de marque."));
+    updateTag("brand");
+    refresh();
+    return done(t("Saved. Everyone sees it the next time a page loads.", "Enregistré. Tout le monde le verra au prochain chargement de page."));
+  }
 
   // New files first; what they replace is removed once the record is saved. A file that is
   // taken away leaves nothing in the record, so the studio falls back to what it started with.
@@ -113,8 +123,9 @@ export async function resetBranding(): Promise<ActionResult> {
   const viewer = await requireRole("admin");
   const t = await getT();
   const db = createPlatformClient();
-  const { data: agency } = await db.from("agencies").select("id, brand").eq("id", viewer.agencyId).maybeSingle();
-  if (!agency) return fail(t("Couldn't find your studio.", "Votre studio est introuvable."));
+  const { data: agency } = await db.from("agencies").select("id, slug, brand").eq("id", viewer.agencyId).maybeSingle();
+  // Under the first studio's name there is nothing of its own to put back.
+  if (!agency || isUnder(agency)) return fail(t("Couldn't find your studio.", "Votre studio est introuvable."));
   const current = (agency.brand ?? {}) as Stored;
   const files = [...Object.values(current.logos ?? {}), current.icon].map(storedPath).filter((p): p is string => !!p);
   const { error } = await db.from("agencies").update({ brand: {} }).eq("id", agency.id);
@@ -133,32 +144,9 @@ async function requirePlatform() {
   return viewer;
 }
 
-const SLUG = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
-
 // "3 vidéos de référence et 2 prompts d'animation" (starterText, in French).
 const starterFr = ({ videos, prompts }: { videos: number; prompts: number }) =>
   [videos && `${videos} ${videos <= 1 ? "vidéo de référence" : "vidéos de référence"}`, prompts && `${prompts} ${prompts <= 1 ? "prompt d'animation" : "prompts d'animation"}`].filter(Boolean).join(" et ");
-const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-
-// "https://Studio.Example.com/login" and "studio.example.com:3000" are both studio.example.com.
-function readDomains(raw: string, t: T): string[] | string {
-  const list = raw
-    .split(/[\s,]+/)
-    .map((d) => d.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/:\d+$/, ""))
-    .filter(Boolean);
-  const bad = list.find((d) => !HOST.test(d));
-  if (bad) return t(`"${bad}" isn't a web address. Write it like studio.example.com.`, `« ${bad} » n'est pas une adresse web. Écrivez-la comme studio.example.com.`);
-  return [...new Set(list)].slice(0, 10);
-}
-
-async function domainsTaken(domains: string[], t: T, exceptId?: string) {
-  if (!domains.length) return null;
-  const { data } = await createPlatformClient().from("agencies").select("id, name, domains").overlaps("domains", domains);
-  const other = (data ?? []).find((a) => a.id !== exceptId);
-  const domain = other?.domains.find((d) => domains.includes(d));
-  return other ? t(`${domain} already belongs to ${other.name}.`, `${domain} appartient déjà à ${other.name}.`) : null;
-}
-
 export async function createAgency(_: ActionResult, formData: FormData): Promise<ActionResult> {
   await requirePlatform();
   const t = await getT();

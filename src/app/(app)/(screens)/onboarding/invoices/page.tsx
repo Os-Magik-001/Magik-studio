@@ -4,7 +4,7 @@ import { ExternalLink } from "lucide-react";
 import { WELCOME, requireRole } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { formatMoney } from "@/lib/onboarding";
-import { readTaxes } from "@/lib/invoices";
+import { billedTo, readTaxes } from "@/lib/invoices";
 import { formatCalendarDate } from "@/lib/dates";
 import { Badge, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui";
 import { clientFaces } from "@/lib/client-pictures";
@@ -14,6 +14,8 @@ import { cardsOf } from "@/lib/pay/cards";
 import { lastCharges } from "@/lib/pay/charges";
 import { whyFailed } from "@/lib/pay/shape";
 import { stripeLink } from "@/lib/pay/stripe";
+import { setInvoiceStatus } from "@/app/actions/onboarding";
+import { SubmitButton } from "@/components/action-form";
 import { StudioSettingsForm } from "../forms";
 import { OnboardingTabs } from "../progress";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -38,7 +40,7 @@ export default async function InvoicesPage() {
   const viewer = await requireRole(...WELCOME);
   const admin = await agencyDb();
   const [{ data: invoices }, { data: settings }, faces] = await Promise.all([
-    admin.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, clients(id, name)").order("created_at", { ascending: false }).limit(200),
+    admin.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, bill_to, clients(id, name, agency_id)").order("created_at", { ascending: false }).limit(200),
     admin.from("studio_settings").select("*").maybeSingle(),
     clientFaces(),
   ]);
@@ -66,18 +68,20 @@ export default async function InvoicesPage() {
             <ul className="divide-y divide-white/[0.07]">
               {invoices.map((i) => {
                 const last = tried?.get(i.id);
-                const card = i.clients && unpaid.includes(i.id) && !last?.busy ? cards?.get(i.clients.id)?.card : null;
+                // Handed over to a franchise since: the invoice stays here, their folder is there.
+                const here = i.clients?.agency_id === viewer.agencyId;
+                const card = i.clients && here && unpaid.includes(i.id) && !last?.busy ? cards?.get(i.clients.id)?.card : null;
                 return (
                   <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5">
                     <PageFace src={(i.clients && faces.get(i.clients.id)) ?? null} name={i.clients?.name ?? "?"} size={34} />
                     <div className="min-w-0 flex-1 basis-[190px]">
                       <p className="text-[14px] font-medium text-ink">
-                        {i.clients ? (
+                        {i.clients && here ? (
                           <Link href={`/onboarding/${i.clients.id}?step=invoice`} className="hover:text-accent">
                             {i.clients.name}
                           </Link>
                         ) : (
-                          t("Client removed", "Client supprimé")
+                          i.clients?.name || billedTo(i.bill_to) || t("Client removed", "Client supprimé")
                         )}
                       </p>
                       <p className="text-[12.5px] text-muted">
@@ -95,6 +99,15 @@ export default async function InvoicesPage() {
                     <a href={`/invoices/${i.id}`} target="_blank" rel="noreferrer" aria-label={t(`Open invoice ${i.number}`, `Ouvrir la facture ${i.number}`)} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
                       <ExternalLink size={15} aria-hidden />
                     </a>
+                    {!here && unpaid.includes(i.id) && !last?.busy && (
+                      <form action={setInvoiceStatus}>
+                        <input type="hidden" name="invoiceId" value={i.id} />
+                        <input type="hidden" name="status" value="paid" />
+                        <SubmitButton size="sm" variant="secondary" pendingText={t("Saving…", "Enregistrement…")}>
+                          {t("Mark as paid", "Marquer comme payée")}
+                        </SubmitButton>
+                      </form>
+                    )}
                     {card && link && i.clients && <ChargeInvoice invoiceId={i.id} cents={i.total_cents} currency={i.currency} name={i.clients.name} card={card} test={!link.live} />}
                   </li>
                 );

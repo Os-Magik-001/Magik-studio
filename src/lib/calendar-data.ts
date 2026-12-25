@@ -1,5 +1,6 @@
 import "server-only";
 import type { Role, Viewer } from "@/lib/auth";
+import { billedTo } from "@/lib/invoices";
 import { displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -55,7 +56,7 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
   if (only) postsQ = postsQ.in("id", only);
   let duesQ = db.from("videos").select("id, title, due_on, status, client_id, clients(name)").not("due_on", "is", null).gte("due_on", fromDay).lte("due_on", toDay).neq("status", "delivered").limit(1000);
   if (only) duesQ = duesQ.in("id", only);
-  let invoicesQ = db.from("invoices").select("id, number, due_on, status, total_cents, currency, client_id, clients(name)").in("status", ["issued", "sent"]).not("due_on", "is", null).gte("due_on", fromDay).lte("due_on", toDay).limit(500);
+  let invoicesQ = db.from("invoices").select("id, number, due_on, status, total_cents, currency, client_id, bill_to, clients(name)").in("status", ["issued", "sent"]).not("due_on", "is", null).gte("due_on", fromDay).lte("due_on", toDay).limit(500);
   if (role === "client") invoicesQ = invoicesQ.in("client_id", scope.clientIds?.length ? scope.clientIds : ["00000000-0000-0000-0000-000000000000"]);
 
   const none = Promise.resolve({ data: [] as never[] });
@@ -157,7 +158,8 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
       videoId: v.id,
     });
   }
-  for (const i of (invoices.data ?? []) as { id: string; number: string; due_on: string; total_cents: number; currency: string; client_id: string; clients: { name: string } | null }[]) {
+  for (const i of (invoices.data ?? []) as { id: string; number: string; due_on: string; total_cents: number; currency: string; client_id: string; bill_to: unknown; clients: { name: string } | null }[]) {
+    const name = i.clients?.name ?? billedTo(i.bill_to);
     out.push({
       id: `inv:${i.id}`,
       source: "invoice",
@@ -167,12 +169,12 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
       allDay: true,
       color: "graphite",
       location: null,
-      description: `${i.clients?.name ?? ""} · ${new Intl.NumberFormat(lang === "fr" ? localeOf(lang) : "en-CA", { style: "currency", currency: i.currency }).format(i.total_cents / 100)}`,
+      description: `${name} · ${new Intl.NumberFormat(lang === "fr" ? localeOf(lang) : "en-CA", { style: "currency", currency: i.currency }).format(i.total_cents / 100)}`,
       href: role === "client" ? "/account/documents" : "/onboarding/invoices",
       editable: false,
       owner: null,
       attendees: [],
-      client: { id: i.client_id, name: i.clients?.name ?? "" },
+      client: { id: i.client_id, name },
       videoId: null,
     });
   }

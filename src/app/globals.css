@@ -956,6 +956,8 @@ html[data-solid="1"] .material-window {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
+  /* Not even a script can scroll it: the edges stick out by a few pixels, and the page would shift. */
+  overflow: clip;
   border-radius: 20px;
   -webkit-backdrop-filter: blur(36px) saturate(160%);
   backdrop-filter: blur(36px) saturate(160%);
@@ -3195,6 +3197,7 @@ body:has(.win[data-focused] .call-hero[data-call]) .call-bar { display: none; }
 .crm .lg.crm-group, .crm .card { border-radius: 28px; }
 .crm .page-title.page-title { font-size: 34px; }
 .crm .field.field { font-size: 16px; }
+.crm[data-big] label { font-size: 15.5px; }
 .crm .card-head h2,
 .crm .lg h3.lg-title { font-size: 19px; }
 .lead-state {

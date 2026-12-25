@@ -7,6 +7,7 @@ import { signedUrls } from "@/lib/storage";
 import { clientPay, type CardView } from "@/lib/pay/cards";
 import { notificationHref } from "@/lib/notification-links";
 import { PHASES, phaseOf } from "@/lib/pipeline";
+import { billedTo } from "@/lib/invoices";
 import { currentStep, stepByKey, stepsDone, waitingOn, STEPS, type OnboardingFacts } from "@/lib/onboarding";
 import { videoStatusIndex, videoStatusLabel, VIDEO_STATUSES, type VideoStatus } from "@/lib/workflow";
 import { getT } from "@/lib/i18n-server";
@@ -90,8 +91,8 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
       ? Promise.resolve({ data: [] as { id: string; video_id: string; starts_at: string; location: string | null; videos: { title: string } | null }[] })
       : supabase.from("shoots").select("id, video_id, starts_at, location, videos(title)").gte("starts_at", iso(new Date(Date.now() - 3 * 3600_000))).order("starts_at").limit(8),
     sales || role === "client"
-      ? supabase.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, clients(name)").neq("status", "void").order("created_at", { ascending: false }).limit(200)
-      : Promise.resolve({ data: [] as { id: string; number: string; status: string; total_cents: number; currency: string; issued_on: string; due_on: string | null; clients: { name: string } | null }[] }),
+      ? supabase.from("invoices").select("id, number, status, total_cents, currency, issued_on, due_on, bill_to, clients(name)").neq("status", "void").order("created_at", { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] as { id: string; number: string; status: string; total_cents: number; currency: string; issued_on: string; due_on: string | null; bill_to: unknown; clients: { name: string } | null }[] }),
   ]);
 
   const videoHref = (id: string) => (role === "client" ? `/review/${id}` : role === "videographer" ? `/shoots/${id}` : `/videos/${id}`);
@@ -136,7 +137,7 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
         at: `${inv.due_on}T23:58:00`,
         allDay: true,
         title: t(`Invoice ${inv.number} due`, `Facture ${inv.number} à payer`),
-        detail: `${inv.clients?.name ?? ""} · ${money(inv.total_cents, inv.currency)}`,
+        detail: `${inv.clients?.name ?? billedTo(inv.bill_to)} · ${money(inv.total_cents, inv.currency)}`,
         href: "/onboarding/invoices",
         tone: inv.due_on < today ? "danger" : "neutral",
       });

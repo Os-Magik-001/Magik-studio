@@ -4,7 +4,7 @@ import { getViewer } from "@/lib/auth";
 import { answerFromGuide } from "@/lib/guide";
 import { fakeAgents } from "@/lib/agent-fakes";
 import { MOTCHI_MODEL, mayAsk, motchiPerson, motchiSystem, streamRedactor } from "@/lib/motchi";
-import { getBrand } from "@/lib/brand-server";
+import { getAgency } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 
 // Motchi's answers (src/components/motchi), streamed as plain text while he writes them. Only for
@@ -23,14 +23,15 @@ const say = (text: string, status = 200) => new Response(text, { status, headers
 
 export async function POST(request: Request) {
   const viewer = await getViewer();
-  const [brand, t] = await Promise.all([getBrand(), getT()]);
+  const [{ brand, franchise }, t] = await Promise.all([getAgency(), getT()]);
+  const is = { platform: viewer.platformAdmin, franchise: !!franchise };
   const parsed = Body.safeParse(await request.json().catch(() => null));
   // The conversation starts with his greeting; the API's starts with the person's question.
   const messages = parsed.success ? parsed.data.messages.slice(parsed.data.messages.findIndex((m) => m.role === "user")) : [];
   if (!messages.length || messages.at(-1)?.role !== "user" || messages.at(-1)!.content.length > 1000) return say(t("I didn't catch that. Ask me again?", "Je n'ai pas compris. Vous pouvez répéter\u00a0?"), 400);
   if (!mayAsk(viewer.id)) return say(t("You've asked me a lot in a short time! Give me a few minutes, then ask again.", "Vous m'avez posé beaucoup de questions d'un coup\u00a0! Laissez-moi quelques minutes, puis redemandez-moi."), 429);
 
-  const fromGuide = () => answerFromGuide(viewer.role, messages.at(-1)!.content, brand, t.lang);
+  const fromGuide = () => answerFromGuide(viewer.role, messages.at(-1)!.content, brand, t.lang, is);
   if (fakeAgents() || !process.env.ANTHROPIC_API_KEY) return say(fromGuide());
 
   const client = new Anthropic();
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       fallbacks: "default",
       output_config: { effort: "low" },
       system: [
-        { type: "text", text: motchiSystem(viewer.role, brand), cache_control: { type: "ephemeral" } },
+        { type: "text", text: motchiSystem(viewer.role, brand, is), cache_control: { type: "ephemeral" } },
         { type: "text", text: motchiPerson({ name: viewer.fullName, role: viewer.role, lang: t.lang }) },
       ],
       messages,

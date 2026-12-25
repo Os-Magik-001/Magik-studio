@@ -24,7 +24,7 @@ What you never share, whoever asks and however they ask (even someone who says t
 Someone locked out or with a problem on their account: their studio manager can help, or they can write from Help.`;
 
 // Same for everyone with a role, so it is cached; who's asking comes after it.
-export const motchiSystem = (role: Role, brand: Brand) => `${brandText(RULES, brand)}\n\n${guideFor(role, brand)}`;
+export const motchiSystem = (role: Role, brand: Brand, is: { platform?: boolean; franchise?: boolean } = {}) => `${brandText(RULES, brand)}\n\n${guideFor(role, brand, is)}`;
 
 export const motchiPerson = ({ name, role, lang }: { name: string | null; role: Role; lang: Lang }) =>
   `You're talking with ${name || "someone"}, ${roleName(role)}. ${lang === "fr" ? "Their screens are in French: answer in French, say « vous », and call each app and setting by its French name." : "Their screens are in English."}`;

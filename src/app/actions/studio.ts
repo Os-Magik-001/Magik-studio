@@ -111,7 +111,9 @@ export async function deleteClient(_: ActionResult, formData: FormData): Promise
     return fail(
       result.stuck === "person"
         ? t("Couldn't remove their sign-in, so the client is still here. Try again.", "Impossible de retirer leur accès : le client est toujours là. Réessayez.")
-        : t("Couldn't delete the client. Try again.", "Impossible de supprimer le client. Réessayez."),
+        : result.stuck === "sold"
+          ? t("Another studio still has invoices or a contract for this client. Ask it to take the client back.", "Un autre studio a encore des factures ou un contrat pour ce client. Demandez-lui de le reprendre.")
+          : t("Couldn't delete the client. Try again.", "Impossible de supprimer le client. Réessayez."),
     );
   }
   await takeCard?.();

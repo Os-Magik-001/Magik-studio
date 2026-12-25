@@ -107,7 +107,7 @@ export type Words = (fr: boolean) => { title: string; body: string };
 
 // Written for each person in the language they use the app in. `db`: the studio's own client, so a
 // timer can send them too.
-export async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string; video_id?: string }, words: Words) {
+export async function tell(db: Db, people: { id: string; preferences: unknown; paused_at: string | null }[] | null, row: { kind: string; client_id: string | null; video_id?: string }, words: Words) {
   const ready = (people ?? []).filter((p) => !p.paused_at && !(readPreferences(p.preferences).muted ?? []).includes(categoryOf(row.kind)));
   if (!ready.length) return;
   const { error } = await db.from("notifications").insert(

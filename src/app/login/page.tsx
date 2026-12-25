@@ -6,6 +6,7 @@ import { Wallpaper } from "@/components/shell/wallpaper";
 import { LockClock } from "./lock-screen";
 import { LoginForm } from "./login-form";
 import { getBrand } from "@/lib/brand-server";
+import { ownDoor } from "@/lib/own-door";
 import { getT } from "@/lib/i18n-server";
 import { l } from "@/lib/i18n";
 import { LanguageSwitch } from "@/components/i18n";
@@ -59,12 +60,19 @@ async function LoginBody({
 }) {
   const [{ next, error }, t] = await Promise.all([searchParams, getT()]);
   const message = error && error in ERRORS ? ERRORS[error as keyof typeof ERRORS] : null;
+  // Signed in at another studio's address: the way to their own.
+  const door = error === "other-studio" ? await ownDoor() : null;
   return (
     <div className="mt-6 w-full">
       {message && (
         <p role="alert" className="glass-pop mb-3 rounded-2xl px-3.5 py-2.5 text-center text-[13px] text-white">
-          {brandText(t(message), brand)}
+          {door ? t("Your space is at another address.", "Votre espace est à une autre adresse.") : brandText(t(message), brand)}
         </p>
+      )}
+      {door && (
+        <a href={door} className="glass-tint mb-3 flex h-12 items-center justify-center rounded-full px-5 text-[15px] font-semibold">
+          {t("Go to my space", "Aller à mon espace")}
+        </a>
       )}
       <LoginForm next={next ?? "/"} />
     </div>

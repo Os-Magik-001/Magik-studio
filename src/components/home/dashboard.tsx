@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Clapperboard } from "lucide-react";
 import { displayName, type Role, type Viewer } from "@/lib/auth";
 import { MAGIK } from "@/lib/brand";
-import { getBrand } from "@/lib/brand-server";
+import { getAgency, getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
 import { l, type L } from "@/lib/i18n";
 import { homeData } from "@/lib/home";
@@ -14,6 +14,7 @@ import { clientService, loadDesk } from "@/lib/service/data";
 import { loadFollow } from "@/lib/service/follow-data";
 import { ensureWebsiteNotice } from "@/lib/website";
 import { cx } from "@/components/ui";
+import { FranchisesPanel, MyFranchisePanel } from "@/components/home/franchises";
 import { Greeting } from "@/components/home/greeting";
 import { PipelinesPanel } from "@/components/home/pipelines";
 import { LeadsPanel } from "@/components/home/leads";
@@ -50,6 +51,8 @@ const NAMES: Record<string, L> = {
   report: l("Monthly report", "Rapport du mois"),
   service: l("Client service", "Service client"),
   follow: l("Videos and scripts", "Vidéos et scripts"),
+  franchises: l("Franchises", "Franchises"),
+  franchise: l("My franchise", "Ma franchise"),
   overview: l("Studio overview", "Aperçu du studio"),
   pipelines: l("Each client's pipeline", "Production par client"),
   production: l("Production", "Production"),
@@ -65,9 +68,10 @@ const NAMES: Record<string, L> = {
 // matter for the role, each opening its app.
 export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
   const role = viewer.role;
-  const [data, brand, t, own] = await Promise.all([
+  const [data, brand, agency, t, own] = await Promise.all([
     homeData(viewer),
     getBrand(),
+    getAgency(),
     getT(),
     // A client's desktop has their leads only when one of their Pages brings some.
     role === "client" ? leadsHome(viewer) : null,
@@ -93,7 +97,7 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
   });
   // The line signed under the greeting. "Magic" is Magik's own pun: another studio's clients
   // get a plain one.
-  const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
+  const signature = role !== "client" ? l("Make it happen.", "Passons à l'action.") : brand.slug === MAGIK.slug || brand.under ? l("Let's make magic.", "Faisons de la magie.") : l("Let's make it happen.", "Passons à l'action.");
 
   const panels: { id: string; wide?: boolean; tall?: boolean; node: React.ReactNode }[] = [];
   if (data.client) {
@@ -115,6 +119,17 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
   } else {
     // The managers' desktop: every client's pages with the month's report beside them, then the
     // leads, the calls and each client's pipeline, around the studio's own numbers.
+    // A franchise being set up starts with its own next step.
+    const mine = role === "admin" && (agency.franchise === "setup" || agency.franchise === "active") && {
+      id: "franchise",
+      tall: true,
+      node: (
+        <Suspense fallback={<Loading id="franchise" title={t(NAMES.franchise)} />}>
+          <MyFranchisePanel agencyId={agency.id} />
+        </Suspense>
+      ),
+    };
+    if (mine && agency.franchise === "setup") panels.push(mine);
     if (role === "admin" && shows("analytics"))
       panels.push({
         id: "social",
@@ -141,6 +156,17 @@ export async function HomeDashboard({ viewer }: { viewer: Viewer }) {
         },
       );
     if (data.overview) panels.push({ tall: role === "admin" || role === "seller", id: "overview", node: <OverviewPanel data={data.overview} href={role === "seller" ? "/onboarding" : "/pipeline"} /> });
+    if (mine && agency.franchise === "active") panels.push(mine);
+    if (viewer.platformAdmin)
+      panels.push({
+        id: "franchises",
+        tall: true,
+        node: (
+          <Suspense fallback={<Loading id="franchises" title={t(NAMES.franchises)} />}>
+            <FranchisesPanel />
+          </Suspense>
+        ),
+      });
     // The leads with where each one stands.
     if ((role === "admin" || role === "seller") && shows("crm"))
       panels.push({

@@ -11,7 +11,7 @@ import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 // Tables whose rows may belong to no agency: the catalogue every agency reads.
 const SHARED = new Set(["sound_libraries", "sound_files", "motion_prompts", "reference_library"]);
 // Tables of the platform itself.
-const PLATFORM = new Set(["agencies"]);
+const PLATFORM = new Set(["agencies", "franchises", "franchise_statements", "franchise_lines"]);
 
 type Builder = Record<string, (...args: unknown[]) => unknown>;
 

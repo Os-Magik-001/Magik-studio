@@ -16,6 +16,8 @@ export type Agency = {
   studio: string;
   // Built-in sound sets it may use: studio, freepd, mixkit, incompetech.
   soundSets: string[];
+  // One of the first agency's franchises: it works with the first agency's own skills too.
+  franchise?: boolean;
 };
 
 export const FIRST: Agency = { id: null, slug: "magik", studio: "Magik Studio", soundSets: ["studio", "freepd", "mixkit", "incompetech"] };
@@ -29,11 +31,16 @@ export const currentAgency = (): Agency => store.getStore()?.agency ?? FIRST;
 
 export async function loadAgency(id: string): Promise<Agency> {
   const db = await database();
-  const { data } = await db.from("agencies").select("id, slug, name, brand, sound_sets").eq("id", id).maybeSingle();
+  const { data } = await db.from("agencies").select("id, slug, name, brand, sound_sets, franchises(status)").eq("id", id).maybeSingle();
   if (!data) throw new Error("This job's agency no longer exists.");
-  const brand = (data.brand ?? {}) as { studio?: unknown };
+  const brand = (data.brand ?? {}) as { studio?: unknown; under?: unknown };
+  const franchise = !!data.franchises && data.franchises.status !== "ended";
+  // Under the first agency's name: "Magik Two Fennec" (src/lib/brand.ts, underName).
+  if (brand.under === true && data.slug !== FIRST.slug) {
+    return { id: data.id, slug: data.slug, studio: /magik/i.test(data.name) ? data.name : `Magik ${data.name}`, soundSets: data.sound_sets, franchise };
+  }
   const studio = typeof brand.studio === "string" && brand.studio.trim() ? brand.studio.trim() : data.slug === FIRST.slug ? FIRST.studio : data.name;
-  return { id: data.id, slug: data.slug, studio, soundSets: data.sound_sets };
+  return { id: data.id, slug: data.slug, studio, soundSets: data.sound_sets, franchise };
 }
 
 // The agents' instructions are written for the first agency; another agency's agents work under

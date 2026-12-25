@@ -35,9 +35,11 @@ export const getViewer = cache(async (): Promise<Viewer> => {
   if (!profile) redirect("/login?error=no-profile");
   // An account opens its own studio's address only: the server reads the rows of the agency the
   // address belongs to, never another one's.
-  if (profile.agency_id !== (await getAgency()).id) redirect("/login?error=other-studio");
-  // A paused account can't use the app until a studio manager resumes it.
-  if (profile.paused_at) redirect("/paused");
+  const agency = await getAgency();
+  if (profile.agency_id !== agency.id) redirect("/login?error=other-studio");
+  // A paused account can't use the app until a studio manager resumes it, nor anybody of a studio
+  // whose access is on hold.
+  if (profile.paused_at || agency.paused) redirect("/paused");
 
   return {
     id: profile.id,

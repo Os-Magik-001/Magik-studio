@@ -1,5 +1,5 @@
 import "server-only";
-import type { Db } from "@/lib/supabase/admin";
+import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 import { removePictures } from "@/lib/analytics/pictures";
 import { removeClientPicture } from "@/lib/client-pictures";
 import { recordingsOf, removeRecordings } from "@/lib/phone/copies";
@@ -97,10 +97,22 @@ export async function removeVideo(db: Db, videoId: string): Promise<boolean> {
   return true;
 }
 
+// Whether another agency has invoices or contracts for this client (the database refuses their
+// deletion then; asked first, before anything goes).
+async function soldElsewhere(clientId: string): Promise<boolean> {
+  const db = createPlatformClient();
+  const { data: client } = await db.from("clients").select("agency_id").eq("id", clientId).maybeSingle();
+  if (!client) return false;
+  const counts = await Promise.all((["invoices", "contracts"] as const).map((table) => db.from(table).select("id", { count: "exact", head: true }).eq("client_id", clientId).neq("agency_id", client.agency_id)));
+  return counts.some((c) => !!c.count);
+}
+
 // A client, with everything in their folder: videos, films, brand, invoices, contracts and their
 // people's sign-ins. Leads, referrals and the usage counts stay, no longer tied to a client.
 // Gives back what went, so the windows showing it can close.
-export async function removeClient(db: Db, clientId: string): Promise<{ gone: string[] } | { stuck: "person" | "client" }> {
+export async function removeClient(db: Db, clientId: string): Promise<{ gone: string[] } | { stuck: "person" | "client" | "sold" }> {
+  // A client Magik handed over: what it sold them hangs from them too, and stays its own.
+  if (await soldElsewhere(clientId)) return { stuck: "sold" };
   const [{ data: people }, { data: videos }, { data: films }, { data: pages }, { data: pictured }] = await Promise.all([
     db.from("profiles").select("id").eq("client_id", clientId),
     db.from("videos").select("id").eq("client_id", clientId),
@@ -148,9 +160,10 @@ export async function removeLead(db: Db, leadId: string): Promise<boolean> {
   return true;
 }
 
-// How much each client's folder holds, said before it is deleted.
-export async function clientHolds(db: Db, clientId?: string): Promise<Map<string, ClientHolds>> {
-  const all = db.from("clients").select("id, videos(count), invoices(count), contracts(count), people:profiles!profiles_client_id_fkey(count)");
+// How much each client's folder holds, said before it is deleted. Of a client who changed studio,
+// only the invoices and contracts of this one.
+export async function clientHolds(db: Db, agencyId: string, clientId?: string): Promise<Map<string, ClientHolds>> {
+  const all = db.from("clients").select("id, videos(count), invoices(count), contracts(count), people:profiles!profiles_client_id_fkey(count)").eq("invoices.agency_id", agencyId).eq("contracts.agency_id", agencyId);
   const { data } = await (clientId ? all.eq("id", clientId) : all);
   const n = (rows: { count: number }[]) => rows[0]?.count ?? 0;
   return new Map((data ?? []).map((c) => [c.id, { videos: n(c.videos), invoices: n(c.invoices), contracts: n(c.contracts), people: n(c.people) }]));

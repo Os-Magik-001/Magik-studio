@@ -43,6 +43,7 @@ const nextConfig: NextConfig = {
     "/*": ["./engine/skills/**/SKILL.md"],
     "/scripts/*/pdf": ["./src/assets/fonts/*.ttf"],
     "/account/agencies": ["./src/assets/library-starter/*.jpg"],
+    "/franchises/new": ["./src/assets/library-starter/*.jpg"],
   },
   turbopack: {
     rules: {

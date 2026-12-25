@@ -37,6 +37,8 @@ export type Brand = {
   // A videographer and booked shoots. Off: the studio films itself, so a video goes from its
   // approved script straight to its footage (no shoot to schedule, no videographer to pick).
   crew: boolean;
+  // A franchise that works under the first studio's name, logos and colours.
+  under: boolean;
 };
 
 export const MAGIK: Brand = {
@@ -59,6 +61,7 @@ export const MAGIK: Brand = {
   look: "classic",
   hiddenApps: [],
   crew: true,
+  under: false,
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -83,14 +86,24 @@ export const BrandRecord = z
     look: z.enum(["classic", "simple", "glass"]),
     hiddenApps: z.array(z.string().regex(/^[a-z-]{1,30}$/)).max(30),
     crew: z.boolean(),
+    under: z.boolean(),
   })
   .partial();
 
+// A franchise's name under the first studio's: "Magik Two Fennec".
+export const underName = (name: string, house: Brand = MAGIK) => (name.toLowerCase().includes(house.short.toLowerCase()) ? name : `${house.short} ${name}`);
+
+// Whether an agency's record says it works under the first studio's name.
+export const isUnder = (agency: { slug: string; brand: unknown }) => agency.slug !== MAGIK.slug && BrandRecord.safeParse(agency.brand ?? {}).data?.under === true;
+
 // An agency's brand: its record over plain defaults built from its name. The first agency keeps
-// Magik's own brand underneath.
-export function brandFrom(agency: { slug: string; name: string; brand: unknown }): Brand {
+// Magik's own brand underneath, and a franchise under its name takes that brand whole (`house`),
+// but for how its own desktop is set. What the franchise's record says stays there, for the day it
+// goes back to its own name.
+export function brandFrom(agency: { slug: string; name: string; brand: unknown }, house: Brand = MAGIK): Brand {
   const parsed = BrandRecord.safeParse(agency.brand ?? {});
   const set = parsed.success ? parsed.data : {};
+  if (isUnder(agency)) return { ...house, slug: agency.slug, studio: underName(agency.name, house), look: set.look ?? house.look, hiddenApps: set.hiddenApps ?? [], crew: set.crew ?? true, under: true };
   const base: Brand =
     agency.slug === MAGIK.slug
       ? MAGIK
@@ -110,8 +123,9 @@ export function brandFrom(agency: { slug: string; name: string; brand: unknown }
           look: "classic",
           hiddenApps: [],
           crew: true,
+          under: false,
         };
-  return { ...base, ...set, slug: agency.slug, logos: { ...base.logos, ...set.logos } };
+  return { ...base, ...set, slug: agency.slug, under: false, logos: { ...base.logos, ...set.logos } };
 }
 
 const channels = (hex: string) => {

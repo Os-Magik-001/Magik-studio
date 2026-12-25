@@ -2,7 +2,7 @@ import { clientTitle } from "@/lib/titles";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PenTool, Phone } from "lucide-react";
+import { ChevronRight, PenTool, Phone } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
@@ -39,6 +39,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { WindowPage } from "@/components/desktop/window-page";
 import { AccessActions, WebsiteForm } from "./access-forms";
 import { getBrand } from "@/lib/brand-server";
+import { openFranchises } from "@/lib/franchise/data";
 import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
@@ -56,7 +57,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
   const supabase = await createClient();
   const { data: client } = await supabase
     .from("clients")
-    .select("id, name, revision_limit, site_status, site_url, site_admin_url, instagram, picture_handle, picture_at, picture_asked_at")
+    .select("id, name, revision_limit, site_status, site_url, site_admin_url, instagram, picture_handle, picture_at, picture_asked_at, from_agency_id")
     .eq("id", clientId)
     .maybeSingle();
   if (!client) notFound();
@@ -80,7 +81,7 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
       .order("created_at", { ascending: false }),
     supabase.from("onboardings").select("completed_at").eq("client_id", clientId).maybeSingle(),
     loadInspiration(clientId),
-    viewer.role === "admin" ? agencyDb().then((db) => clientHolds(db, clientId)) : null,
+    viewer.role === "admin" ? agencyDb().then((db) => clientHolds(db, viewer.agencyId, clientId)) : null,
     clientFaces(),
     loadProduction(clientId, viewer),
   ]);
@@ -94,6 +95,8 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
   const { data: logoAsk } = await (await agencyDb()).from("logo_requests").select("note, created_at").eq("client_id", clientId).eq("status", "open").maybeSingle();
   // What was drawn from their idea and didn't suit them: the designer starts from there.
   const drawnLogo = logoAsk ? (await readLogo(clientId, client.name)).spec : null;
+  // The first studio's owner can hand the client over to a franchise.
+  const franchises = viewer.platformAdmin ? await openFranchises() : [];
   const watching = (references ?? []).some((r) => r.status === "queued" || r.status === "running");
 
   return (
@@ -108,10 +111,10 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
             {t("Clients", "Clients")}
           </Link>
         }
-        summary={t(
+        summary={`${client.from_agency_id ? t("Given by Magik · ", "Confié par Magik · ") : ""}${t(
           `${videos?.length ?? 0} videos · ${client.revision_limit} revision rounds per video`,
           `${videos?.length ?? 0} ${(videos?.length ?? 0) <= 1 ? "vidéo" : "vidéos"} · ${client.revision_limit} ${client.revision_limit <= 1 ? "tour" : "tours"} de révision par vidéo`,
-        )}
+        )}`}
         actions={
           <>
             {!brand.hiddenApps.includes("service") && (
@@ -328,6 +331,23 @@ export default async function ClientPage({ params }: { params: Promise<{ clientI
               <div className="p-5">
                 <WebsiteForm clientId={client.id} status={client.site_status} url={client.site_url ?? ""} adminUrl={client.site_admin_url ?? ""} />
               </div>
+            </Card>
+          )}
+
+          {franchises.length > 0 && (
+            <Card>
+              <CardHeader title={t("Hand over to a franchise", "Confier à une franchise")} />
+              <ul className="divide-y divide-line">
+                {franchises.map((f) => (
+                  <li key={f.id}>
+                    <Link href={`/franchises/${f.id}?give=${client.id.replaceAll("-", "")}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-white/[0.04]">
+                      <Avatar name={f.name} />
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink">{[f.name, f.city].filter(Boolean).join(" · ")}</span>
+                      <ChevronRight size={16} className="text-muted" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </Card>
           )}
 

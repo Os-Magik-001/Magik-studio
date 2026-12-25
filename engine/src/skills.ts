@@ -19,7 +19,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { currentAgency } from "./agency.ts";
+import { FIRST, currentAgency } from "./agency.ts";
 
 export type EditStyle = "clean" | "dynamic";
 // The editor plans the cut; the sound designer does the music and effects after it; the researcher
@@ -63,7 +63,7 @@ export function parseSkill(text: string, fallbackName: string): Skill {
 export async function loadSkills(format: string, dir = skillsDir, warn: (msg: string) => void = console.warn, style: EditStyle = "dynamic", request = "", agent: Agent = "editor"): Promise<Skill[]> {
   const asked = request.toLowerCase();
   // A skill kept for one agency (its own clients, its own style) stays out of the others' jobs.
-  const agency = currentAgency().slug;
+  const { slug, franchise } = currentAgency();
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   const skills: Skill[] = [];
   for (const entry of entries.filter((e) => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -72,7 +72,7 @@ export async function loadSkills(format: string, dir = skillsDir, warn: (msg: st
     if (text === null) continue;
     try {
       const skill = parseSkill(text, entry.name);
-      const fits = (skill.style === "any" || skill.style === style) && (!skill.when.length || skill.when.some((w) => asked.includes(w))) && skill.agents.includes(agent) && (!skill.agency.length || skill.agency.includes(agency));
+      const fits = (skill.style === "any" || skill.style === style) && (!skill.when.length || skill.when.some((w) => asked.includes(w))) && skill.agents.includes(agent) && (!skill.agency.length || skill.agency.includes(slug) || (!!franchise && skill.agency.includes(FIRST.slug)));
       if (skill.enabled && fits && (skill.formats === "all" || skill.formats.includes(format))) skills.push(skill);
     } catch (err) {
       warn(`Skipping skill ${entry.name}: ${(err as Error).message}`);

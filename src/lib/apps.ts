@@ -35,6 +35,7 @@ export type AppIconName =
   | "director"
   | "crm"
   | "service"
+  | "franchises"
   | "help";
 
 export type AppDef = {
@@ -50,6 +51,8 @@ export type AppDef = {
   // Roles whose work isn't there: they don't see the app, but its pages still open for them from a
   // link (a manager reading what a client said of a shoot).
   quiet?: Role[];
+  // Only for the platform's owner (the franchises they run), or only in a franchise.
+  only?: "platform" | "franchise";
   // One line for Spotlight.
   hint: L;
   // A shorter name under the Dock's icon, when the name doesn't fit there.
@@ -274,6 +277,29 @@ export const APPS: AppDef[] = [
     size: [1220, 840],
   },
   {
+    id: "franchises",
+    name: l("Franchises", "Franchises"),
+    href: "/franchises",
+    match: ["/franchises"],
+    icon: "franchises",
+    roles: ["admin"],
+    only: "platform",
+    hint: l("Your franchises: what they do, what they bring in and your share", "Vos franchises : leur activité, leurs revenus et votre part"),
+    size: [1240, 880],
+  },
+  {
+    id: "franchise",
+    name: l("My franchise", "Ma franchise"),
+    short: l("Franchise", "Franchise"),
+    href: "/franchise",
+    match: ["/franchise"],
+    icon: "franchises",
+    roles: ["admin"],
+    only: "franchise",
+    hint: l("Your steps, your month and your royalties", "Vos étapes, votre mois et vos redevances"),
+    size: [1180, 880],
+  },
+  {
     id: "team",
     name: l("Team", "Équipe"),
     href: "/team",
@@ -343,7 +369,8 @@ export const HOME: AppDef = {
 export const OPTIONAL_APPS = ["crm", "service", "director", "make", "agents", "analytics", "report", "library", "sounds", "prompts", "shoots", "website", "referrals"];
 
 // The apps a role finds in its Dock and in the search, without the ones its studio has turned off.
-export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !a.quiet?.includes(role) && !hidden.includes(a.id));
+export const appsFor = (role: Role, hidden: string[] = [], is: { platform?: boolean; franchise?: boolean } = {}) =>
+  APPS.filter((a) => a.roles.includes(role) && !a.quiet?.includes(role) && !hidden.includes(a.id) && (!a.only || !!is[a.only]));
 
 export const appById = (id: string) => (id === "home" ? HOME : (APPS.find((a) => a.id === id) ?? null));
 
@@ -388,11 +415,12 @@ const DOCS: { re: RegExp; kind: string; app: (role: Role) => string; size: [numb
   { re: new RegExp(`^/clients/${UUID}(?:/|$)`, "i"), kind: "client", app: () => "clients", size: [1200, 880] },
   { re: new RegExp(`^/onboarding/${UUID}(?:/|$)`, "i"), kind: "onboarding", app: () => "onboarding", size: [1140, 880] },
   { re: new RegExp(`^/director/${UUID}(?:/|$)`, "i"), kind: "film", app: () => "director", size: [1180, 900] },
+  { re: new RegExp(`^/franchises/${UUID}(?:/|$)`, "i"), kind: "franchise", app: () => "franchises", size: [1240, 900] },
 ];
 
 // Pages that aren't apps: they open in a browser tab of their own, or are reached before the
 // desktop (sign-in, the client's setup, a paused account).
-const OUTSIDE = ["/invoices", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/plan", "/book", "/paused"];
+const OUTSIDE = ["/invoices", "/statements", "/scripts", "/setup", "/login", "/join", "/auth", "/api", "/r", "/plan", "/book", "/paused"];
 
 export const isDesktopPath = (pathname: string) => !OUTSIDE.some((p) => owns(p, pathname));
 

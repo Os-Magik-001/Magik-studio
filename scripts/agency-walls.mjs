@@ -17,7 +17,7 @@ const TABLES = [
   "agent_runs", "call_lines", "lead_emails", "lead_messages", "mail_apps", "mail_boxes", "shoot_calendars", "shoot_ratings", "text_cells", "zoho_links", "analytics_accounts", "analytics_apps", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_feeds", "calendar_google", "calendar_google_items", "card_charges", "client_cards",
   "client_inspirations", "client_invites", "client_logos", "client_team", "clients", "comments", "contracts", "credit_ledger", "edit_jobs", "film_sessions", "film_takes", "footage", "help_requests", "invoices",
   "lead_ad_months", "lead_ads", "lead_call_comments", "lead_calls", "lead_sources", "leads", "logo_requests", "meta_leads", "motion_prompts", "notifications", "onboardings", "packs", "phone_calls", "phone_lines", "profiles", "reference_library", "reference_videos", "referrals",
-  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "stripe_links", "studio_settings", "support_calls", "support_requests", "text_agent_leads", "text_agents", "trend_reports", "usage_events", "versions", "videos",
+  "script_revisions", "scripts", "seller_calendars", "shoots", "sound_files", "sound_libraries", "stripe_links", "studio_settings", "support_calls", "support_requests", "text_agent_leads", "text_agents", "thumbnail_jobs", "thumbnails", "trend_reports", "usage_events", "versions", "videos",
 ];
 const SHARED = new Set(["motion_prompts", "reference_library", "sound_libraries", "sound_files"]);
 const PASSWORD = "walls-test-2026";
@@ -143,7 +143,7 @@ await person("support@walls.test", "support");
 const paid = {};
 for (const [agency, client, tag] of [[first, aClient.id, "first"], [second, bClient, "walls"]]) {
   await must(service.from("stripe_links").upsert({ agency_id: agency, secret_key: "walls-keys", live: false }, { onConflict: "agency_id", ignoreDuplicates: true }), "a Stripe link");
-  await must(service.from("client_cards").upsert({ agency_id: agency, client_id: client, live: false }, { onConflict: "client_id,live", ignoreDuplicates: true }), "a card");
+  await must(service.from("client_cards").upsert({ agency_id: agency, client_id: client, live: false }, { onConflict: "agency_id,client_id,live", ignoreDuplicates: true }), "a card");
   const bills = await must(service.from("invoices").select("id").eq("client_id", client).eq("number", `WALLS-${tag}`).limit(1), "an invoice");
   const invoice = bills[0]?.id ?? (await must(service.from("invoices").insert({ agency_id: agency, client_id: client, number: `WALLS-${tag}`, status: "sent", currency: "CAD", subtotal_cents: 100, total_cents: 100 }).select("id").single(), "insert an invoice")).id;
   if (!(await must(service.from("card_charges").select("id").eq("invoice_id", invoice).limit(1), "a charge")).length) await must(service.from("card_charges").insert({ agency_id: agency, client_id: client, invoice_id: invoice, way: "page", status: "cancelled", amount_cents: 100, currency: "cad", live: false, customer_id: "cus_walls" }), "insert a charge");
@@ -390,6 +390,81 @@ for (const [bucket, id, what] of [["brand", aClient.id, "client"], ["footage", a
   await service.storage.from("posts").remove([path]);
   await asSecond.from("clients").update({ picture_handle: "taken.over", picture_asked_at: new Date().toISOString() }).eq("id", aClient.id);
   check((await must(service.from("clients").select("picture_handle").eq("id", aClient.id).single(), "reread")).picture_handle !== "taken.over", "second agency's admin changes the picture of a client of the first");
+}
+
+// ---------------------------------------------------------------- franchises
+
+// What a franchise owes and the hand-over of a client: the server only. A client handed over takes
+// their whole folder, what was sold to them stays, and coming back undoes it.
+console.log("Franchises");
+{
+  // Every table that hangs from a client: it moves with them (public.move_client), or it stays. A
+  // new one is in neither list, and stops here until someone decides. (Of the notifications, the
+  // client's own follow them and the team's stay.)
+  const MOVES = new Set(["agent_runs", "analytics_accounts", "analytics_breakdowns", "analytics_connections", "analytics_days", "analytics_posts", "brand_kits", "brand_questionnaires", "brand_strategies", "calendar_attendees", "calendar_events", "calendar_google_items", "client_inspirations", "client_logos", "comments", "edit_jobs", "film_sessions", "film_takes", "footage", "logo_requests", "onboardings", "profiles", "reference_videos", "script_revisions", "scripts", "shoots", "support_calls", "support_requests", "thumbnail_jobs", "thumbnails", "trend_reports", "versions", "videos"]);
+  const STAYS = new Set(["card_charges", "client_cards", "client_invites", "client_team", "contracts", "credit_ledger", "franchise_lines", "franchise_statements", "funnel_contacts", "invoices", "lead_ads", "lead_sources", "leads", "meta_leads", "motion_prompts", "notifications", "phone_calls", "reference_library", "referrals", "shoot_ratings", "usage_events"]);
+  const { definitions } = await (await fetch(`${url}/rest/v1/`, { headers: { apikey: secret, authorization: `Bearer ${secret}` } })).json();
+  for (const [table, { properties }] of Object.entries(definitions)) {
+    if (!properties.agency_id || table === "clients") continue;
+    const from = Object.values(properties).flatMap((p) => p.description?.match(/<fk table='(clients|videos|versions|film_sessions|analytics_accounts|analytics_connections|calendar_events)'/)?.[1] ?? []);
+    if (from.length) check(MOVES.has(table) || STAYS.has(table), `${table} hangs from ${[...new Set(from)].join(", ")}`, "decide in move_client whether it moves with a client, then list it here");
+  }
+
+  for (const [who, c] of [["second agency's admin", asSecond], ["first agency's admin", asFirst], ["second agency's client", asSecondClient]]) {
+    for (const table of ["franchises", "franchise_statements", "franchise_lines"]) check(!!(await c.from(table).select("*").limit(1)).error, `${who} reads ${table}`);
+    check(!!(await c.from("franchises").insert({ agency_id: second, share: 0 })).error, `${who} makes a franchise`);
+    check(!!(await c.from("franchise_statements").update({ paid_at: new Date().toISOString() }).eq("agency_id", second)).error, `${who} says a statement was paid`);
+    check(!!(await c.rpc("move_client", { p_client: aClient.id, p_to: second })).error, `${who} moves a client`);
+    check(!!(await c.rpc("close_franchise_month", { p_agency: second, p_month: "2026-01-01" })).error, `${who} closes a month`);
+    check(!!(await c.rpc("franchise_figures", { p_agencies: [first, second] })).error, `${who} reads a franchise's figures`);
+    check(!!(await c.rpc("last_seen", { p_agencies: [first, second] })).error, `${who} reads who was in last`);
+  }
+  await asSecond.from("clients").update({ from_agency_id: first }).eq("id", bClient);
+  check((await must(service.from("clients").select("from_agency_id").eq("id", bClient).single(), "reread")).from_agency_id === null, "a manager says a client was given by the first agency");
+
+  const magik = (await must(service.from("agencies").select("id").eq("slug", "magik").single(), "magik")).id;
+  const before = await must(service.from("franchises").select("agency_id").eq("agency_id", second), "a franchise");
+  if (first === magik && !before.length) {
+    const row = async (table, values) => (await must(service.from(table).insert(values).select("*").single(), `insert ${table}`));
+    const client = (await row("clients", { agency_id: first, name: "Walls Moving Client" })).id;
+    check(!!(await service.rpc("move_client", { p_client: client, p_to: second })).error, "a client moves to an agency that isn't a franchise");
+    await must(service.from("franchises").insert({ agency_id: second, share: 30, status: "active", starts_on: "2026-01-01", launched_at: new Date().toISOString() }), "a franchise");
+    const email = `moving-${Date.now()}@walls.test`;
+    const who = (await must(service.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true }), "a person")).user.id;
+    await must(service.from("profiles").upsert({ id: who, email, role: "client", agency_id: first, client_id: client }), "their profile");
+    const video = (await row("videos", { agency_id: first, client_id: client, title: "Walls moving video" })).id;
+    const version = (await row("versions", { agency_id: first, video_id: video, number: 1 }).catch(() => null))?.id;
+    await row("scripts", { agency_id: first, video_id: video }).catch(() => null);
+    await row("client_inspirations", { agency_id: first, client_id: client, kind: "creator", url: "https://example.test/walls" }).catch(() => null);
+    const bill = (await row("invoices", { agency_id: first, client_id: client, number: `WALLS-move-${Date.now()}`, status: "sent", currency: "CAD", subtotal_cents: 100, total_cents: 100 })).id;
+    const asMoving = await signIn(email, PASSWORD);
+
+    const mine = async (c, table, id) => ((await c.from(table).select("id").eq("id", id)).data ?? []).length === 1;
+    await must(service.rpc("move_client", { p_client: client, p_to: second }), "hand a client over");
+    for (const [table, id] of [["clients", client], ["profiles", who], ["videos", video], ...(version ? [["versions", version]] : [])]) {
+      check(await mine(asSecond, table, id), `the franchise doesn't see the ${table} of a client it was given`);
+      check(!(await mine(asFirst, table, id)), `the first agency's admin still reads the ${table} of a client handed over`);
+      check((await must(service.from(table).select("agency_id").eq("id", id).single(), "reread")).agency_id === second, `${table} stayed behind`);
+    }
+    for (const table of MOVES) {
+      const key = definitions[table]?.properties.client_id ? ["client_id", client] : definitions[table]?.properties.video_id ? ["video_id", video] : null;
+      if (key) check(!(await must(service.from(table).select("agency_id").eq(...key).neq("agency_id", second), `reread ${table}`)).length, `${table} stayed behind`);
+    }
+    await asSecond.from("clients").update({ from_agency_id: null, given_at: null }).eq("id", client);
+    check((await must(service.from("clients").select("from_agency_id").eq("id", client).single(), "reread")).from_agency_id === first, "a franchise's manager erases who gave them a client");
+    check(await mine(asFirst, "invoices", bill), "the first agency lost its invoice with the client");
+    check(!(await mine(asSecond, "invoices", bill)), "the franchise reads the first agency's invoice");
+    check(await mine(asMoving, "videos", video), "the client handed over lost their videos");
+    check(!((await asMoving.from("packs").select("agency_id")).data ?? []).some((p) => p.agency_id !== second), "the client handed over reads the packs of the agency they left");
+    check(!!(await service.from("clients").delete().eq("id", client)).error, "deleting the client deletes another agency's invoice");
+
+    await must(service.rpc("move_client", { p_client: client, p_to: first }), "take the client back");
+    check(await mine(asFirst, "videos", video), "the first agency doesn't see the videos of a client it took back");
+    check(!(await mine(asSecond, "videos", video)), "the franchise still reads the videos of a client taken back");
+    await service.auth.admin.deleteUser(who);
+    await must(service.from("clients").delete().eq("id", client), "delete the moved client");
+    await must(service.from("franchises").delete().eq("agency_id", second), "delete the franchise");
+  } else console.log("  (the hand-over is only tried from magik, to an agency that isn't a franchise yet)");
 }
 
 // ---------------------------------------------------------------- numbering

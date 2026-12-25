@@ -1,4 +1,4 @@
-import { APPS } from "@/lib/apps";
+import { appsFor } from "@/lib/apps";
 import type { Role } from "@/lib/auth";
 import { brandText, type Brand } from "@/lib/brand";
 import { translator, type Lang } from "@/lib/i18n";
@@ -247,6 +247,8 @@ const DETAILS: Record<string, string> = {
   shoots: "Every shoot with its date, place and videos; press a video for its script and shot list. Hand over the footage opens one page per video: its Drive folder link or its files, then That's all for this video. A Drive folder of the whole day, with one folder per video, can be sorted in one go. After a shoot, the client is asked how it went (on time or not, then stars); managers read the answers in Shoots, Ratings.",
   brand: "Your logo, your colours and fonts, and your answers to the brand questions. No logo yet? Describe your idea: one logo is drawn for you, and Ask the design team hands it to a designer.",
   website: "Your website made with {short} opens right here when it's live. While it's being built you'll see that; if you don't have one with {short} yet, ask the studio from Help.",
+  franchises: "Every franchise on one page: what it was paid this month, {short}'s share, its clients, its videos and when its people were last in, with what needs you first. New franchise makes one in a few minutes (its name, its contact, its share and its web address), and a studio that is already here can become one. Open a franchise to follow its set-up step by step (the file, the contract, the web address, the link; then its account, its signature, its business, its packs, its payments and its team), hand it clients or take one back, read its month and its latest activity, and see its statements: each month that ends makes one with {short}'s share, press Received once the money is in. Its settings hold the share, the look, the contract and Pause its access. End the franchise is there too, once the clients you gave it are back.",
+  franchise: "Your franchise on one page. Until it is launched, it shows your next step with one button. After that, it shows what your clients paid this month, Magik's share, and one statement for each month that ended: open it to print it, pay it, then press I paid it. The clients Magik gave you are listed there, and your contract stays there.",
   team: "Everyone who uses {product}, with their role. Manage on a row lets you set a new password, pause the account (they can't sign in until you resume it) or delete it for good (their work stays).",
   referrals: "Your referral link and your credits: share the link with a business that needs videos; when they sign with {short}, you earn credits.",
   notifications: "The bell in the menu bar: new versions, comments, approvals and answers from the studio. Click one to open it, or mark everything as read.",
@@ -287,19 +289,50 @@ const ROLE_NAMES: Record<Role, string> = {
 export const roleName = (role: Role) => ROLE_NAMES[role];
 
 // The questions for one role, in the studio's own names and the viewer's language (Help window).
-const entries = (role: Role, brand: Brand, lang: Lang = "en") => (lang === "fr" ? FAQ_FR : FAQ)[role].filter(([, , about]) => about !== "shoots" || (brand.crew && !brand.hiddenApps.includes("shoots")));
-export const faqFor = (role: Role, brand: Brand, lang: Lang = "en"): QA[] => entries(role, brand, lang).map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
+// Who is asking, beyond their role: the platform's owner, or someone of a franchise.
+type Is = { platform?: boolean; franchise?: boolean };
+
+// What only they ask, before the questions of their role.
+const HOUSE_FAQ: Record<Lang, QA[]> = {
+  en: [
+    ["How do I open a new franchise?", "Franchises, then the plus at the top: its name, who runs it, your share and its web address. Send its link: it opens its account, signs its contract and sets up its business, and you follow each step. Launch opens everything."],
+    ["How do I hand a client to a franchise?", "Open the franchise, Clients, then Hand over clients. The client moves with everything (videos, brand, access) and signs in at the franchise's address with the same password. Take back undoes it, at the same place."],
+    ["How do I get my share from a franchise?", "On the 1st, each franchise gets a statement for the month that ended: your share of what its clients paid, before taxes. Open the franchise, Statements, and press Received once the money is in."],
+  ],
+  fr: [
+    ["Comment ouvrir une nouvelle franchise ?", "Franchises, puis le plus en haut : son nom, qui la dirige, votre part et son adresse web. Envoyez-lui son lien : elle ouvre son compte, signe son contrat et prépare son entreprise, et vous suivez chaque étape. Le lancement ouvre tout."],
+    ["Comment confier un client à une franchise ?", "Ouvrez la franchise, Clients, puis Confier des clients. Le client part avec tout (vidéos, marque, accès) et se connecte à l'adresse de la franchise avec le même mot de passe. Reprendre le ramène, au même endroit."],
+    ["Comment recevoir ma part d'une franchise ?", "Le 1er, chaque franchise reçoit un relevé du mois terminé : votre part de ce que ses clients ont payé, avant taxes. Ouvrez la franchise, Relevés, et appuyez sur Reçu quand l'argent est arrivé."],
+  ],
+};
+const FRANCHISE_FAQ: Record<Lang, QA[]> = {
+  en: [
+    ["How do I pay my franchise statement?", "My franchise, Statements: each month that ended has one, with the clients' payments it counts. Open it for how to pay Magik, pay it, then press I paid it."],
+    ["Which clients count in Magik's share?", "All of them: yours and those Magik gave you. The share is on what they paid during the month, before taxes."],
+  ],
+  fr: [
+    ["Comment payer mon relevé de franchise ?", "Ma franchise, Relevés : chaque mois terminé a le sien, avec les paiements de clients qu'il compte. Ouvrez-le pour savoir comment payer Magik, payez-le, puis appuyez sur J'ai payé."],
+    ["Quels clients comptent dans la part de Magik ?", "Tous : les vôtres et ceux que Magik vous a confiés. La part se calcule sur ce qu'ils ont payé pendant le mois, avant taxes."],
+  ],
+};
+
+const entries = (role: Role, brand: Brand, lang: Lang = "en", is: Is = {}): Entry[] => [
+  ...(is.platform ? HOUSE_FAQ[lang] : []),
+  ...(is.franchise && role === "admin" ? FRANCHISE_FAQ[lang] : []),
+  ...(lang === "fr" ? FAQ_FR : FAQ)[role].filter(([, , about]) => about !== "shoots" || (brand.crew && !brand.hiddenApps.includes("shoots"))),
+];
+export const faqFor = (role: Role, brand: Brand, lang: Lang = "en", is: Is = {}): QA[] => entries(role, brand, lang, is).map(([q, a]) => [brandText(q, brand), brandText(a, brand)]);
 
 // The apps a role has in front of them.
-const seen = (role: Role) => APPS.filter((a) => a.id !== "home" && a.roles.includes(role) && !a.quiet?.includes(role));
+const seen = (role: Role, is: Is) => appsFor(role, [], is);
 
 // Everything Motchi knows, for one role: only that role's apps and answers.
-export function guideFor(role: Role, brand: Brand): string {
-  return brandText(guideText(role, brand), brand);
+export function guideFor(role: Role, brand: Brand, is: Is = {}): string {
+  return brandText(guideText(role, brand, is), brand);
 }
 
-function guideText(role: Role, brand: Brand): string {
-  const apps = seen(role);
+function guideText(role: Role, brand: Brand, is: Is): string {
+  const apps = seen(role, is);
   return [
     "# {product}",
     `{product} is the workspace of {studio}${brand.parent ? `, the content studio of ${brand.parent}` : ""}. Clients follow their videos from the script to the day they're posted, review and approve them; the studio team plans, shoots, edits and delivers them. It looks and works like a Mac desktop: a menu bar at the top, a Dock at the bottom, and every app in its own window.`,
@@ -312,7 +345,7 @@ function guideText(role: Role, brand: Brand): string {
       .map((s) => `- ${s.label} (in French: ${s.fr[0]}): ${s.text}.`)
       .join("\n"),
     "## Questions people ask",
-    entries(role, brand).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n"),
+    entries(role, brand, "en", is).map(([q, a]) => `Q: ${q}\nA: ${a}`).join("\n\n"),
   ].join("\n\n");
 }
 
@@ -323,7 +356,7 @@ const SAME: Record<string, string> = {
   publication: "posting", publier: "posting", publiee: "posting", publie: "posting", poste: "posting", post: "posting", posted: "posting", quand: "when", passe: "password", facture: "invoice",
   carte: "card", payer: "pay", paiement: "pay", paiements: "pay", payment: "pay", payments: "pay", prelever: "charge", prelevement: "charge", prelevements: "charge",
   contrat: "contract", parrainage: "referral", parrain: "referral", referrals: "referral", credits: "credit", equipe: "team", supprimer: "delete",
-  effacer: "delete", approuver: "approve", valider: "approve", modification: "change", changement: "change", changer: "change", modifier: "change",
+  effacer: "delete", releve: "statement", releves: "statement", confier: "hand", approuver: "approve", valider: "approve", modification: "change", changement: "change", changer: "change", modifier: "change",
   tournage: "shoot", tournages: "shoot", rechercher: "search", recherche: "search", chercher: "search", aide: "help", reglage: "settings",
   reglages: "settings", parametre: "settings", parametres: "settings", apparence: "appearance", notification: "notification", mettre: "",
   pause: "pause", suspendre: "pause", nouveau: "new", nouvelle: "new", demarrer: "start", commencer: "start", lien: "link", logo: "logo",
@@ -347,27 +380,27 @@ const terms = (text: string) =>
 // What Motchi never talks about, whatever the guide says.
 const PRIVATE = /\b(api|secrets?|tokens?|database|bases? de donn\w*|env|environment|environnement|supabase|vercel|anthropic|claude|apify|servers?|serveurs?|source code|code source|cl[eé]s?)\b/i;
 
-export function answerFromGuide(role: Role, question: string, brand: Brand, lang: Lang = "en"): string {
-  return brandText(answerText(role, question, brand, lang), brand);
+export function answerFromGuide(role: Role, question: string, brand: Brand, lang: Lang = "en", is: Is = {}): string {
+  return brandText(answerText(role, question, brand, lang, is), brand);
 }
 
 // What he can answer with, in one language: the text, and the words that lead to it.
 type Passage = { text: string; words: Set<string>; boost: Set<string> };
 
-function passagesIn(lang: Lang, role: Role, brand: Brand): Passage[] {
+function passagesIn(lang: Lang, role: Role, brand: Brand, is: Is): Passage[] {
   const settings = SETTINGS.filter((s) => !s.roles || s.roles.includes(role));
-  const questions = entries(role, brand, lang).map(([q, a]) => ({ text: a, words: new Set(terms(`${q} ${a}`)), boost: new Set(terms(q)) }));
+  const questions = entries(role, brand, lang, is).map(([q, a]) => ({ text: a, words: new Set(terms(`${q} ${a}`)), boost: new Set(terms(q)) }));
   if (lang === "fr") {
     return [
       ...questions,
-      ...seen(role).map((a) => ({ text: `**${a.name.fr}** : ${a.hint.fr}.`, words: new Set(terms(`${a.name.fr} ${a.hint.fr} ${a.name.en}`)), boost: new Set(terms(`${a.name.fr} ${a.name.en}`)) })),
+      ...seen(role, is).map((a) => ({ text: `**${a.name.fr}** : ${a.hint.fr}.`, words: new Set(terms(`${a.name.fr} ${a.hint.fr} ${a.name.en}`)), boost: new Set(terms(`${a.name.fr} ${a.name.en}`)) })),
       ...Object.values(TIPS_FR).map((text) => ({ text, words: new Set(terms(text)), boost: new Set<string>() })),
       ...settings.map(({ fr: [label, text], label: en }) => ({ text: `**Réglages, ${label}** : ${text}.`, words: new Set(terms(`réglages ${label} ${text}`)), boost: new Set(terms(`${label} ${en}`)) })),
     ];
   }
   return [
     ...questions,
-    ...seen(role).map((a) => {
+    ...seen(role, is).map((a) => {
       const text = `**${a.name.en}**: ${a.hint.en}.${DETAILS[a.id] ? ` ${DETAILS[a.id]}` : ""}`;
       return { text, words: new Set(terms(`${a.name.en} ${text}`)), boost: new Set(terms(a.name.en)) };
     }),
@@ -377,11 +410,11 @@ function passagesIn(lang: Lang, role: Role, brand: Brand): Passage[] {
   ];
 }
 
-function answerText(role: Role, question: string, brand: Brand, lang: Lang): string {
+function answerText(role: Role, question: string, brand: Brand, lang: Lang, is: Is): string {
   const t = translator(lang);
   if (PRIVATE.test(question)) return t("That's private to the studio, so I can't share it. I'm here to help with how {product} works: ask me about your apps, your windows or your settings.", "C'est privé au studio, je ne peux pas le partager. Je suis là pour vous aider avec {product} : parlez-moi de vos apps, de vos fenêtres ou de vos réglages.");
   const asked = new Set(terms(question));
-  const scored = passagesIn(lang, role, brand)
+  const scored = passagesIn(lang, role, brand, is)
     .map((p) => ({ text: p.text, score: [...asked].reduce((n, w) => n + (p.words.has(w) ? 1 + (p.boost.has(w) ? 0.6 : 0) + (w.length > 6 ? 0.3 : 0) : 0), 0) }))
     .filter((p) => p.score >= 1)
     .sort((a, b) => b.score - a.score);

@@ -85,7 +85,7 @@ export async function customerOf(db: Db, link: StripeLink, payer: Payer): Promis
     logged("customer", made);
     return null;
   }
-  await db.from("client_cards").upsert({ client_id: payer.clientId, live: link.live }, { onConflict: "client_id,live", ignoreDuplicates: true });
+  await db.from("client_cards").upsert({ client_id: payer.clientId, live: link.live }, { onConflict: "agency_id,client_id,live", ignoreDuplicates: true });
   await db.from("client_cards").update({ customer_id: made.body.id }).eq("client_id", payer.clientId).eq("live", link.live).is("customer_id", null);
   // Two windows at once: whoever was written first stays.
   return (await cardRow(db, payer.clientId, link.live))?.customer_id ?? null;
@@ -234,7 +234,7 @@ export async function askForCard(agencyId: string, clientId: string): Promise<L 
   const link = await stripeLink(agencyId);
   const db = scopedClient(agencyId);
   if (!link || !(await nameOf(db, clientId))) return l("Client not found.", "Client introuvable.");
-  await db.from("client_cards").upsert({ client_id: clientId, live: link.live }, { onConflict: "client_id,live", ignoreDuplicates: true });
+  await db.from("client_cards").upsert({ client_id: clientId, live: link.live }, { onConflict: "agency_id,client_id,live", ignoreDuplicates: true });
   const { error } = await db.from("client_cards").update({ asked_at: new Date().toISOString() }).eq("client_id", clientId).eq("live", link.live);
   if (error) return l("Couldn't ask. Try again.", "Impossible d'envoyer la demande. Réessayez.");
   // Asked after it was passed over in the setup: it is asked there again.

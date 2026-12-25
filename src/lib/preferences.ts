@@ -54,7 +54,7 @@ export function categoryOf(kind: string): NotificationCategory {
   if (kind.startsWith("lead") || kind.startsWith("crm")) return "leads";
   if (kind.startsWith("support")) return "support";
   if (kind.startsWith("referral") || kind.startsWith("credit")) return "referrals";
-  if (kind.startsWith("help") || kind.startsWith("website") || kind.startsWith("account")) return "studio";
+  if (kind.startsWith("help") || kind.startsWith("website") || kind.startsWith("account") || kind.startsWith("franchise")) return "studio";
   if (["production", "strategy", "plan", "design", "music", "sfx", "logos", "logo_request", "logo_ready", "adapt"].includes(kind)) return "production";
   return "videos";
 }

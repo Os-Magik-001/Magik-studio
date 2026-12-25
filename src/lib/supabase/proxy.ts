@@ -13,7 +13,9 @@ import { NextResponse, type NextRequest } from "next/server";
 // /api/crm/leads reads the new leads of the Meta ads on a timer, which carries its own secret.
 // /api/pay/hook is where Stripe says how a payment went, signed; /api/pay/due is the payments' timer.
 // /api/phone/<step> is where the phone provider asks what to do with a call; it signs each one.
-const PUBLIC_PATHS = ["/manifest.webmanifest", "/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan", "/book/", "/api/connect/", "/api/analytics/sync", "/api/crm/leads", "/api/phone/", "/api/pay/hook", "/api/pay/due"];
+// /api/franchises/hello says which studio an address opens (proved, not told); /api/franchises/close
+// is the franchises' monthly timer.
+const PUBLIC_PATHS = ["/manifest.webmanifest", "/login", "/auth", "/join", "/api/agents/work", "/api/calendar/", "/r/", "/plan", "/book/", "/api/connect/", "/api/analytics/sync", "/api/crm/leads", "/api/phone/", "/api/pay/hook", "/api/pay/due", "/api/franchises/"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

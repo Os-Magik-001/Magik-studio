@@ -21,8 +21,8 @@ export default async function ClientsPage() {
   const supabase = await createClient();
   const manager = viewer.role === "admin";
   const [{ data: clients }, holds, faces] = await Promise.all([
-    supabase.from("clients").select("id, name, videos(id, status)").order("name"),
-    manager ? agencyDb().then((db) => clientHolds(db)) : null,
+    supabase.from("clients").select("id, name, from_agency_id, videos(id, status)").order("name"),
+    manager ? agencyDb().then((db) => clientHolds(db, viewer.agencyId)) : null,
     clientFaces(),
   ]);
 
@@ -47,6 +47,7 @@ export default async function ClientsPage() {
                 face: faces.get(c.id) ?? null,
                 open: c.videos.filter((v) => v.status !== "delivered").length,
                 review: c.videos.filter((v) => v.status === "client_review").length,
+                given: !!c.from_agency_id,
                 holds: holds?.get(c.id) ?? null,
               }))}
             />
