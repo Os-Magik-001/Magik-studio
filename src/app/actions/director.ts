@@ -9,6 +9,7 @@ import type { Json } from "@/lib/database.types";
 import { requireRole } from "@/lib/auth";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { filmViewer, findSession, keptByShot, scriptPlanFor, takesOf, visibleVideo } from "@/lib/director/access";
 import { clipName, makePlan, storyById, swapShot } from "@/lib/director/plan";
@@ -195,7 +196,7 @@ export async function finishSession(sessionId: string): Promise<ActionResult> {
   const { error } = await db.from("film_sessions").update({ status: "done", finished_at: new Date().toISOString() }).eq("id", session.id).eq("status", "filming");
   if (error) return fail(t("Couldn't finish the film.", "Impossible de terminer le tournage."));
   const { data: team } = await db.from("profiles").select("id").in("role", ["admin", "editor"]).is("paused_at", null);
-  await deliver((team ?? []).filter((p) => p.id !== viewer.id).map((p) => ({ user_id: p.id, kind: "film_ready", title: `Footage ready: ${session.title}`, body: `${kept.size} clips, checked and sorted by beat and place.` }))).catch(() => null);
+  await deliver((team ?? []).filter((p) => p.id !== viewer.id).map((p) => ({ user_id: p.id, kind: "film_ready", title: l(`Footage ready: ${session.title}`, `Images prêtes : ${session.title}`), body: l(`${kept.size} clips, checked and sorted by beat and place.`, `${kept.size} clips vérifiés, classés par moment et par lieu.`) }))).catch(() => null);
   refresh();
   return { ok: true };
 }

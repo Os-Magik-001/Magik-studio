@@ -322,7 +322,7 @@ export async function readScript(name: string, bytes: Uint8Array): Promise<strin
   }
   if (text.length > MAX_CHARS) {
     const n = text.length.toLocaleString(localeOf(t.lang));
-    throw new ScriptFileError(t(`This file holds ${n} characters of text, more than a script. Is it the right file?`, `Ce fichier contient ${n} caractères de texte, plus qu'un script. Est-ce le bon fichier?`));
+    throw new ScriptFileError(t(`This file holds ${n} characters of text, more than a script. Is it the right file?`, `Ce fichier contient ${n} caractères de texte, plus qu'un script. Est-ce le bon fichier ?`));
   }
   return text;
 }

@@ -559,11 +559,11 @@ export type QuizPack = { id: string; name: string; priceCents: number; monthly: 
 const BUDGET: Record<string, number> = { none: 0, under500: 499, "500to1500": 1500, "1500to3000": 3000, "3000to6000": 6000, over6000: Infinity };
 // The middle of each revenue range, in dollars a year.
 const REVENUE: Record<string, number> = { under100: 60_000, "100to250": 175_000, "250to500": 375_000, "500to1m": 750_000, "1mto5m": 2_500_000, over5m: 7_000_000 };
-const START: Record<string, [number, string]> = {
-  now: [15, "Wants to start as soon as possible"],
-  month: [12, "Wants to start within a month"],
-  quarter: [6, "Wants to start in two or three months"],
-  looking: [0, "Only looking for now"],
+const START: Record<string, [number, L]> = {
+  now: [15, l("Wants to start as soon as possible", "Veut commencer dès que possible")],
+  month: [12, l("Wants to start within a month", "Veut commencer d'ici un mois")],
+  quarter: [6, l("Wants to start in two or three months", "Veut commencer dans deux ou trois mois")],
+  looking: [0, l("Only looking for now", "Regarde seulement pour l'instant")],
 };
 // How directly the studio's work lifts each brake, out of 10.
 const FIT: Record<Engine, number> = { visibility: 10, sales: 9, loyalty: 7, offer: 6, organisation: 4 };
@@ -571,12 +571,13 @@ const FIT: Record<Engine, number> = { visibility: 10, sales: 9, loyalty: 7, offe
 const LEVEL_FIT = [4, 9, 10, 10, 9, 8, 8];
 
 const money = (dollars: number) => `$${Math.round(dollars).toLocaleString("en-US")}`;
+const dollars = (amount: number) => `${Math.round(amount).toLocaleString("fr-CA")} $`;
 // An answer inside a sentence: "Budget more than $6,000 a month".
 const inline = (label: string | null) => (label ? label[0].toLowerCase() + label.slice(1) : "");
 // Without a pack to compare with, a lead qualifies from this much a month.
 const FALLBACK_ENTRY = 1000;
 
-export type Score = { score: number; tier: Tier; reasons: string[]; packId: string | null };
+export type Score = { score: number; tier: Tier; reasons: L[]; packId: string | null };
 
 // How well a lead fits, out of 100: can they afford the studio's smallest pack (40), is it a
 // sensible share of what the business brings in (25), how soon (15), and how much the studio's
@@ -590,19 +591,22 @@ export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
   // The pack their budget points to: the largest one it covers, else the smallest there is.
   const fits = monthly.filter((p) => p.priceCents / 100 <= ceiling);
   const pack = fits.at(-1) ?? entryPack;
-  const reasons: string[] = [];
+  const reasons: L[] = [];
   let score = 0;
 
-  const budget = inline(optionLabel("invest", answers.invest));
+  const said = (id: QuestionId, locale: Locale) => inline(optionLabel(id, answers[id], locale));
+  const budget = l(`Budget ${said("invest", "en")} a month`, `Budget : ${said("invest", "fr")} par mois`);
+  const because = (en: string, fr: string) => reasons.push(l(`${budget.en}: ${en}`, `${budget.fr}, ${fr}`));
   const covers = ceiling >= entry && answers.invest !== "none";
-  if (answers.invest === "none") reasons.push("No budget for now");
+  if (answers.invest === "none") reasons.push(l("No budget for now", "Aucun budget pour l'instant"));
   else if (covers) {
     score += 40;
-    reasons.push(pack ? `Budget ${budget} a month: covers ${pack.name} (${money(pack.priceCents / 100)})` : `Budget ${budget} a month`);
+    if (pack) because(`covers ${pack.name} (${money(pack.priceCents / 100)})`, `assez pour ${pack.name} (${dollars(pack.priceCents / 100)})`);
+    else reasons.push(budget);
   } else if (ceiling >= entry * 0.6) {
     score += 20;
-    reasons.push(entryPack ? `Budget ${budget} a month: close to ${entryPack.name} (${money(entry)})` : `Budget ${budget} a month: close to ${money(entry)}`);
-  } else reasons.push(entryPack ? `Budget ${budget} a month: under the smallest pack (${entryPack.name}, ${money(entry)})` : `Budget ${budget} a month: under ${money(entry)}`);
+    because(entryPack ? `close to ${entryPack.name} (${money(entry)})` : `close to ${money(entry)}`, entryPack ? `proche de ${entryPack.name} (${dollars(entry)})` : `proche de ${dollars(entry)}`);
+  } else because(entryPack ? `under the smallest pack (${entryPack.name}, ${money(entry)})` : `under ${money(entry)}`, entryPack ? `sous le plus petit forfait (${entryPack.name}, ${dollars(entry)})` : `sous ${dollars(entry)}`);
 
   // Scored on the smallest pack (can they afford the studio at all); told for the pack their
   // budget points to, which is the one sales will talk about.
@@ -610,8 +614,13 @@ export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
   const share = (entry * 12) / revenue;
   score += share <= 0.06 ? 25 : share <= 0.12 ? 16 : share <= 0.25 ? 7 : 0;
   const told = ((pack ? pack.priceCents / 100 : entry) * 12) / revenue;
-  const percent = told >= 0.995 ? "more than all" : `about ${Math.max(1, Math.round(told * 100))}%`;
-  reasons.push(`Revenue ${inline(optionLabel("revenue", answers.revenue))}: ${pack ? pack.name : "a pack"} would be ${percent} of it`);
+  const part = Math.max(1, Math.round(told * 100));
+  reasons.push(
+    l(
+      `Revenue ${said("revenue", "en")}: ${pack ? pack.name : "a pack"} would be ${told >= 0.995 ? "more than all" : `about ${part}%`} of it`,
+      `Revenus : ${said("revenue", "fr")}, dont ${pack ? pack.name : "un forfait"} prendrait ${told >= 0.995 ? "plus que la totalité" : `environ ${part} %`}`,
+    ),
+  );
 
   const [points, why] = START[answers.start] ?? START.looking;
   score += points;
@@ -620,8 +629,10 @@ export function scoreLead(answers: Answers, packs: QuizPack[]): Score {
   const level = levelOf(answers);
   const brake = brakeOf(answers, level);
   score += LEVEL_FIT[level - 1] + FIT[brake];
-  reasons.push(`Level ${level} of 7, ${LEVELS[level - 1].name.en}: ${inline(LEVELS[level - 1].line.en)}`);
-  reasons.push(`Brake: ${ENGINE[brake].name.en.toLowerCase()} (${inline(optionLabel(ENGINE[brake].asked, answers[ENGINE[brake].asked]))})`);
+  const at = LEVELS[level - 1];
+  const { name, asked } = ENGINE[brake];
+  reasons.push(l(`Level ${level} of 7, ${at.name.en}: ${inline(at.line.en)}`, `Niveau ${level} sur 7, ${at.name.fr} : ${inline(at.line.fr)}`));
+  reasons.push(l(`Brake: ${name.en.toLowerCase()} (${said(asked, "en")})`, `Frein : ${name.fr.toLowerCase()} (${said(asked, "fr")})`));
 
   const tier: Tier = answers.invest === "none" ? "not_yet" : covers && share <= 0.25 && score >= 65 ? "qualified" : score >= 40 ? "possible" : "not_yet";
   return { score: Math.min(100, score), tier, reasons, packId: pack?.id ?? null };

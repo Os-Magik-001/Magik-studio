@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useRouter } from "next/navigation";
-import { HOME, appById, type AppDef } from "@/lib/apps";
+import { HOME, appById, windowTitle, type AppDef } from "@/lib/apps";
 import { cx } from "@/components/ui";
 import { AppIcon } from "@/components/shell/app-icon";
 import { useDesktop } from "@/components/desktop/context";
@@ -109,21 +109,23 @@ export function Dock({ ref }: { ref?: Ref<HTMLElement> }) {
 
 // A minimized window, waiting in the Dock: its app's icon over a sliver of glass, its title.
 function MinimizedTile({ win, size, onOpen }: { win: Win; size: { item: number; icon: number }; onOpen: () => void }) {
+  const t = useT();
   const app = win.appId ? appById(win.appId) : null;
+  const title = windowTitle(win, t);
   return (
     <li className="shrink-0">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`${win.title}, minimized`}
-        title={win.title}
+        aria-label={t(`${title}, minimized`, `${title}, réduite`)}
+        title={title}
         className="dock-item group relative flex flex-col items-center gap-1 rounded-[18px] pb-1 sm:gap-1.5"
         style={{ width: size.item }}
       >
         <span className="dock-icon relative flex items-center justify-center rounded-[22%] bg-white/[0.07] p-[20%] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]" style={{ width: size.icon, height: size.icon }}>
           {app ? <AppIcon icon={app.icon} size="fill" /> : null}
         </span>
-        <span className="dock-label max-w-full truncate px-0.5 text-[10.5px] font-medium text-white/60 sm:text-[11.5px]">{win.title}</span>
+        <span className="dock-label max-w-full truncate px-0.5 text-[10.5px] font-medium text-white/60 sm:text-[11.5px]">{title}</span>
       </button>
     </li>
   );
@@ -170,7 +172,7 @@ function AppMenu({ app, x, onClose }: { app: AppDef; x: number; onClose: () => v
           className={item}
         >
           <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", w.id === d.focused ? "bg-accent" : w.minimized ? "bg-white/25" : "bg-white/70")} />
-          <span className="truncate">{w.title}</span>
+          <span className="truncate">{windowTitle(w, t)}</span>
         </button>
       ))}
       {wins.length > 0 && <div className="mx-2 my-1 h-px bg-white/10" />}

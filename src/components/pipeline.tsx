@@ -38,7 +38,7 @@ export function NextStepBanner({ next, href, extra }: { next: NextStep; href: st
       </div>
       {!done && (
         <div className="flex items-center gap-4 pl-5.5 @min-[40rem]:pl-0">
-          <span className="text-xs text-muted">{t("Waiting on", "En attente de")} {t(WHO[next.who].label).toLowerCase()}</span>
+          <span className="text-xs text-muted">{t("Waiting on", "En attente")} {t(WHO[next.who].after)}</span>
           {extra}
           <a href={href} className="inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
             {t("Go there", "Y aller")} <ArrowRight size={13} aria-hidden />

@@ -8,12 +8,13 @@ import { l, type L } from "@/lib/i18n";
 // Who a video is waiting on.
 export type Who = "studio" | "client" | "crew" | "engine" | "done";
 
-export const WHO: Record<Who, { label: L; tone: "accent" | "neutral" | "success" | "warning" | "danger" }> = {
-  studio: { label: l("The studio", "Le studio"), tone: "accent" },
-  client: { label: l("The client", "Le client"), tone: "neutral" },
-  crew: { label: l("The videographer", "Le vidéaste"), tone: "neutral" },
-  engine: { label: l("The edit engine", "Le moteur de montage"), tone: "warning" },
-  done: { label: l("Done", "Terminé"), tone: "success" },
+// `after`: the name as it follows "Waiting on", "En attente".
+export const WHO: Record<Who, { label: L; after: L; tone: "accent" | "neutral" | "success" | "warning" | "danger" }> = {
+  studio: { label: l("The studio", "Le studio"), after: l("the studio", "du studio"), tone: "accent" },
+  client: { label: l("The client", "Le client"), after: l("the client", "du client"), tone: "neutral" },
+  crew: { label: l("The videographer", "Le vidéaste"), after: l("the videographer", "du vidéaste"), tone: "neutral" },
+  engine: { label: l("The edit engine", "Le moteur de montage"), after: l("the edit engine", "du moteur de montage"), tone: "warning" },
+  done: { label: l("Done", "Terminé"), after: l("nobody", "de personne"), tone: "success" },
 };
 
 export const PHASES: { key: string; label: L; hint: L; statuses: VideoStatus[] }[] = [

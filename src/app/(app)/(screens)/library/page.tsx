@@ -80,7 +80,7 @@ export default async function LibraryPage() {
                             {item.active ? t("Hide", "Masquer") : t("Show", "Afficher")}
                           </Button>
                         </form>
-                        <DeleteButton action={deleteLibraryItem} field="id" id={item.id} bin className="ml-auto" label={t("Delete", "Supprimer")} ask={t("Delete it from the library? Clients who picked it keep it.", "Le supprimer de la bibliothèque? Les clients qui l'ont choisi le gardent.")} />
+                        <DeleteButton action={deleteLibraryItem} field="id" id={item.id} bin className="ml-auto" label={t("Delete", "Supprimer")} ask={t("Delete it from the library? Clients who picked it keep it.", "Le supprimer de la bibliothèque ? Les clients qui l'ont choisi le gardent.")} />
                       </div>
                     </div>
                   </li>

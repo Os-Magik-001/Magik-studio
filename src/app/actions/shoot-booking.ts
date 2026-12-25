@@ -83,7 +83,7 @@ async function tell(db: Db, videographerId: string, kind: "booked" | "cancelled"
   ).catch((e) => console.error("[shoot booking] notify", e));
 }
 
-// A client picks a free time with a videographer for the videos waiting to be filmed. The time
+// A client picks a free time with a videographer for the videos ready to be filmed. The time
 // is checked again here; the shoot is planned for each video, the videographer takes the videos
 // that had nobody, and the videographer and the studio managers are told.
 export async function bookShoot(_: ActionResult, formData: FormData): Promise<ActionResult> {

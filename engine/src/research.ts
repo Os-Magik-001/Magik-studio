@@ -18,6 +18,7 @@ import { clientMemory } from "./memory.ts";
 import type { TrendAudio } from "./sound.ts";
 import { transcribe, transcriptionAvailable } from "./transcribe.ts";
 import { friendlyError } from "./errors.ts";
+import { tell, type Said } from "./tell.ts";
 import { count, countTokens, fairOrder, forStudio, forTeam, lastStartedIn } from "./agency.ts";
 
 type Report = { id: string; client_id: string; hashtags: string[]; accounts: string[]; attempts: number; agency_id: string };
@@ -362,7 +363,7 @@ export async function study(hashtags: string[], accounts: string[], context: Stu
 }
 
 // The studio managers and whoever asked hear when the research is in: the month's plan builds on it.
-async function tellStudio(report: Report, title: (client: string) => string, body: string) {
+async function tellStudio(report: Report, title: (client: string) => Said, body: Said) {
   const [{ data: row }, { data: client }] = await Promise.all([
     db.from("trend_reports").select("requested_by, agency_id").eq("id", report.id).maybeSingle(),
     db.from("clients").select("name").eq("id", report.client_id).maybeSingle(),
@@ -371,9 +372,7 @@ async function tellStudio(report: Report, title: (client: string) => string, bod
   // The studio managers of the client's own agency.
   const { data: admins } = await db.from("profiles").select("id").eq("role", "admin").eq("agency_id", row.agency_id);
   const ids = new Set([...(admins ?? []).map((a) => a.id), ...(row?.requested_by ? [row.requested_by] : [])]);
-  if (ids.size) {
-    await db.from("notifications").insert([...ids].map((user_id) => ({ user_id, client_id: report.client_id, kind: "production", title: title(client?.name ?? "A client"), body })));
-  }
+  if (ids.size) await tell(ids, { client_id: report.client_id, kind: "production" }, title(client?.name ?? "Client"), body);
 }
 
 export async function runResearch(report: Report) {
@@ -387,13 +386,19 @@ export async function runResearch(report: Report) {
     );
     await db.from("trend_reports").update({ status: "done", reels, findings, audio, progress: null, finished_at: new Date().toISOString() }).eq("id", report.id);
     log(report.id, `research done: ${reels.length} reels studied`);
-    await tellStudio(report, (name) => `${name}: the trend research is ready`, `${reels.length} top reels studied. Next: plan the month on the client's Production panel.`);
+    await tellStudio(report, (name) => ({ en: `${name}: the trend research is ready`, fr: `${name} : la recherche de tendances est prête` }), {
+      en: `${reels.length} top reels studied. Next: the month's plan, on their Production page.`,
+      fr: `${reels.length} vidéos étudiées. Prochaine étape : le plan du mois, dans sa page Production.`,
+    });
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
     log(report.id, `research failed: ${raw}`);
     const message = friendlyError(raw);
     await db.from("trend_reports").update({ status: "failed", error: message, progress: null, finished_at: new Date().toISOString() }).eq("id", report.id);
-    await tellStudio(report, (name) => `${name}: the trend research failed`, `${message} The month can still be planned from the strategy alone.`).catch(() => null);
+    await tellStudio(report, (name) => ({ en: `${name}: the trend research failed`, fr: `${name} : la recherche de tendances a échoué` }), {
+      en: `${message} The month can still be planned from the strategy alone.`,
+      fr: "Le mois peut quand même se planifier à partir de la stratégie.",
+    }).catch(() => null);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

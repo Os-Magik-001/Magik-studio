@@ -6,6 +6,7 @@ import { removeReference, retryReference } from "@/app/actions/references";
 import { friendlyError } from "@/lib/errors";
 import { getT } from "@/lib/i18n-server";
 import type { T } from "@/lib/i18n";
+import { progressText } from "@/lib/progress";
 
 export type ReferenceItem = {
   id: string;
@@ -142,7 +143,7 @@ function Status({ r, watchedFacts, t }: { r: ReferenceItem; watchedFacts: string
     return (
       <p className={cx(line, "text-accent")}>
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
-        {r.progress ?? t("Watching it", "Visionnage")}…
+        {progressText(r.progress, t.lang) ?? t("Watching it", "Visionnage")}…
       </p>
     );
   if (r.status === "failed") return <p className={cx(line, "text-danger")}>{friendlyError(r.error, t.lang) ?? t("The engine couldn't open it.", "Le moteur n'a pas pu l'ouvrir.")}</p>;

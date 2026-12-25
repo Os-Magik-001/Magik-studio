@@ -13,7 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Minus, RotateCw, X } from "lucide-react";
-import { appById } from "@/lib/apps";
+import { appById, windowTitle } from "@/lib/apps";
 import { cx } from "@/components/ui";
 import { AppIcon } from "@/components/shell/app-icon";
 import { useDesktop, WindowContext } from "@/components/desktop/context";
@@ -256,7 +256,7 @@ export function WindowFrame({ win, focused, hidden, mission, aside }: { win: Win
   // ------------------------------------------------------------ render
 
   const t = useT();
-  const title = win.title || (app ? t(app.name) : brand.product);
+  const title = windowTitle(win, t) || brand.product;
   // What the page's own components know of their window (AutoRefresh, the review room…).
   const state = useMemo(() => ({ id: win.id, path: win.path, focused, visible: !hidden }), [win.id, win.path, focused, hidden]);
   const transform = mission

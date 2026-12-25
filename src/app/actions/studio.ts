@@ -17,7 +17,7 @@ import type { Role } from "@/lib/auth";
 import type { Database } from "@/lib/database.types";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
-import type { T } from "@/lib/i18n";
+import { l, type T } from "@/lib/i18n";
 import { sameName } from "@/lib/delete-words";
 import { cardLeft } from "@/lib/pay/cards";
 import { stopPaying } from "@/lib/pay/charges";
@@ -368,7 +368,7 @@ export async function createVideo(_: ActionResult, formData: FormData): Promise<
   await (await agencyDb()).from("scripts").insert({ video_id: data.id });
   await notify(
     { videoId: data.id, editor: true, videographer: true, exclude: viewer.id },
-    { kind: "assigned", title: `New video: ${title}`, body: "You've been assigned to it." },
+    { kind: "assigned", title: l(`New video: ${title}`, `Nouvelle vidéo : ${title}`), body: l("You've been assigned to it.", "Elle vous est confiée.") },
   );
   redirect(`/videos/${data.id}`);
 }
@@ -402,10 +402,10 @@ export async function updateVideo(_: ActionResult, formData: FormData): Promise<
 
   if (viewer.role === "admin") {
     if (patch.editor_id && patch.editor_id !== video.editor_id) {
-      await notify({ videoId, editor: true }, { kind: "assigned", title: `You're editing: ${video.title}` });
+      await notify({ videoId, editor: true }, { kind: "assigned", title: l(`You're editing: ${video.title}`, `Vous montez : ${video.title}`) });
     }
     if (patch.videographer_id && patch.videographer_id !== video.videographer_id) {
-      await notify({ videoId, videographer: true }, { kind: "assigned", title: `You're shooting: ${video.title}` });
+      await notify({ videoId, videographer: true }, { kind: "assigned", title: l(`You're shooting: ${video.title}`, `Vous tournez : ${video.title}`) });
     }
   }
   refresh();
@@ -433,7 +433,7 @@ export async function markDelivered(_: ActionResult, formData: FormData): Promis
   await (await agencyDb()).from("videos").update({ status: "delivered" }).eq("id", videoId);
   await notify(
     { videoId, clients: true, editor: true, admins: true, exclude: viewer.id },
-    { kind: "delivered", title: `Delivered: ${video.title}` },
+    { kind: "delivered", title: l(`Delivered: ${video.title}`, `Vidéo livrée : ${video.title}`) },
   );
   refresh();
   return done();
@@ -471,7 +471,7 @@ export async function scheduleShoot(_: ActionResult, formData: FormData): Promis
 
   await notify(
     { videoId, videographer: true, exclude: viewer.id },
-    { kind: "shoot_scheduled", title: `Shoot scheduled: ${video.title}` },
+    { kind: "shoot_scheduled", title: l(`Shoot scheduled: ${video.title}`, `Tournage planifié : ${video.title}`) },
   );
   refresh();
   return done(t("Shoot scheduled.", "Tournage planifié."));

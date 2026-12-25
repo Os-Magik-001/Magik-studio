@@ -52,7 +52,7 @@ export function ScriptReview({
             <ActionForm action={decideScript} className="flex flex-col gap-3">
               <input type="hidden" name="videoId" value={videoId} />
               <input type="hidden" name="decision" value="changes" />
-              <Textarea name="note" rows={3} required autoFocus placeholder={t("What should change?", "Que faut-il changer?")} />
+              <Textarea name="note" rows={3} required autoFocus placeholder={t("What should change?", "Que faut-il changer ?")} />
               <div className="flex gap-2">
                 <SubmitButton variant="primary">{t("Send changes", "Envoyer les modifications")}</SubmitButton>
                 <Button type="button" variant="ghost" onClick={() => setAsking(false)}>

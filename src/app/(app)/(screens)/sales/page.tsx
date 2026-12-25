@@ -10,6 +10,7 @@ import { Avatar, Badge, Card, CardHeader, EmptyState, PageHeader, cx } from "@/c
 import { LocalDate } from "@/components/local-date";
 import { WindowPage } from "@/components/desktop/window-page";
 import { QuizLink } from "./tools";
+import { originOf } from "@/lib/crm/origin";
 import { getT } from "@/lib/i18n-server";
 import { l, type L } from "@/lib/i18n";
 
@@ -46,8 +47,10 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   ]);
   const all = leads ?? [];
   const open = (l: { status: string }) => l.status === "new" || l.status === "contacted";
-  const shown = all.filter((l) => (show === "all" ? true : show === "call" ? l.wants_call && open(l) : l.tier === show));
-  const count = (key: string) => (key === "all" ? all.length : key === "call" ? all.filter((l) => l.wants_call && open(l)).length : all.filter((l) => l.tier === key).length);
+  // Only the quiz gives a score: whoever came from an ad, a text or a booking has none to show.
+  const fromQuiz = (l: { answers: unknown }) => !!l.answers && typeof l.answers === "object" && Object.keys(l.answers).length > 0;
+  const shown = all.filter((l) => (show === "all" ? true : show === "call" ? l.wants_call && open(l) : fromQuiz(l) && l.tier === show));
+  const count = (key: string) => (key === "all" ? all.length : key === "call" ? all.filter((l) => l.wants_call && open(l)).length : all.filter((l) => fromQuiz(l) && l.tier === key).length);
   const entry = packs?.[0] ?? null;
   const answer = (l: { answers: unknown }, id: "revenue" | "invest" | "start") => optionLabel(id, (l.answers as Record<string, string> | null)?.[id], t.lang);
   // "Level 3 · Overflow · brake: sales", for a lead answered with the current quiz.
@@ -128,7 +131,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   <p className="truncate text-[14.5px] font-semibold text-ink">
                     {l.business} <span className="font-normal text-muted">· {l.first_name}</span>
                   </p>
-                  <p className="truncate text-[12.5px] text-ink-2">{where(l) ?? t("Answered an earlier quiz", "A répondu à un ancien questionnaire")}</p>
+                  <p className="truncate text-[12.5px] text-ink-2">{where(l) ?? (fromQuiz(l) ? t("Answered an earlier quiz", "A répondu à un ancien questionnaire") : t(originOf({ source: l.source, fromQuiz: false }, null).name))}</p>
                   <p className="truncate text-[12.5px] text-muted">{[budget(l), answer(l, "revenue"), answer(l, "start")].filter(Boolean).join(" · ")}</p>
                 </div>
                 {l.wants_call && open(l) && (
@@ -137,12 +140,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
                   </span>
                 )}
                 <div className="flex items-center gap-2">
-                  <Badge tone={TIER_TONE[l.tier as Tier] ?? "neutral"}>
-                    {TIER_LABEL[l.tier as Tier] ? t(TIER_LABEL[l.tier as Tier]) : l.tier} · {l.score}
-                  </Badge>
+                  {fromQuiz(l) && (
+                    <Badge tone={TIER_TONE[l.tier as Tier] ?? "neutral"}>
+                      {TIER_LABEL[l.tier as Tier] ? t(TIER_LABEL[l.tier as Tier]) : l.tier} · {l.score}
+                    </Badge>
+                  )}
                   <Badge tone={STATUS_TONE[l.status] ?? "neutral"}>{LEAD_STATUS[l.status] ? t(LEAD_STATUS[l.status]) : l.status}</Badge>
                 </div>
-                <span className="w-[92px] text-right text-[12.5px] text-muted">
+                <span className="min-w-[92px] text-right text-[12.5px] whitespace-nowrap text-muted">
                   <LocalDate value={l.created_at} preset="short" />
                 </span>
               </Link>

@@ -7,6 +7,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { notify } from "@/lib/notify";
 import type { DriveFile } from "@/lib/drive";
 import { videoStatusIndex } from "@/lib/workflow";
+import { l } from "@/lib/i18n";
 
 // The footage of a shoot, one video at a time: what the drop page shows, and how files join,
 // leave or change video.
@@ -112,7 +113,7 @@ export async function linkDriveFiles(db: Db, video: { id: string; title: string 
   );
   if (error) return { ...result, added: 0, error: true };
   await db.from("videos").update({ status: "footage_in" }).eq("id", video.id).in("status", ["script", "shoot"]);
-  if (first) await notify({ videoId: video.id, editor: true, exclude: by }, { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: fresh.length === 1 ? fresh[0].name : `${fresh.length} files from Google Drive` });
+  if (first) await notify({ videoId: video.id, editor: true, exclude: by }, { kind: "footage_in", title: l(`Footage arrived: ${video.title}`, `Images reçues : ${video.title}`), body: fresh.length === 1 ? fresh[0].name : l(`${fresh.length} files from Google Drive`, `${fresh.length} fichiers de Google Drive`) });
   return result;
 }
 

@@ -12,6 +12,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { COPY, TIER_LABEL, readAnswers, scoreLead, type Locale } from "@/lib/lead-quiz";
 import { getT } from "@/lib/i18n-server";
+import { l, type L } from "@/lib/i18n";
 
 // Leads: the businesses that finish the studio's public quiz (/plan), and what sales do with
 // them in the Sales app. The quiz is answered without an account; everything else needs the
@@ -21,6 +22,7 @@ const EMAIL = /^\S+@\S+\.\S+$/;
 const UUID = /^[0-9a-f-]{36}$/i;
 const STATUSES = ["new", "contacted", "call_booked", "quote", "won", "lost", "unqualified"];
 const TIMES = ["morning", "afternoon", "evening"];
+const TIME: Record<string, L> = { morning: l("in the morning", "le matin"), afternoon: l("in the afternoon", "l'après-midi"), evening: l("in the evening", "le soir") };
 
 // The last step of the quiz: who the map is for. Saves the lead with its score and tells sales.
 // The answer carries what the map's last section needs: how the lead stands, and the pack.
@@ -69,7 +71,7 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
     answers,
     score: result.score,
     tier: result.tier,
-    reasons: result.reasons,
+    reasons: result.reasons.map((r) => r.en),
     pack_id: result.packId,
     wants_call: wantsCall,
     call_time: wantsCall && TIMES.includes(callTime) ? callTime : null,
@@ -78,14 +80,11 @@ export async function submitLead(_: ActionResult, formData: FormData): Promise<A
   if (error) return say("busy");
 
   const { data: sales } = await db.from("profiles").select("id").in("role", ["admin", "seller"]).is("paused_at", null);
-  await deliver(
-    (sales ?? []).map((p) => ({
-      user_id: p.id,
-      kind: "lead_new",
-      title: `${TIER_LABEL[result.tier].en} lead: ${firstName} (${business})`,
-      body: [`Score ${result.score}`, wantsCall ? `wants a call${TIMES.includes(callTime) ? ` in the ${callTime}` : ""}` : null, result.reasons.at(-2), result.reasons[0]].filter(Boolean).join(" · "),
-    })),
-  ).catch(() => null);
+  const call = wantsCall ? l(["wants a call", TIME[callTime]?.en].filter(Boolean).join(" "), ["veut un appel", TIME[callTime]?.fr].filter(Boolean).join(" ")) : null;
+  const facts = [l(`Score ${result.score}`, `Note ${result.score}`), call, result.reasons.at(-2), result.reasons[0]].filter((f) => !!f);
+  const title = l(`${TIER_LABEL[result.tier].en} lead: ${firstName} (${business})`, `Prospect (${TIER_LABEL[result.tier].fr.toLowerCase()}) : ${firstName} (${business})`);
+  const body = l(facts.map((f) => f.en).join(" · "), facts.map((f) => f.fr).join(" · "));
+  await deliver((sales ?? []).map((p) => ({ user_id: p.id, kind: "lead_new", title, body }))).catch(() => null);
 
   // The studio's text agent, when it is on, says hello right away.
   const [{ data: agent }, origin] = await Promise.all([db.from("text_agents").select("active").maybeSingle(), siteOrigin()]);

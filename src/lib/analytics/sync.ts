@@ -3,10 +3,11 @@ import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 import { scopedClient } from "@/lib/supabase/agency";
 import type { Database, Json } from "@/lib/database.types";
 import { appKeys, type AppKeys } from "./apps";
-import { ProviderError, inBatches } from "./http";
+import { ProviderError, inBatches, readingNote } from "./http";
 import { googleAccess, readSearch, readWebsite, readYouTube, type GoogleKeys } from "./google";
 import { freshPictures, readFacebook, readInstagram, youngPosts, type MetaKeys } from "./meta";
 import { keepPictures } from "./pictures";
+import { langOf } from "@/lib/notify";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { unseal } from "./secrets";
 import { addDays, dayIn, today, validZone } from "./time";
@@ -192,7 +193,7 @@ async function tellEnded(db: Db, connection: Connection, message: string) {
   const { data: people } = await db.from("profiles").select("id, role, client_id, preferences, paused_at").or(connection.client_id ? `role.eq.admin,client_id.eq.${connection.client_id}` : "role.eq.admin");
   const rows = (people ?? [])
     .filter((p) => !p.paused_at && !(readPreferences(p.preferences).muted ?? []).includes(categoryOf("account_analytics")))
-    .map((p) => ({ user_id: p.id, client_id: connection.client_id, kind: "account_analytics", title: "Analytics: connect your pages again", body: message }));
+    .map((p) => ({ user_id: p.id, client_id: connection.client_id, kind: "account_analytics", ...(langOf(p.preferences) === "fr" ? { title: "Statistiques : reconnectez vos pages", body: readingNote(message, "fr") } : { title: "Analytics: connect your pages again", body: message }) }));
   if (rows.length) await db.from("notifications").insert(rows);
 }
 

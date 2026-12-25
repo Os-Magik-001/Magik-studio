@@ -108,7 +108,7 @@ export function CallCard({ target, inApp, queue, onSaved, onClose, textsHere, no
     <article ref={card} className="flex flex-col gap-4" aria-label={target.name}>
       <section className="lg call-hero" data-mode={mode} data-call={mine ? "" : undefined} style={{ "--tint": mode === "live" ? "#30d158" : origin?.platform === "instagram" ? TONE.pink : origin?.platform === "facebook" ? TONE.blue : TONE.accent } as React.CSSProperties}>
         {(queue || onClose) && mode === "ready" && (
-          <div className="flex items-center justify-between gap-3">
+          <div className={cx("flex items-center justify-between gap-3", queue && "call-turn")}>
             {onClose ? (
               <button type="button" onClick={onClose} className="crm-back @min-[60rem]:hidden">
                 <ChevronLeft size={21} strokeWidth={2.4} aria-hidden /> {t("List", "Liste")}

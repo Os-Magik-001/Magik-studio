@@ -50,7 +50,7 @@ export function NewFilm({
     <ActionForm action={createSession} className="flex max-w-[860px] flex-col gap-7">
       {(clients || forClient.length > 0) && (
         <fieldset>
-          <legend className="mb-2.5 text-[15px] font-semibold text-ink">{t("What are you filming?", "Que filmez-vous?")}</legend>
+          <legend className="mb-2.5 text-[15px] font-semibold text-ink">{t("What are you filming?", "Que filmez-vous ?")}</legend>
           <div className="grid gap-4 @min-[44rem]:grid-cols-2">
             {clients && (
               <Field label={t("For which client", "Pour quel client")} hint={t("Leave empty for the studio's own.", "Laissez vide pour un tournage du studio.")}>
@@ -103,7 +103,7 @@ export function NewFilm({
       {!fromScript && (
         <>
           <fieldset>
-            <legend className="mb-2.5 text-[15px] font-semibold text-ink">{t("What story are you telling?", "Quelle histoire racontez-vous?")}</legend>
+            <legend className="mb-2.5 text-[15px] font-semibold text-ink">{t("What story are you telling?", "Quelle histoire racontez-vous ?")}</legend>
             <div className="grid gap-2.5 @min-[44rem]:grid-cols-3">
               {stories.map((s) => (
                 <label key={s.id} className={cx("frost flex cursor-pointer flex-col gap-1.5 rounded-[18px] p-4", story === s.id && "shadow-[inset_0_0_0_1.5px_var(--accent)]")}>
@@ -117,7 +117,7 @@ export function NewFilm({
           </fieldset>
 
           <fieldset>
-            <legend className="mb-1 text-[15px] font-semibold text-ink">{t("Where can you film?", "Où pouvez-vous filmer?")}</legend>
+            <legend className="mb-1 text-[15px] font-semibold text-ink">{t("Where can you film?", "Où pouvez-vous filmer ?")}</legend>
             <p className="mb-2.5 text-[13px] text-muted">{t(`Pick up to ${MOST} places.`, `Choisissez jusqu'à ${MOST} lieux.`)}</p>
             <div className="flex flex-wrap gap-2">
               {places.map(({ value: p, label }) => {

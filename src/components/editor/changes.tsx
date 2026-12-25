@@ -126,7 +126,7 @@ export function Composer({
             }
           }}
           aria-label={frame ? t("What to change on this frame", "Quoi changer sur cette image") : t("What to change in the whole video", "Quoi changer dans toute la vidéo")}
-          placeholder={frame ? t("What to change here?", "Quoi changer ici?") : t("What to change everywhere?", "Quoi changer partout?")}
+          placeholder={frame ? t("What to change here?", "Quoi changer ici ?") : t("What to change everywhere?", "Quoi changer partout ?")}
           className="field-sizing-content max-h-40 min-h-[58px] w-full resize-none bg-transparent px-3.5 pt-3 text-[14px] leading-snug text-ink outline-none placeholder:text-muted/80"
         />
         <div className="flex items-center gap-1.5 px-2 pb-2">

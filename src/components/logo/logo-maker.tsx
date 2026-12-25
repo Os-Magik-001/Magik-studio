@@ -131,7 +131,7 @@ export function LogoMaker({ start, ready, onDone, onBack }: { start: ClientLogo;
           </Button>
           {team}
         </div>
-        <p className="text-center text-[15px] text-balance text-muted">{t("Not what you had in mind? A designer takes over.", "Pas ce que vous imaginiez? Un designer prend le relais.")}</p>
+        <p className="text-center text-[15px] text-balance text-muted">{t("Not what you had in mind? A designer takes over.", "Pas ce que vous imaginiez ? Un designer prend le relais.")}</p>
         {problem}
       </div>
     );

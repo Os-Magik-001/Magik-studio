@@ -12,9 +12,10 @@ import type { Database, Json } from "@/lib/database.types";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { friendlyError } from "@/lib/errors";
+import { deliver } from "@/lib/notify";
 import { getAgency } from "@/lib/brand-server";
 import { getLang } from "@/lib/i18n-server";
-import { isLang, type Lang } from "@/lib/i18n";
+import { isLang, l, type L, type Lang } from "@/lib/i18n";
 import { fontName, parseBrandType } from "@/lib/typography";
 import { MAX_PLAN, planMonthStart } from "@/lib/production-steps";
 
@@ -262,12 +263,9 @@ export function planMonthLabel(date = new Date()) {
 // ---------------------------------------------------------------- telling the studio
 
 // Production news links to the client's page (notifications.client_id).
-async function notifyPeople(clientId: string, ids: (string | null | undefined)[], message: { title: string; body?: string }) {
+async function notifyPeople(clientId: string, ids: (string | null | undefined)[], message: { title: L; body: L }) {
   const people = [...new Set(ids.filter((id): id is string => !!id))];
-  if (!people.length) return;
-  await (await agencyDb())
-    .from("notifications")
-    .insert(people.map((user_id) => ({ user_id, client_id: clientId, kind: "production", title: message.title, body: message.body ?? null })));
+  await deliver(people.map((user_id) => ({ user_id, client_id: clientId, kind: "production", ...message })));
 }
 
 // The studio managers, the client's editors and whoever asked (the seller heard production
@@ -279,22 +277,22 @@ async function studioFor(clientId: string, requester: string | null) {
     db.from("clients").select("name").eq("id", clientId).single(),
     db.from("client_team").select("user_id").eq("client_id", clientId),
   ]);
-  return { name: client?.name ?? "The client", ids: [...(admins ?? []).map((a) => a.id), ...(team ?? []).map((t) => t.user_id), requester] };
+  return { name: client?.name ?? "", ids: [...(admins ?? []).map((a) => a.id), ...(team ?? []).map((t) => t.user_id), requester] };
 }
 
 async function afterRun(run: Run, db: Db) {
   if (run.agent === "strategist") {
     const who = await studioFor(run.client_id, run.requested_by);
-    await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the brand strategy is ready`, body: "The trend research is running on the edit engine. Next: plan the month." });
+    await notifyPeople(run.client_id, who.ids, { title: l(`${who.name}: the brand strategy is ready`, `${who.name} : la stratégie de marque est prête`), body: l("The trend research is running. Next: plan the month.", "La recherche de tendances est en cours. Ensuite : planifier le mois.") });
   } else if (run.agent === "planner") {
     const who = await studioFor(run.client_id, run.requested_by);
-    await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the month is planned`, body: "Pick the ideas to turn into videos on the client's Production page." });
+    await notifyPeople(run.client_id, who.ids, { title: l(`${who.name}: the month is planned`, `${who.name} : le mois est planifié`), body: l("Pick the ideas to turn into videos on the client's Production page.", "Choisissez les idées à tourner sur la page Production du client.") });
   } else if (run.agent === "scriptwriter") {
     // One message when the last script of a batch is written.
     const { count } = await db.from("agent_runs").select("id", { count: "exact", head: true }).eq("client_id", run.client_id).eq("agent", "scriptwriter").in("status", ["queued", "running"]);
     if (!count) {
       const who = await studioFor(run.client_id, run.requested_by);
-      await notifyPeople(run.client_id, who.ids, { title: `${who.name}: the scripts are written`, body: "Read them, then send them to the client for approval." });
+      await notifyPeople(run.client_id, who.ids, { title: l(`${who.name}: the scripts are written`, `${who.name} : les scripts sont écrits`), body: l("Read them, then send them to the client for approval.", "Lisez-les, puis envoyez-les au client pour approbation.") });
     }
   }
 }

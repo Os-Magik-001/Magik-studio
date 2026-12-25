@@ -4,6 +4,7 @@ import type { Viewer } from "@/lib/auth";
 import { agencyDb } from "@/lib/supabase/agency";
 import { deliver } from "@/lib/notify";
 import { getBrand } from "@/lib/brand-server";
+import { l } from "@/lib/i18n";
 
 // The client's website made by the studio (clients.site_*), shown in their Website app.
 
@@ -47,8 +48,8 @@ export async function ensureWebsiteNotice(viewer: Viewer) {
         user_id: viewer.id,
         client_id: viewer.clientId,
         kind: "website_missing",
-        title: `You don't have a website with ${short} yet`,
-        body: "A website that matches your videos brings your clients one click closer. Open Website to tell the studio you're interested.",
+        title: l(`You don't have a website with ${short} yet`, `Vous n'avez pas encore de site web avec ${short}`),
+        body: l("A website that matches your videos brings your clients one click closer. Open Website to tell the studio you're interested.", "Un site qui ressemble à vos vidéos rapproche vos clients d'un clic. Ouvrez Site web pour dire au studio que cela vous intéresse."),
       },
     ]);
   } catch {}

@@ -3,6 +3,8 @@
 // ones worth a word before they have to ask. Pure: the same facts always give the same list
 // (queue.test.ts).
 
+import { isHoliday } from "../holidays.ts";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -94,15 +96,12 @@ export function byNeed(a: Why, b: Why) {
 // Someone waiting for a call for more than four hours is a client who isn't being served.
 export const isLate = (why: Why, now: number) => why.section === "now" && now - Date.parse(why.at) > 4 * HOUR;
 
-// The holidays with a fixed date, month and day (New Year, Saint-Jean, Canada Day, Christmas).
-const HOLIDAYS = ["1-1", "6-24", "7-1", "12-25"];
-
 // The halves of a day a client can ask to be called in: this afternoon when it is still morning,
 // then the next two working days. `now`: their own clock; the times are theirs too.
 export type Slot = { at: Date; day: "today" | "tomorrow" | "later"; half: "morning" | "afternoon" };
 export function slotsToAsk(now: Date): Slot[] {
   const at = (days: number, hour: number, minute: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour, minute);
-  const works = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6 && !HOLIDAYS.includes(`${d.getMonth() + 1}-${d.getDate()}`);
+  const works = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6 && !isHoliday(d.getMonth() + 1, d.getDate());
   const out: Slot[] = [];
   if (works(now) && now.getHours() < 12) out.push({ at: at(0, 13, 30), day: "today", half: "afternoon" });
   let days = 0;

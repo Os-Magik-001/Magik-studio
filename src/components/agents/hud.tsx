@@ -279,7 +279,7 @@ export function AgentHud({
                   <span className="mt-1 line-clamp-2 text-[11.5px] leading-snug" style={{ color: n.state === "busy" ? "var(--accent-light)" : n.state === "failed" ? "#ff9b94" : "#8fb6c9" }}>
                     {n.state === "busy" && n.progress ? n.progress : n.meta}
                   </span>
-                  <span className="mt-auto flex items-center gap-2 pt-1 font-mono text-[10px] tracking-[0.14em] uppercase">
+                  <span className="mt-auto flex items-center gap-2 pt-1 font-mono text-[9.5px] tracking-[0.03em] whitespace-nowrap uppercase">
                     <span style={{ color: COLOR[n.state] }}>{t(STATE_TEXT[n.state])}</span>
                     {n.id === "strategist" && swatches.length > 0 && (
                       <span className="flex gap-0.5" aria-hidden>

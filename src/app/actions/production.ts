@@ -17,6 +17,7 @@ import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 
 // The client's Production page: each step of making the month's videos is one click, and the
 // agents do the work in the background (@/lib/production).
@@ -128,7 +129,7 @@ export async function createPlannedVideos(_: ActionResult, formData: FormData): 
         user_id: editorId,
         client_id: client.id,
         kind: "production",
-        title: `${client.name}: ${plural(created.length, "new video")} for you`,
+        title: l(`${client.name}: ${plural(created.length, "new video")} for you`, `${client.name} : ${fr(created.length, "nouvelle vidéo", "nouvelles vidéos")} pour vous`),
         body: created.map((v) => v.title).join(" · "),
       },
     ]);
@@ -206,7 +207,7 @@ export async function sendScripts(_: ActionResult, formData: FormData): Promise<
         // One script opens it; several open the list.
         video_id: ready.length === 1 ? ready[0].id : null,
         kind: "script_ready",
-        title: ready.length === 1 ? `Script ready for your approval: ${ready[0].title}` : `${ready.length} scripts are ready for your approval`,
+        title: ready.length === 1 ? l(`Script ready for your approval: ${ready[0].title}`, `Script à approuver : ${ready[0].title}`) : l(`${ready.length} scripts are ready for your approval`, `${ready.length} scripts à approuver`),
         body: ready.length > 1 ? ready.map((v) => v.title).join(" · ") : null,
       })),
     );
@@ -282,15 +283,15 @@ export async function scheduleShootDay(_: ActionResult, formData: FormData): Pro
     crew.set(who, [...(crew.get(who) ?? []), v.title]);
   }
   // The wall-clock time as it was picked, for the message.
-  const when = new Date(startsAt + "Z").toLocaleString("en-CA", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (locale: string) => new Date(startsAt + "Z").toLocaleString(locale, { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   await deliver(
     [...crew].filter(([id]) => id !== viewer.id).map(([user_id, titles]) => ({
       user_id,
       client_id: client.id,
       video_id: titles.length === 1 ? videos.find((v) => v.title === titles[0])!.id : null,
       kind: "shoot_scheduled",
-      title: `Shoot for ${client.name}${when ? `: ${when}` : ""}`,
-      body: `${plural(titles.length, "video")}: ${titles.join(" · ")}${location ? `. At ${location}.` : ""}`,
+      title: l(`Shoot for ${client.name}: ${when("en-CA")}`, `Tournage pour ${client.name} : ${when("fr-CA")}`),
+      body: l(`${plural(titles.length, "video")}: ${titles.join(" · ")}${location ? `. At ${location}.` : ""}`, `${fr(titles.length, "vidéo", "vidéos")} : ${titles.join(" · ")}${location ? `. Adresse : ${location}.` : ""}`),
     })),
   );
   refresh();

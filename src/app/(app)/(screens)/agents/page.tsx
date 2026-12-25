@@ -23,6 +23,7 @@ import { friendlyError } from "@/lib/errors";
 import { getT } from "@/lib/i18n-server";
 import { l, plural, type L } from "@/lib/i18n";
 import { VERSION_STATUS_LABEL } from "@/lib/workflow";
+import { progressText } from "@/lib/progress";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -151,7 +152,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
 
   const st = (working: boolean, done: boolean, failed = false): NodeState => (working ? "busy" : failed ? "failed" : done ? "done" : "idle");
   const nodes: HudNode[] = [
-    { id: "client", kind: t("Input", "Entrée"), title: t("Client", "Client"), role: t("The brand questionnaire, answered during onboarding.", "Le questionnaire de marque, rempli à l'accueil client."), meta: t(`${answered} of ${QUESTIONS.length} answers`, `${answered} réponses sur ${QUESTIONS.length}`), state: st(false, answered >= 4) },
+    { id: "client", kind: t("Input", "Entrée"), title: t("Client", "Client"), role: t("The brand questionnaire, answered during onboarding.", "Le questionnaire de marque, rempli à l'accueil client."), meta: t(`${answered} of ${QUESTIONS.length} answers`, `${answered} ${answered > 1 ? "réponses" : "réponse"} sur ${QUESTIONS.length}`), state: st(false, answered >= 4) },
     {
       id: "refs",
       kind: t("Input", "Entrée"),
@@ -159,7 +160,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t("Reels and videos the studio picked: the look to match.", "Reels et vidéos choisis par le studio : le style à suivre."),
       meta: refs.length ? `${count(refs.length, l("reference", "référence"), l("references", "références"))} · ${count(refsDone.filter((r) => r.watched).length, l("watched", "regardée"), l("watched", "regardées"))}` : t("none yet", "aucune"),
       state: st(refsPending.length > 0, refsDone.length > 0, refs.length > 0 && refs.every((r) => r.status === "failed")),
-      progress: refsPending.find((r) => r.status === "running")?.progress ?? (refsPending.length ? t("Waiting for the edit engine", "En attente du moteur de montage") : null),
+      progress: progressText(refsPending.find((r) => r.status === "running")?.progress, t.lang) ?? (refsPending.length ? t("Waiting for the edit engine", "En attente du moteur de montage") : null),
     },
     {
       id: "strategist",
@@ -168,7 +169,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.strategist.does),
       meta: strategy ? (strategy.niche ?? t("strategy ready", "stratégie prête")) : answered >= 4 ? t("ready to start", "prêt à commencer") : t("waiting for the answers", "en attente des réponses"),
       state: st(busy(strategistRun?.status), !!strategy, !strategy && strategistRun?.status === "failed"),
-      progress: busy(strategistRun?.status) ? (strategistRun?.progress ?? t("Starting", "Démarrage")) : null,
+      progress: busy(strategistRun?.status) ? (progressText(strategistRun?.progress, t.lang) ?? t("Starting", "Démarrage")) : null,
       skills: skills("strategist"),
     },
     {
@@ -178,7 +179,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.researcher.does),
       meta: doneReport ? `${count(reels.length, l("reel", "reel"), l("reels", "reels"))} · ${compact(plays)} ${t("plays", "vues")}` : strategy ? t("ready to search", "prêt à chercher") : t("waiting for the strategy", "en attente de la stratégie"),
       state: st(researching, !!doneReport, latestReport?.status === "failed"),
-      progress: researching ? (latestReport?.progress ?? t("Waiting for the edit engine", "En attente du moteur de montage")) : null,
+      progress: researching ? (progressText(latestReport?.progress, t.lang) ?? t("Waiting for the edit engine", "En attente du moteur de montage")) : null,
       skills: skills("researcher"),
     },
     {
@@ -188,7 +189,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.planner.does),
       meta: monthPlan ? `${count(monthPlan.ideas.length, l("idea", "idée"), l("ideas", "idées"))} · ${count(created, l("video made", "vidéo créée"), l("videos made", "vidéos créées"))}` : strategy ? t("ready to plan", "prêt à planifier") : t("waiting for the strategy", "en attente de la stratégie"),
       state: st(busy(plannerRun?.status), !!monthPlan, !monthPlan && plannerRun?.status === "failed"),
-      progress: busy(plannerRun?.status) ? (plannerRun?.progress ?? t("Starting", "Démarrage")) : null,
+      progress: busy(plannerRun?.status) ? (progressText(plannerRun?.progress, t.lang) ?? t("Starting", "Démarrage")) : null,
       skills: skills("planner"),
     },
     {
@@ -198,7 +199,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.scriptwriter.does),
       meta: shootPlan ? `${count(shootPlan.scenes.length, l("scene", "scène"), l("scenes", "scènes"))} · ${Math.round(shootPlan.length_seconds)} s` : script?.body.trim() ? t("script only", "script seulement") : t("waiting for a brief", "en attente d'un brief"),
       state: st(writing.length > 0, !!script?.edit_prompt, !writing.length && lastWrite?.status === "failed"),
-      progress: writing.length ? `${writingNow?.progress ?? t("Writing", "Écriture")}${sep}${count(writing.length, l("script to go", "script restant"), l("scripts to go", "scripts restants"))}` : null,
+      progress: writing.length ? `${progressText(writingNow?.progress, t.lang) ?? t("Writing", "Écriture")}${sep}${count(writing.length, l("script to go", "script restant"), l("scripts to go", "scripts restants"))}` : null,
       skills: skills("scriptwriter"),
     },
     {
@@ -208,7 +209,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.motion.does),
       meta: designBrief ? count(designBrief.scenes.length, l("scene designed", "scène conçue"), l("scenes designed", "scènes conçues")) : designed ? t("waiting for the script", "en attente du script") : t("engine templates", "modèles du moteur"),
       state: st(drawing, !!designBrief),
-      progress: drawing ? (openJob?.progress ?? null) : null,
+      progress: drawing ? progressText(openJob?.progress, t.lang) : null,
       skills: skills("motion"),
     },
     {
@@ -226,7 +227,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: t(ROSTER.engine.does),
       meta: openJob ? t("editing", "en montage") : versions?.length ? t(`v${versions.at(-1)!.number} rendered`, `v${versions.at(-1)!.number} exportée`) : t("waiting for footage", "en attente des images"),
       state: st(!!openJob, !!versions?.length, !openJob && lastJob?.status === "failed"),
-      progress: openJob ? (openJob.progress ?? t("Queued", "En file")) : null,
+      progress: openJob ? (progressText(openJob.progress, t.lang) ?? t("Queued", "En file")) : null,
       skills: skills("editor"),
     },
     {
@@ -236,7 +237,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
       role: `${t(ROSTER.sound.does)} ${t("It also reads the research's trending sounds.", "Il lit aussi les sons tendance de la recherche.")}`,
       meta: sound ? (sound.track ? sound.track.title : t("dialogue only", "dialogue seulement")) : trendAudio.length ? count(trendAudio.length, l("trending sound in", "son tendance reçu"), l("trending sounds in", "sons tendance reçus")) : t("waiting for a cut", "en attente d'un montage"),
       state: st(scoring, !!sound),
-      progress: scoring ? (openJob?.progress ?? null) : null,
+      progress: scoring ? progressText(openJob?.progress, t.lang) : null,
       skills: skills("sound"),
     },
     {
@@ -249,7 +250,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
     },
   ];
   const links: HudLink[] = [
-    { id: "client-strategist", label: t("questionnaire", "questionnaire"), active: answered > 0 },
+    { id: "client-strategist", label: t("info", "infos"), active: answered > 0 },
     { id: "strategist-researcher", label: strategy ? strategy.keywords.slice(0, 2).map((k) => `#${k}`).join(" ") || t("hashtags", "mots-clics") : t("hashtags", "mots-clics"), active: !!latestReport },
     { id: "strategist-planner", label: t("pillars + goals", "piliers + objectifs"), active: !!strategy && !!monthPlan },
     { id: "researcher-planner", label: findings ? count(findings.ideas.length, l("idea that works", "idée qui fonctionne"), l("ideas that work", "idées qui fonctionnent")) : t("what works", "ce qui fonctionne"), hot: true, active: !!findings && !!monthPlan },
@@ -401,7 +402,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                   {r.status === "queued"
                     ? t("Waiting for the engine", "En attente du moteur")
                     : r.status === "running"
-                      ? `${r.progress ?? t("Watching it", "Visionnage")}…`
+                      ? `${progressText(r.progress, t.lang) ?? t("Watching it", "Visionnage")}…`
                       : r.status === "failed"
                         ? friendlyError(r.error, t.lang)
                         : b
@@ -449,7 +450,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         <FindingsView findings={findings} reels={reels} audio={trendAudio} />
       </div>
     ) : researching ? (
-      <p className="text-sm text-ink-2">{latestReport?.progress ?? t("Waiting for the edit engine.", "En attente du moteur de montage.")}</p>
+      <p className="text-sm text-ink-2">{progressText(latestReport?.progress, t.lang) ?? t("Waiting for the edit engine.", "En attente du moteur de montage.")}</p>
     ) : (
       empty(
         latestReport?.status === "failed" ? t("The last run failed", "La dernière recherche a échoué") : t("No research yet", "Aucune recherche"),
@@ -487,7 +488,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
         </LinkButton>
       </div>
     ) : busy(plannerRun?.status) ? (
-      <p className="text-sm text-ink-2">{plannerRun?.progress ?? t("Planning", "Planification")}…</p>
+      <p className="text-sm text-ink-2">{progressText(plannerRun?.progress, t.lang) ?? t("Planning", "Planification")}…</p>
     ) : (
       empty(
         plannerRun?.status === "failed" ? t("The last plan failed", "Le dernier plan a échoué") : t("No plan yet", "Aucun plan"),
@@ -578,7 +579,7 @@ export default async function AgentsPage({ searchParams }: { searchParams: Promi
                 <div className="font-medium text-ink">
                   {t(JOB_SOURCE[j.source] ?? l(j.source, j.source))} · {t(JOB_STATUS[j.status] ?? l(j.status, j.status))}
                 </div>
-                {j.progress && <div className="text-muted">{j.progress}</div>}
+                {j.progress && <div className="text-muted">{progressText(j.progress, t.lang)}</div>}
                 {j.error && <div className="text-danger">{friendlyError(j.error, t.lang)}</div>}
               </li>
             ))}

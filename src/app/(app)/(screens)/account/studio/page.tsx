@@ -6,7 +6,7 @@ import { getT } from "@/lib/i18n-server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { WindowPage } from "@/components/desktop/window-page";
 import { SettingsGroup, SettingsRow, SettingsShell } from "@/components/settings/settings-shell";
-import { monthStart, summarize, tokensText } from "@/lib/usage";
+import { monthStart, summarize } from "@/lib/usage";
 import { ReferralRewardForm } from "./reward-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -36,9 +36,6 @@ export default async function StudioSettingsPage() {
         <SettingsGroup title={t("This month", "Ce mois-ci")} description={t("What the studio has used since the first of the month.", "Ce que le studio a utilisé depuis le premier du mois.")}>
           <SettingsRow label={t("Edits made", "Montages faits")}>
             <span className="text-[13.5px] font-semibold text-ink tabular-nums">{used.edits}</span>
-          </SettingsRow>
-          <SettingsRow label={t("AI tokens", "Jetons IA")}>
-            <span className="text-[13.5px] font-semibold text-ink tabular-nums">{tokensText(used.tokens)}</span>
           </SettingsRow>
           <SettingsRow label={t("Research runs", "Recherches de tendances")}>
             <span className="text-[13.5px] font-semibold text-ink tabular-nums">{used.scrapes}</span>

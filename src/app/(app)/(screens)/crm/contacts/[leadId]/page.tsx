@@ -271,7 +271,7 @@ export default async function ContactPage({ params }: { params: Promise<{ leadId
             </Pane>
 
             {viewer.role === "admin" && (
-              <DeleteButton action={deleteContact} field="leadId" id={contact.id} to="/crm/contacts" className="self-start" label={t("Delete this contact", "Supprimer ce contact")} ask={t("Delete this contact and its calls? It can't be undone.", "Supprimer ce contact et ses appels? C'est définitif.")} />
+              <DeleteButton action={deleteContact} field="leadId" id={contact.id} to="/crm/contacts" className="self-start" label={t("Delete this contact", "Supprimer ce contact")} ask={t("Delete this contact and its calls? It can't be undone.", "Supprimer ce contact et ses appels ? C'est définitif.")} />
             )}
           </div>
         </div>

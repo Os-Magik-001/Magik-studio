@@ -240,7 +240,7 @@ export function ReviseScriptForm({ videoId, clientNote, approvedByClient }: { vi
     <ActionForm action={reviseScriptWithClaude} resetOnSuccess className="mt-4 flex flex-col gap-3">
       <input type="hidden" name="videoId" value={videoId} />
       <Field
-        label={t("What should change?", "Que faut-il changer?")}
+        label={t("What should change?", "Que faut-il changer ?")}
         hint={
           approvedByClient
             ? t("The client approved this script: if its text changes, it goes back to them for approval.", "Le client a approuvé ce script : si son texte change, il lui sera renvoyé pour approbation.")

@@ -17,7 +17,7 @@ export function AddMemberForm({ clients }: { clients: { id: string; name: string
   return (
     <ActionForm action={addTeamMember} resetOnSuccess className="flex flex-col gap-4">
       <Field label={t("Name", "Nom")}>
-        <Input name="fullName" placeholder="Sam Rivera" />
+        <Input name="fullName" placeholder={t("Sam Rivera", "Camille Roy")} />
       </Field>
       <Field label={t("Email", "Courriel")}>
         <Input name="email" type="email" required placeholder="sam@studio.com" />

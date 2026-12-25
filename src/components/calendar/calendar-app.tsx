@@ -644,57 +644,113 @@ function TimeGrid({
 
   const allDay = days.map((d) => (byDay.get(dayKey(d)) ?? []).filter((e) => e.allDay));
 
-  // Moving: drag an event up or down (15 minutes at a time), or to another day.
+  // Moving: drag an event up or down (15 minutes at a time), or to another day. It goes to the day
+  // under the pointer, its time shows as it moves, and the hours scroll when the pointer reaches
+  // their edge. Escape, or a finger that was only scrolling, leaves everything where it was.
   const drag = (e: CalEvent, dayIndex: number, mode: "move" | "resize", ev: ReactPointerEvent<HTMLElement>) => {
     if (ev.button !== 0) return;
     const el = ev.currentTarget.closest("[data-event]") as HTMLElement | null;
     const grid = cols.current;
-    if (!el || !grid) return;
+    const hours = scroller.current;
+    if (!el || !grid || !hours) return;
     ev.stopPropagation();
-    const startX = ev.clientX;
-    const startY = ev.clientY;
-    const colW = grid.getBoundingClientRect().width / days.length;
+    // The grid slides under the pointer when the hours scroll: heights are measured on the grid.
+    const heightAt = (clientY: number) => clientY - grid.getBoundingClientRect().top;
+    const from = { x: ev.clientX, y: ev.clientY, height: heightAt(ev.clientY) };
     const s0 = new Date(e.start);
     const e0 = new Date(e.end);
+    const label = el.querySelector("[data-time]")?.firstChild ?? null;
+    const said = label?.nodeValue ?? null;
+    const target = ev.currentTarget;
+    let at = { x: ev.clientX, y: ev.clientY };
     let moved = false;
     let dMin = 0;
     let dDay = 0;
-    const target = ev.currentTarget;
-    target.setPointerCapture(ev.pointerId);
-    const onMoveP = (m: PointerEvent) => {
-      const dy = m.clientY - startY;
-      const dx = m.clientX - startX;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
-      moved = true;
-      dMin = Math.round(((dy / HOUR) * 60) / 15) * 15;
-      dDay = mode === "move" ? Math.max(-dayIndex, Math.min(days.length - 1 - dayIndex, Math.round(dx / colW))) : 0;
-      if (mode === "move") el.style.transform = `translate(${dDay * colW}px, ${(dMin / 60) * HOUR}px)`;
-      else el.style.height = `${Math.max(HOUR / 4, ((e0.getTime() - s0.getTime()) / 3_600_000) * HOUR + (dMin / 60) * HOUR)}px`;
+    let frame = 0;
+
+    // The clock is moved, not the instant: 10:00 stays 10:00 across a change of time.
+    const movedTo = () => {
+      const start = new Date(s0);
+      start.setDate(start.getDate() + dDay);
+      start.setMinutes(start.getMinutes() + dMin);
+      return start;
+    };
+    const draw = () => {
+      const box = grid.getBoundingClientRect();
+      const colW = box.width / days.length;
+      dMin = Math.round((((heightAt(at.y) - from.height) / HOUR) * 60) / 15) * 15;
+      if (mode === "move") {
+        dMin = Math.max(-minutesInto(s0), Math.min(24 * 60 - 15 - minutesInto(s0), dMin));
+        dDay = Math.max(0, Math.min(days.length - 1, Math.floor((at.x - box.left) / colW))) - dayIndex;
+        el.style.transform = `translate(${dDay * colW}px, ${(dMin / 60) * HOUR}px)`;
+        if (label) label.nodeValue = timeLabel(movedTo(), t.lang);
+      } else {
+        const length = (e0.getTime() - s0.getTime()) / 60_000;
+        dMin = Math.max(15 - length, dMin);
+        el.style.height = `${((length + dMin) / 60) * HOUR - 2}px`;
+      }
       el.style.zIndex = "30";
       el.style.opacity = "0.9";
     };
-    const up = () => {
+    // Near the top or the bottom, the hours come along.
+    const follow = () => {
+      const box = hours.getBoundingClientRect();
+      const edge = 36;
+      const by = at.y < box.top + edge ? at.y - box.top - edge : at.y > box.bottom - edge ? at.y - box.bottom + edge : 0;
+      if (by) {
+        hours.scrollTop += Math.max(-14, Math.min(14, by / 3));
+        draw();
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    const onMoveP = (m: PointerEvent) => {
+      at = { x: m.clientX, y: m.clientY };
+      if (!moved) {
+        if (Math.hypot(at.x - from.x, at.y - from.y) < 4) return;
+        moved = true;
+        frame = requestAnimationFrame(follow);
+      }
+      draw();
+    };
+    const end = () => {
+      cancelAnimationFrame(frame);
       target.removeEventListener("pointermove", onMoveP);
       target.removeEventListener("pointerup", up);
-      target.removeEventListener("pointercancel", up);
+      target.removeEventListener("pointercancel", end);
+      window.removeEventListener("keydown", onKey, true);
       el.style.transform = "";
       el.style.height = "";
       el.style.zIndex = "";
       el.style.opacity = "";
+      if (label) label.nodeValue = said;
+    };
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key !== "Escape") return;
+      k.stopPropagation();
+      end();
+    };
+    const up = () => {
+      end();
       if (!moved) {
         if (mode === "move") onEvent(e, el);
         return;
       }
-      const shift = dMin * 60_000 + dDay * 86_400_000;
-      if (mode === "move") onMove(e, new Date(s0.getTime() + shift), new Date(e0.getTime() + shift));
+      // Letting go isn't a click on the hour underneath, which would write a new event there.
+      const swallow = (c: MouseEvent) => c.stopPropagation();
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+      if (!dMin && !dDay) return;
+      if (mode === "resize") onMove(e, s0, new Date(e0.getTime() + dMin * 60_000));
       else {
-        const end = new Date(Math.max(s0.getTime() + 15 * 60_000, e0.getTime() + dMin * 60_000));
-        onMove(e, s0, end);
+        const start = movedTo();
+        onMove(e, start, new Date(start.getTime() + e0.getTime() - s0.getTime()));
       }
     };
+    target.setPointerCapture(ev.pointerId);
     target.addEventListener("pointermove", onMoveP);
     target.addEventListener("pointerup", up);
-    target.addEventListener("pointercancel", up);
+    target.addEventListener("pointercancel", end);
+    window.addEventListener("keydown", onKey, true);
   };
 
   return (
@@ -730,7 +786,7 @@ function TimeGrid({
       </div>
       {/* hours */}
       <div ref={scroller} className="relative min-h-[420px] flex-1 overflow-y-auto overscroll-contain">
-        <div className="flex" style={{ height: 24 * HOUR }}>
+        <div className="flex select-none" style={{ height: 24 * HOUR }}>
           <div className="relative w-14 shrink-0">
             {Array.from({ length: 23 }, (_, h) => (
               <span key={h} className="absolute right-2 -translate-y-1/2 text-[10.5px] text-muted tabular-nums" style={{ top: (h + 1) * HOUR }}>
@@ -744,11 +800,11 @@ function TimeGrid({
             {days.map((d, di) => {
               const key = dayKey(d);
               const timed = (byDay.get(key) ?? []).filter((e) => !e.allDay);
-              const dayStartMs = d.getTime();
+              const nextDay = addDays(d, 1).getTime();
               const spans = timed.map((e) => {
-                const s = Math.max(dayStartMs, Date.parse(e.start));
-                const en = Math.min(dayStartMs + 86_400_000, Date.parse(e.end));
-                return { e, start: (s - dayStartMs) / 60_000, end: Math.max((s - dayStartMs) / 60_000 + 20, (en - dayStartMs) / 60_000) };
+                const start = Date.parse(e.start) <= d.getTime() ? 0 : minutesInto(new Date(e.start));
+                const end = Date.parse(e.end) >= nextDay ? 24 * 60 : minutesInto(new Date(e.end));
+                return { e, start, end: Math.max(start + 20, end) };
               });
               const lanes = layoutDay(spans.map((x) => ({ id: x.e.id, start: x.start, end: x.end })));
               const isToday = sameDay(d, now);
@@ -783,6 +839,7 @@ function TimeGrid({
                           boxShadow: `inset 3px 0 0 ${color}`,
                         }}
                         onClick={(ev) => ev.stopPropagation()}
+                        onMouseDown={(ev) => ev.preventDefault()}
                         onPointerDown={(ev) => (movable ? drag(e, di, "move", ev) : undefined)}
                         onPointerUp={(ev) => {
                           if (!movable) onEvent(e, ev.currentTarget);
@@ -791,7 +848,7 @@ function TimeGrid({
                         <div className={cx("px-2 py-1", short && "flex items-center gap-1.5 py-0.5")}>
                           <span className="block truncate font-semibold text-ink">{e.title}</span>
                           <span className="block truncate text-ink-2/80">
-                            {timeLabel(new Date(e.start), t.lang)}
+                            <span data-time>{timeLabel(new Date(e.start), t.lang)}</span>
                             {!short && e.location ? ` · ${e.location}` : ""}
                           </span>
                         </div>

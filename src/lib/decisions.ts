@@ -1,5 +1,6 @@
 import "server-only";
 import { describeNotes } from "@/lib/notes";
+import { l } from "@/lib/i18n";
 import { notify } from "@/lib/notify";
 import { record } from "@/lib/scripts";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -15,7 +16,7 @@ export async function askScriptChanges(video: { id: string; title: string }, not
   if (!data?.length) return false;
   await record(video.id, "client", by, { request: note });
   // The managers too: a video may have no editor.
-  await notify({ videoId: video.id, editor: true, admins: true, exclude: by }, { kind: "script_changes", title: `Script changes requested: ${video.title}`, body: note });
+  await notify({ videoId: video.id, editor: true, admins: true, exclude: by }, { kind: "script_changes", title: l(`Script changes requested: ${video.title}`, `Script à modifier : ${video.title}`), body: note });
   return true;
 }
 
@@ -32,6 +33,6 @@ export async function askCutChanges(video: { id: string; title: string }, versio
     requested_by: by,
   });
   await db.from("videos").update({ status: "editing" }).eq("id", video.id);
-  await notify({ videoId: video.id, editor: true, admins: true, exclude: by }, { kind: "changes_requested", title: `Changes requested: ${video.title} v${version.number}`, body: note ?? undefined });
+  await notify({ videoId: video.id, editor: true, admins: true, exclude: by }, { kind: "changes_requested", title: l(`Changes requested: ${video.title} v${version.number}`, `Modifications demandées : ${video.title} v${version.number}`), body: note ?? undefined });
   return true;
 }

@@ -380,7 +380,7 @@ export function BrandStep({ logo, canDraw }: { logo: ClientLogo; canDraw: boolea
   return (
     <div className="flex flex-1 flex-col items-center justify-center py-4 text-center">
       <p className="kicker">{t("Last step", "Dernière étape")}</p>
-      <h1 className="mt-2 font-display text-[clamp(30px,4.6vw,42px)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{t("Do you have a logo?", "Avez-vous un logo?")}</h1>
+      <h1 className="mt-2 font-display text-[clamp(30px,4.6vw,42px)] leading-[1.08] font-bold tracking-[-0.03em] text-ink">{t("Do you have a logo?", "Avez-vous un logo ?")}</h1>
       <p className="mt-2 max-w-lg text-[17px] text-ink-2">{t("It goes on every video we make for you.", "Il figure sur chaque vidéo que nous réalisons pour vous.")}</p>
       <div className="mt-9 grid w-full max-w-[760px] gap-4 sm:grid-cols-2">
         <button type="button" onClick={() => setMode("upload")} className={choice}>

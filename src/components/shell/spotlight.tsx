@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowRight, CalendarDays, Clapperboard, FolderOpen, Search } from "lucide-react";
+import { ArrowRight, CalendarDays, Clapperboard, FolderOpen, Search, UserRound } from "lucide-react";
 import type { AppDef } from "@/lib/apps";
 import { cx } from "@/components/ui";
 import { AppIcon } from "@/components/shell/app-icon";
@@ -125,7 +125,7 @@ export function Spotlight({
                         row.hit.title,
                         row.hit.subtitle,
                         <span key="i" className="flex h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-white/10">
-                          {row.hit.kind === "client" ? <FolderOpen size={16} aria-hidden /> : row.hit.kind === "event" ? <CalendarDays size={16} aria-hidden /> : <Clapperboard size={16} aria-hidden />}
+                          {row.hit.kind === "client" ? <FolderOpen size={16} aria-hidden /> : row.hit.kind === "contact" ? <UserRound size={16} aria-hidden /> : row.hit.kind === "event" ? <CalendarDays size={16} aria-hidden /> : <Clapperboard size={16} aria-hidden />}
                         </span>,
                       ];
               return (

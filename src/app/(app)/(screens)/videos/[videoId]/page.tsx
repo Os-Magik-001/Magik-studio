@@ -53,6 +53,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { videoAsk } from "@/lib/delete-words";
 import { getT } from "@/lib/i18n-server";
 import { l, type T } from "@/lib/i18n";
+import { progressText } from "@/lib/progress";
 
 export async function generateMetadata({ params }: { params: Promise<{ videoId: string }> }): Promise<Metadata> {
   const t = await getT();
@@ -165,7 +166,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
     nextShoot: shoots?.find((s) => s.starts_at >= now)?.starts_at ?? null,
     footage: footage?.length ?? 0,
     footageComplete: !!video.footage_complete_at,
-    job: openJobs[0] ? { status: openJobs[0].status as "queued" | "running", progress: openJobs[0].progress } : lastJob?.status === "failed" ? { status: "failed", progress: null } : null,
+    job: openJobs[0] ? { status: openJobs[0].status as "queued" | "running", progress: progressText(openJobs[0].progress, t.lang) } : lastJob?.status === "failed" ? { status: "failed", progress: null } : null,
     version: latest ? { number: latest.number, status: latest.status } : null,
     crew,
   };
@@ -267,7 +268,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
             {openJobs.length === 0 && (
               <details className="mb-5 rounded-xl border border-line p-4">
                 <summary className="cursor-pointer text-[13px] font-medium text-ink">
-                  {t("Already have the script?", "Vous avez déjà le script?")} <span className="text-accent">{t("Fast track", "Voie rapide")}</span>
+                  {t("Already have the script?", "Vous avez déjà le script ?")} <span className="text-accent">{t("Fast track", "Voie rapide")}</span>
                 </summary>
                 <p className="mt-2 text-xs text-muted">
                   {t(
@@ -285,7 +286,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                 <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
                 {writing.status === "queued"
                   ? t("The scriptwriter starts on this script in a moment.", "Le scénariste commence ce script dans un instant.")
-                  : `${writing.progress ?? t("The scriptwriter is writing it", "Le scénariste l'écrit")}…`}{" "}
+                  : `${progressText(writing.progress, t.lang) ?? t("The scriptwriter is writing it", "Le scénariste l'écrit")}…`}{" "}
                 {t("This page updates when it's ready.", "Cette page se met à jour quand il est prêt.")}
               </div>
             )}
@@ -416,7 +417,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                       {s.booked_by && <div className="mt-1 text-[12px] font-medium text-accent">{t("Booked by the client", "Réservé par le client")}</div>}
                       {s.client_note && <div className="mt-1 whitespace-pre-wrap text-ink-2">{t("Client's note:", "Note du client :")} {s.client_note}</div>}
                     </div>
-                    <DeleteButton action={deleteShoot} field="shootId" id={s.id} bin label={t("Remove shoot", "Retirer le tournage")} ask={t("Remove this shoot? It leaves everyone's calendar.", "Retirer ce tournage? Il disparaît du calendrier de tous.")} />
+                    <DeleteButton action={deleteShoot} field="shootId" id={s.id} bin label={t("Remove shoot", "Retirer le tournage")} ask={t("Remove this shoot? It leaves everyone's calendar.", "Retirer ce tournage ? Il disparaît du calendrier de tous.")} />
                   </div>
                 ))}
                 {crew && <ScheduleShootForm videoId={video.id} />}
@@ -447,7 +448,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                       id={f.id}
                       bin
                       label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)}
-                      ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier? Impossible de le récupérer.")}
+                      ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo ? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier ? Impossible de le récupérer.")}
                     />
                   </div>
                 ))}
@@ -493,7 +494,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                       {j.status === "running" && j.progress && (
                         <p className="mt-1.5 flex items-center gap-2 text-[13px] text-accent">
                           <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
-                          {j.progress}…
+                          {progressText(j.progress, t.lang)}…
                         </p>
                       )}
                       {j.status === "failed" && j.error && <p className="mt-1.5 text-[13px] text-danger">{friendlyError(j.error, t.lang)}</p>}
@@ -508,7 +509,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                   <p className="mt-2">
                     {t(
                       "The engine is on it; this page updates when the draft is ready. Cutting by hand? Upload your render here: it goes to editor check, never straight to the client.",
-                      "Le moteur s'en occupe; cette page se met à jour quand le brouillon est prêt. Vous montez à la main? Téléversez votre rendu ici : il passe par la vérification du monteur, jamais directement au client.",
+                      "Le moteur s'en occupe; cette page se met à jour quand le brouillon est prêt. Vous montez à la main ? Téléversez votre rendu ici : il passe par la vérification du monteur, jamais directement au client.",
                     )}
                   </p>
                   <div className="mt-3">

@@ -40,13 +40,13 @@ export type BookableVideo = { id: string; title: string; videographerId: string 
 export type CrewMember = { id: string; name: string; calendar: ShootCalendar; videos: BookableVideo[] };
 export type BookedShoot = { id: string; start: string; end: string | null; location: string | null; note: string | null; titles: string[]; booked: boolean; videographer: string | null; noticeHours: number };
 
-// What a client can book: the videos still waiting for a shoot (none planned yet), and the
+// What a client can book: the videos ready to be filmed (script approved, no shoot yet), and the
 // videographers who opened their hours to clients, each with the videos they can film (theirs
 // and the ones nobody has yet). When some of the videos already have their videographer, only
 // those videographers are offered. Plus the client's shoots to come.
 export async function clientBooking(db: Db, clientId: string, now = Date.now()) {
   const [{ data: videos }, { data: calendars }, { data: client }, { data: coming }] = await Promise.all([
-    db.from("videos").select("id, title, videographer_id, shoots(id)").eq("client_id", clientId).eq("internal", false).in("status", ["script", "shoot"]).order("created_at"),
+    db.from("videos").select("id, title, status, videographer_id, shoots(id), scripts(status)").eq("client_id", clientId).eq("internal", false).in("status", ["script", "shoot"]).order("created_at"),
     db.from("shoot_calendars").select(COLUMNS).eq("active", true),
     db.from("clients").select("name, address").eq("id", clientId).maybeSingle(),
     db
@@ -58,7 +58,9 @@ export async function clientBooking(db: Db, clientId: string, now = Date.now()) 
       .limit(200),
   ]);
 
-  const bookable: BookableVideo[] = (videos ?? []).filter((v) => !v.shoots?.length).map((v) => ({ id: v.id, title: v.title, videographerId: v.videographer_id }));
+  const unplanned = (videos ?? []).filter((v) => !v.shoots?.length);
+  const ready = unplanned.filter((v) => v.status === "shoot" || v.scripts?.status === "approved");
+  const bookable: BookableVideo[] = ready.map((v) => ({ id: v.id, title: v.title, videographerId: v.videographer_id }));
   const open = (calendars ?? []).map((c) => ({ id: c.profile_id, calendar: readShootCalendar(c) })).filter((c) => Object.keys(c.calendar.hours).length > 0);
   const ids = [...new Set([...open.map((c) => c.id), ...(coming ?? []).flatMap((s) => (s.videos?.videographer_id ? [s.videos.videographer_id] : []))])];
   const { data: people } = ids.length ? await db.from("profiles").select("id, full_name, email, role, paused_at").in("id", ids) : { data: [] };
@@ -100,6 +102,8 @@ export async function clientBooking(db: Db, clientId: string, now = Date.now()) 
     // One line, for the address field.
     address: client?.address?.replace(/\s*\n\s*/g, ", ").replace(/[ \t]{2,}/g, " ").trim() || null,
     waiting: bookable.length,
+    // Scripts the client still has to approve before those videos can be filmed.
+    toApprove: unplanned.filter((v) => !ready.includes(v) && v.scripts?.status === "client_review").length,
     crew,
     upcoming: [...groups.values()],
   };

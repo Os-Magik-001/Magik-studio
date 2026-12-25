@@ -5,6 +5,7 @@ import { answerFromGuide } from "@/lib/guide";
 import { fakeAgents } from "@/lib/agent-fakes";
 import { MOTCHI_MODEL, mayAsk, motchiPerson, motchiSystem, streamRedactor } from "@/lib/motchi";
 import { getBrand } from "@/lib/brand-server";
+import { getT } from "@/lib/i18n-server";
 
 // Motchi's answers (src/components/motchi), streamed as plain text while he writes them. Only for
 // someone signed in; he answers from the user guide for their role and nothing else. When his
@@ -22,14 +23,14 @@ const say = (text: string, status = 200) => new Response(text, { status, headers
 
 export async function POST(request: Request) {
   const viewer = await getViewer();
-  const brand = await getBrand();
+  const [brand, t] = await Promise.all([getBrand(), getT()]);
   const parsed = Body.safeParse(await request.json().catch(() => null));
   // The conversation starts with his greeting; the API's starts with the person's question.
   const messages = parsed.success ? parsed.data.messages.slice(parsed.data.messages.findIndex((m) => m.role === "user")) : [];
-  if (!messages.length || messages.at(-1)?.role !== "user" || messages.at(-1)!.content.length > 1000) return say("I didn't catch that. Ask me again?", 400);
-  if (!mayAsk(viewer.id)) return say("You've asked me a lot in a short time! Give me a few minutes, then ask again.", 429);
+  if (!messages.length || messages.at(-1)?.role !== "user" || messages.at(-1)!.content.length > 1000) return say(t("I didn't catch that. Ask me again?", "Je n'ai pas compris. Vous pouvez répéter\u00a0?"), 400);
+  if (!mayAsk(viewer.id)) return say(t("You've asked me a lot in a short time! Give me a few minutes, then ask again.", "Vous m'avez posé beaucoup de questions d'un coup\u00a0! Laissez-moi quelques minutes, puis redemandez-moi."), 429);
 
-  const fromGuide = () => answerFromGuide(viewer.role, messages.at(-1)!.content, brand);
+  const fromGuide = () => answerFromGuide(viewer.role, messages.at(-1)!.content, brand, t.lang);
   if (fakeAgents() || !process.env.ANTHROPIC_API_KEY) return say(fromGuide());
 
   const client = new Anthropic();
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
       output_config: { effort: "low" },
       system: [
         { type: "text", text: motchiSystem(viewer.role, brand), cache_control: { type: "ephemeral" } },
-        { type: "text", text: motchiPerson({ name: viewer.fullName, role: viewer.role }) },
+        { type: "text", text: motchiPerson({ name: viewer.fullName, role: viewer.role, lang: t.lang }) },
       ],
       messages,
     },
@@ -65,12 +66,12 @@ export async function POST(request: Request) {
         }
         const final = await stream.finalMessage();
         send(filter.end());
-        if (final.stop_reason === "refusal") send(`That's not something I can help with. Ask me anything about using ${brand.product}!`);
+        if (final.stop_reason === "refusal") send(t(`That's not something I can help with. Ask me anything about using ${brand.product}!`, `Je ne peux pas vous aider pour ça. Demandez-moi tout ce que vous voulez sur ${brand.product}\u00a0!`));
         if (final.stop_reason === "max_tokens") send("…");
       } catch (err) {
         if (!request.signal.aborted) {
           console.error("Motchi couldn't answer:", err instanceof Error ? err.message : err);
-          send(sent ? "\n\nSorry, I lost my train of thought. Ask me again?" : fromGuide());
+          send(sent ? `\n\n${t("Sorry, I lost my train of thought. Ask me again?", "Pardon, j'ai perdu le fil. Vous pouvez répéter\u00a0?")}` : fromGuide());
         }
       } finally {
         controller.close();

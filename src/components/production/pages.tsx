@@ -20,6 +20,7 @@ import { STEP_STATE, type StepKey } from "@/lib/production-steps";
 import type { Production, ScriptMark } from "@/lib/production-view";
 import { readBeats } from "@/lib/script-view";
 import { SCRIPT_STATUS_LABEL, VIDEO_STATUSES, videoStatusIndex } from "@/lib/workflow";
+import { progressText } from "@/lib/progress";
 
 // What each page of a client's production says, from where it stands (@/lib/production-view):
 // one sentence, one button, a picture, and who does what.
@@ -66,7 +67,7 @@ export async function ProductionPages({ p, face, start }: { p: Production; face:
     if (p.strategist.busy)
       return (
         <Split {...shared} title={t("Their brand is taking shape.", "Sa marque prend forme.")} line={leave} scene={scene("busy")}>
-          <Progress>{p.strategist.progress ?? t("The brand strategist is starting", "Le stratège de marque démarre")}…</Progress>
+          <Progress>{progressText(p.strategist.progress, t.lang) ?? t("The brand strategist is starting", "Le stratège de marque démarre")}…</Progress>
         </Split>
       );
     if (!p.strategy && p.answered < 4)
@@ -88,7 +89,7 @@ export async function ProductionPages({ p, face, start }: { p: Production; face:
     if (p.research.busy)
       return (
         <Split {...shared} title={t("Finding what works.", "On cherche ce qui marche.")} line={t("The brand is ready. The top reels of their field are being watched.", "La marque est prête. Les meilleurs reels de son domaine sont visionnés.")} scene={scene("full")}>
-          <Progress>{p.research.queued ? t("Waiting for the edit engine", "En attente du moteur de montage") : (p.research.progress ?? t("Watching the reels", "Visionnage des reels"))}…</Progress>
+          <Progress>{p.research.queued ? t("Waiting for the edit engine", "En attente du moteur de montage") : (progressText(p.research.progress, t.lang) ?? t("Watching the reels", "Visionnage des reels"))}…</Progress>
           <NextStep quiet />
         </Split>
       );
@@ -130,7 +131,7 @@ export async function ProductionPages({ p, face, start }: { p: Production; face:
     if (p.planner.busy)
       return (
         <Split head={h} how={steps} howLabel={howLabel} title={t("The month is filling up.", "Le mois se remplit.")} line={t("About a minute.", "Environ une minute.")} scene={month}>
-          <Progress>{p.planner.progress ?? t("The content planner is starting", "Le planificateur de contenu démarre")}…</Progress>
+          <Progress>{progressText(p.planner.progress, t.lang) ?? t("The content planner is starting", "Le planificateur de contenu démarre")}…</Progress>
         </Split>
       );
     if (!p.strategy && h.state === "todo")
@@ -237,7 +238,7 @@ export async function ProductionPages({ p, face, start }: { p: Production; face:
             />
           ) : (
             <div className="flex flex-col items-start gap-4 py-10">
-              {s.mark === "writing" ? <Progress>{s.queued ? t("In line", "En file") : (s.progress ?? t("Being written", "En écriture"))}…</Progress> : s.mark === "failed" && s.error ? <Trouble>{s.error}</Trouble> : <p className="text-[17px] text-ink-2">{t("No script yet.", "Pas encore de script.")}</p>}
+              {s.mark === "writing" ? <Progress>{s.queued ? t("In line", "En file") : (progressText(s.progress, t.lang) ?? t("Being written", "En écriture"))}…</Progress> : s.mark === "failed" && s.error ? <Trouble>{s.error}</Trouble> : <p className="text-[17px] text-ink-2">{t("No script yet.", "Pas encore de script.")}</p>}
               <Link href={`/videos/${s.video.id}#script`} className={quietClass}>
                 {t("Open the video", "Ouvrir la vidéo")}
               </Link>

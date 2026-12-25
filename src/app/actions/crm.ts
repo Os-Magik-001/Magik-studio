@@ -13,6 +13,7 @@ import { isFree, validZone } from "@/lib/crm/slots";
 import { leaveLead } from "@/lib/phone/texts";
 import { DAYS, LENGTHS, OUTCOMES, fullName, isClosed, isOutcome, isStage, minutesOf, type Hours } from "@/lib/crm/types";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 import { sendOnQuote } from "@/lib/crm/zoho";
 
 // The CRM's actions. Everything a seller does to a contact goes through crmViewer() (the studio
@@ -237,8 +238,8 @@ export async function bookCall(_: ActionResult, formData: FormData): Promise<Act
     lead_id: lead?.id ?? null,
   });
   if (error) return fail(t("Couldn't book that time. Try again.", "Impossible de réserver cette heure. Réessayez."));
-  const when = new Intl.DateTimeFormat("en-CA", { timeZone: calendar.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(start);
-  await deliver([{ user_id: calendar.profileId, kind: "crm_booking", title: `${name} booked: ${calendar.title}`, body: `${when} · ${phone}` }]).catch(() => null);
+  const when = (locale: string) => new Intl.DateTimeFormat(locale, { timeZone: calendar.timezone, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(start);
+  await deliver([{ user_id: calendar.profileId, kind: "crm_booking", title: l(`${name} booked: ${calendar.title}`, `${name} a réservé : ${calendar.title}`), body: l(`${when("en-CA")} · ${phone}`, `${when("fr-CA")} · ${phone}`) }]).catch(() => null);
   return done(undefined, { start: String(start) });
 }
 
@@ -259,8 +260,9 @@ export async function commentOnCall(_: ActionResult, formData: FormData): Promis
 
   const { data: thread } = await db.from("lead_call_comments").select("author_id").eq("call_id", call.id);
   const tell = new Set<string>([call.seller_id, ...(thread ?? []).map((c) => c.author_id)].filter((id): id is string => !!id && id !== viewer.id));
-  const contact = call.leads ? fullName(call.leads) : "a contact";
-  await deliver([...tell].map((user_id) => ({ user_id, kind: "crm_comment", title: `${(viewer.fullName ?? viewer.email).split(/\s+/)[0]} commented on the call with ${contact}`, body: body.slice(0, 140) }))).catch(() => null);
+  const contact = call.leads ? fullName(call.leads) : null;
+  const who = (viewer.fullName ?? viewer.email).split(/\s+/)[0];
+  await deliver([...tell].map((user_id) => ({ user_id, kind: "crm_comment", title: l(`${who} commented on the call with ${contact ?? "a contact"}`, `${who} a commenté l'appel avec ${contact ?? "un contact"}`), body: body.slice(0, 140) }))).catch(() => null);
   refresh();
   return done();
 }

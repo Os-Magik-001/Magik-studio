@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, X } from "lucide-react";
 import { cx } from "@/components/ui";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
 
 // Talking with Motchi: a glass panel over the Dock's corner. His answers stream in from
 // /api/motchi as he writes them. The conversation lasts as long as the page.
@@ -63,7 +64,8 @@ export function MotchiChat({
   onThinking: (on: boolean) => void;
   onQuiet: () => void;
 }) {
-  const [lines, setLines] = useState<Line[]>([{ role: "assistant", content: `Hi${firstName ? ` ${firstName}` : ""}! How can I help you?` }]);
+  const t = useT();
+  const [lines, setLines] = useState<Line[]>([{ role: "assistant", content: t(`Hi${firstName ? ` ${firstName}` : ""}! How can I help you?`, `Bonjour${firstName ? ` ${firstName}` : ""}\u00a0! Comment puis-je vous aider\u00a0?`) }]);
   const [draft, setDraft] = useState("");
   const brand = useBrand();
   const [busy, setBusy] = useState(false);
@@ -108,9 +110,9 @@ export function MotchiChat({
         text += decoder.decode(value, { stream: true });
         setAnswer(text);
       }
-      if (!text.trim()) setAnswer("Sorry, I lost my train of thought. Ask me again?");
+      if (!text.trim()) setAnswer(t("Sorry, I lost my train of thought. Ask me again?", "Pardon, j'ai perdu le fil. Vous pouvez répéter\u00a0?"));
     } catch {
-      if (!ctrl.signal.aborted) setAnswer("I can't reach the studio right now. Try again in a moment.");
+      if (!ctrl.signal.aborted) setAnswer(t("I can't reach the studio right now. Try again in a moment.", "Je n'arrive pas à joindre le studio. Réessayez dans un instant."));
     } finally {
       setBusy(false);
       onThinking(false);
@@ -135,9 +137,9 @@ export function MotchiChat({
         <MotchiFace />
         <div className="min-w-0 flex-1">
           <p className="text-[14px] font-semibold text-ink">Motchi</p>
-          <p className="truncate text-[11.5px] text-muted">Your {brand.product} assistant</p>
+          <p className="truncate text-[11.5px] text-muted">{t(`Your ${brand.product} assistant`, `Votre assistant ${brand.product}`)}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={t("Close", "Fermer")} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
           <X size={15} aria-hidden />
         </button>
       </header>
@@ -153,7 +155,7 @@ export function MotchiChat({
               {line.content ? (
                 <Answer text={line.content} />
               ) : waiting && i === lines.length - 1 ? (
-                <span className="flex gap-1 py-1" aria-label="Motchi is thinking">
+                <span className="flex gap-1 py-1" aria-label={t("Motchi is thinking", "Motchi réfléchit")}>
                   {[0, 1, 2].map((d) => (
                     <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-white/60" style={{ animationDelay: `${d * 0.15}s` }} />
                   ))}
@@ -192,18 +194,18 @@ export function MotchiChat({
           }}
           rows={1}
           maxLength={1000}
-          placeholder={`Ask Motchi about ${brand.product}`}
-          aria-label="Your question for Motchi"
+          placeholder={t(`Ask Motchi about ${brand.product}`, "Posez une question à Motchi")}
+          aria-label={t("Your question for Motchi", "Votre question pour Motchi")}
           className="max-h-[96px] min-h-[38px] flex-1 resize-none rounded-[14px] bg-white/[0.07] px-3 py-2 text-[13.5px] text-ink shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.14)] [field-sizing:content] placeholder:text-muted/80 focus:outline-none focus-visible:shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.6)]"
         />
-        <button type="submit" disabled={busy || !draft.trim()} aria-label="Send" className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40">
+        <button type="submit" disabled={busy || !draft.trim()} aria-label={t("Send", "Envoyer")} className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40">
           <ArrowUp size={17} strokeWidth={2.4} aria-hidden />
         </button>
       </form>
       <p className="flex items-center justify-between gap-2 px-4 pb-3 text-[11px] text-muted">
-        <span>Motchi knows how {brand.product} works. For anything else, use Help.</span>
+        <span>{t(`Motchi knows how ${brand.product} works. For anything else, use Help.`, `Motchi connaît ${brand.product}. Pour le reste, ouvrez l'Aide.`)}</span>
         <button type="button" onClick={onQuiet} className="shrink-0 underline-offset-2 hover:text-ink hover:underline">
-          Quiet today
+          {t("Quiet today", "Silence aujourd'hui")}
         </button>
       </p>
     </div>

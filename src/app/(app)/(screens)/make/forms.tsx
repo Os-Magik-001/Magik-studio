@@ -20,7 +20,7 @@ export function NewVideoForm({ clients, studio }: { clients: ClientTile[]; studi
     <ActionForm action={startMadeVideo} className="flex flex-col gap-4">
       <ClientPicker clients={clients} studio={studio} />
       <Field label={t("Name", "Nom")}>
-        <Input name="title" required maxLength={160} placeholder={t("Mercedes B: the dealership", "Mercedes B : la concession")} />
+        <Input name="title" required maxLength={160} placeholder={t("Summer promo", "Promo d'été")} />
       </Field>
       <div className="grid @min-[24rem]:grid-cols-2 gap-3">
         <Field label={t("Format", "Format")}>

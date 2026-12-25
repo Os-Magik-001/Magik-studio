@@ -70,7 +70,7 @@ export default async function FilmPage({ params }: { params: Promise<{ sessionId
       {kept.size > 0 && <Board plan={plan} clips={clips} done={done} />}
       {(viewer.role !== "client" || session.createdBy === viewer.id) && (
         <div className="mt-8">
-          <DeleteButton action={deleteSession} field="sessionId" id={session.id} to="/director" label={t("Delete this film", "Supprimer ce tournage")} ask={t("Delete this film and its clips? Clips already in a video's footage stay there.", "Supprimer ce tournage et ses clips? Les clips déjà dans une vidéo y restent.")} />
+          <DeleteButton action={deleteSession} field="sessionId" id={session.id} to="/director" label={t("Delete this film", "Supprimer ce tournage")} ask={t("Delete this film and its clips? Clips already in a video's footage stay there.", "Supprimer ce tournage et ses clips ? Les clips déjà dans une vidéo y restent.")} />
         </div>
       )}
     </WindowPage>

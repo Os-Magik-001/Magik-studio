@@ -54,7 +54,7 @@ export default async function ReferralsPage() {
     <WindowPage>
       <PageHeader
         title={t("Referrals", "Parrainage")}
-        description={t(`Know a business that needs videos? Share your link. When they sign with ${brand.short}, you earn credits.`, `Vous connaissez une entreprise qui a besoin de vidéos? Partagez votre lien. Quand elle signe avec ${brand.short}, vous gagnez des crédits.`)}
+        description={t(`Know a business that needs videos? Share your link. When they sign with ${brand.short}, you earn credits.`, `Vous connaissez une entreprise qui a besoin de vidéos ? Partagez votre lien. Quand elle signe avec ${brand.short}, vous gagnez des crédits.`)}
       />
 
       <div className="grid gap-5 @min-[56rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
@@ -139,7 +139,7 @@ export default async function ReferralsPage() {
                 {ledger.map((l) => (
                   <li key={l.id} className="flex items-center gap-3 px-5 py-3">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] text-ink">{l.reason}</p>
+                      <p className="truncate text-[13.5px] text-ink">{l.reason.replace(/^Referral signed: /, t("Referral signed: ", "Parrainage signé : "))}</p>
                       <p className="text-[12px] text-muted">
                         <LocalDate value={l.created_at} preset="date" />
                       </p>

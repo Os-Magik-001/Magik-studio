@@ -51,11 +51,18 @@ test("the day the clocks change keeps its hours", () => {
   assert.deepEqual(days.map((d) => d.slots.map(iso)), [["2026-03-08T13:00:00.000Z", "2026-03-08T13:30:00.000Z"]]);
 });
 
+test("nobody is offered Christmas or New Year's Day", () => {
+  const dates = freeSlots(base({ now: Date.parse("2026-12-23T12:00:00Z"), daysAhead: 14 })).map((d) => d.date);
+  assert.ok(dates.includes("2026-12-24") && !dates.includes("2026-12-25"));
+  assert.ok(!dates.includes("2027-01-01") && dates.includes("2027-01-04"));
+});
+
 test("hours and phone numbers are read safely", () => {
   assert.deepEqual(readHours({ mon: [540, 1020], tue: [600, 590], wed: "x", sat: [0, 1440] }), { mon: [540, 1020], sat: [0, 1440] });
   assert.equal(clock(545), "09:05");
   assert.equal(minutesOf("17:30"), 1050);
-  assert.equal(dialable("(514) 555-0142"), "5145550142");
+  assert.equal(dialable("(514) 555-0142"), "+15145550142");
+  assert.equal(dialable("555-0142"), "5550142");
   assert.equal(dialable("+1 514 555 0142"), "+15145550142");
   assert.equal(dialable("12"), null);
 });

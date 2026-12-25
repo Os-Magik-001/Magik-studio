@@ -2,6 +2,7 @@
 
 import { getViewer } from "@/lib/auth";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 import { EVENT_COLORS, POST_PLATFORMS } from "@/lib/calendar";
 import { deliver } from "@/lib/notify";
 import { createClient } from "@/lib/supabase/server";
@@ -80,8 +81,10 @@ export async function saveEvent(input: EventInput): Promise<Result> {
     if (gone.length) await admin.from("calendar_attendees").delete().eq("event_id", id).in("user_id", gone);
     if (added.length) {
       await admin.from("calendar_attendees").insert(added.map((user_id) => ({ event_id: id!, user_id })));
-      const when = new Date(start).toLocaleString("en-CA", { timeZone: "America/Toronto", weekday: "short", month: "short", day: "numeric", ...(row.all_day ? {} : { hour: "numeric", minute: "2-digit" }) });
-      await deliver(added.map((user_id) => ({ user_id, kind: "calendar_invite", title: `${viewer.fullName ?? viewer.email} invited you: ${title}`, body: `${when}${row.location ? ` · ${row.location}` : ""}` })));
+      const when = (locale: string) => new Date(start).toLocaleString(locale, { timeZone: "America/Toronto", weekday: "short", month: "short", day: "numeric", ...(row.all_day ? {} : { hour: "numeric", minute: "2-digit" }) });
+      const who = viewer.fullName ?? viewer.email;
+      const place = row.location ? ` · ${row.location}` : "";
+      await deliver(added.map((user_id) => ({ user_id, kind: "calendar_invite", title: l(`${who} invited you: ${title}`, `${who} vous invite : ${title}`), body: l(`${when("en-CA")}${place}`, `${when("fr-CA")}${place}`) })));
     }
   }
   schedulePush(viewer.agencyId);

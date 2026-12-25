@@ -19,6 +19,7 @@ import { Badge, Card, CardHeader, EmptyState, PageHeader, buttonClass } from "@/
 import { DeleteButton } from "@/components/delete-button";
 import { videoAsk } from "@/lib/delete-words";
 import { WindowPage } from "@/components/desktop/window-page";
+import { progressText } from "@/lib/progress";
 import { deleteVideo } from "@/app/actions/studio";
 import { cancelEditJob, deleteFootage, retryEditJob } from "@/app/actions/workflow";
 import { FootageDrop } from "@/app/(app)/(screens)/videos/[videoId]/forms";
@@ -28,7 +29,7 @@ import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata({ params }: { params: Promise<{ videoId: string }> }): Promise<Metadata> {
   const [{ videoId }, t] = await Promise.all([params, getT()]);
-  return videoTitle(videoId, t("Make a video", "Faire une vidéo"));
+  return videoTitle(videoId, t("Make a video", "Créer une vidéo"));
 }
 
 export default async function MadeVideoPage({ params }: { params: Promise<{ videoId: string }> }) {
@@ -89,7 +90,7 @@ export default async function MadeVideoPage({ params }: { params: Promise<{ vide
                 id={f.id}
                 bin
                 label={t(`Delete ${f.file_name}`, `Supprimer ${f.file_name}`)}
-                ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier? Impossible de le récupérer.")}
+                ask={f.drive_url ? t("Remove this file from the video? It stays in Google Drive.", "Retirer ce fichier de la vidéo ? Il reste dans Google Drive.") : t("Delete this file? It can't be brought back.", "Supprimer ce fichier ? Impossible de le récupérer.")}
               />
             </li>
           ))}
@@ -102,14 +103,14 @@ export default async function MadeVideoPage({ params }: { params: Promise<{ vide
   if (editor)
     return (
       <WindowPage>
-        <Editor data={editor} back={{ href: "/make", label: client?.name ?? t("Make a video", "Faire une vidéo") }} actions={remove} footage={files} />
+        <Editor data={editor} back={{ href: "/make", label: client?.name ?? t("Make a video", "Créer une vidéo") }} actions={remove} footage={files} />
       </WindowPage>
     );
 
   return (
     <WindowPage>
       <PageHeader
-        eyebrow={<Link href="/make">{t("Make a video", "Faire une vidéo")}</Link>}
+        eyebrow={<Link href="/make">{t("Make a video", "Créer une vidéo")}</Link>}
         title={video.title}
         description={`${client?.name ?? t("The studio's own", "Pour le studio")} · ${t(FORMAT_LABEL[video.format])} · ${video.aspect}`}
         actions={
@@ -136,7 +137,7 @@ export default async function MadeVideoPage({ params }: { params: Promise<{ vide
           {open ? (
             <Card>
               <div className="flex flex-col items-center gap-4 p-5">
-                <EmptyState title={t("The engine is making it", "Le moteur la fait")}>{open.status === "queued" ? t("Next in line", "La prochaine en file") : (open.progress ?? t("Starting…", "Démarrage…"))}</EmptyState>
+                <EmptyState title={t("The engine is making it", "Le moteur la fait")}>{open.status === "queued" ? t("Next in line", "La prochaine en file") : (progressText(open.progress, t.lang) ?? t("Starting…", "Démarrage…"))}</EmptyState>
                 <form action={cancelEditJob}>
                   <input type="hidden" name="jobId" value={open.id} />
                   <button className={buttonClass("ghost", "sm")}>{t("Cancel", "Annuler")}</button>

@@ -5,19 +5,33 @@ import type { Database } from "@/lib/database.types";
 import { categoryOf, readPreferences } from "@/lib/preferences";
 import { friendlyError } from "@/lib/errors";
 import { createPlatformClient } from "@/lib/supabase/admin";
+import type { L } from "@/lib/i18n";
 
-type NotificationRow = Database["public"]["Tables"]["notifications"]["Insert"];
+// The words of a notification: a pair, l("New comment", "Nouveau commentaire"), or a text that
+// reads the same in both languages (a name, what someone typed).
+type Said = string | L;
+type NotificationRow = Omit<Database["public"]["Tables"]["notifications"]["Insert"], "title" | "body"> & { title: Said; body?: Said | null };
 
-// Sends notifications, except to the people who muted that kind in their settings.
+// The language someone reads the app in; French until they say otherwise.
+export const langOf = (preferences: unknown) => readPreferences(preferences).lang ?? "fr";
+
+// Sends notifications, each in the language of the person who gets it, except to the people who
+// muted that kind in their settings.
 export async function deliver(rows: NotificationRow[]) {
   if (!rows.length) return;
   const admin = await agencyDb();
   const ids = [...new Set(rows.map((r) => r.user_id))];
   const { data: people } = await admin.from("profiles").select("id, preferences, paused_at").in("id", ids);
   const muted = new Map((people ?? []).map((p) => [p.id, new Set(readPreferences(p.preferences).muted ?? [])]));
+  const langs = new Map((people ?? []).map((p) => [p.id, langOf(p.preferences)]));
   const paused = new Set((people ?? []).filter((p) => p.paused_at).map((p) => p.id));
   const keep = rows.filter((r) => !paused.has(r.user_id) && !muted.get(r.user_id)?.has(categoryOf(r.kind)));
-  if (keep.length) await admin.from("notifications").insert(keep.map((r) => ({ ...r, body: friendlyError(r.body) })));
+  const written = keep.map((r) => {
+    const lang = langs.get(r.user_id) ?? "fr";
+    const say = (text: Said) => (typeof text === "string" ? text : text[lang]);
+    return { ...r, title: say(r.title), body: r.body ? friendlyError(say(r.body), lang) : null };
+  });
+  if (written.length) await admin.from("notifications").insert(written);
 }
 
 type Audience = {
@@ -32,7 +46,7 @@ type Audience = {
 
 export async function notify(
   audience: Audience,
-  message: { kind: string; title: string; body?: string },
+  message: { kind: string; title: Said; body?: Said },
 ) {
   const admin = await agencyDb();
   const { data: video } = await admin
@@ -75,7 +89,7 @@ export async function notify(
 
 // Onboarding news (an account opened, a contract signed, a setup finished) for the client's
 // seller and the studio managers. Not tied to a video.
-export async function notifySales(clientId: string, message: { kind: string; title: string; body?: string }) {
+export async function notifySales(clientId: string, message: { kind: string; title: Said; body?: Said }) {
   const admin = await agencyDb();
   const [{ data: client }, { data: admins }] = await Promise.all([
     admin.from("clients").select("seller_id").eq("id", clientId).maybeSingle(),
@@ -98,7 +112,7 @@ export async function tell(db: Db, people: { id: string; preferences: unknown; p
   if (!ready.length) return;
   const { error } = await db.from("notifications").insert(
     ready.map((p) => {
-      const { title, body } = words((readPreferences(p.preferences).lang ?? "fr") === "fr");
+      const { title, body } = words(langOf(p.preferences) === "fr");
       return { video_id: null, ...row, user_id: p.id, title: title.slice(0, 200), body: body.slice(0, 300) };
     }),
   );

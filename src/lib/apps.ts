@@ -1,5 +1,5 @@
 import type { Database } from "@/lib/database.types";
-import { l, type L } from "@/lib/i18n";
+import { l, type L, type T } from "@/lib/i18n";
 
 // The desktop's apps: every feature is an app in the Dock, and opens in its own
 // window. Shared by the server (which apps a role gets) and the browser (the Dock, the windows'
@@ -346,6 +346,12 @@ export const OPTIONAL_APPS = ["crm", "service", "director", "make", "agents", "a
 export const appsFor = (role: Role, hidden: string[] = []) => APPS.filter((a) => a.roles.includes(role) && !a.quiet?.includes(role) && !hidden.includes(a.id));
 
 export const appById = (id: string) => (id === "home" ? HOME : (APPS.find((a) => a.id === id) ?? null));
+
+// A window's title as it reads now: one that is only its app's name follows the language.
+export function windowTitle(win: { appId: string | null; title: string }, t: T): string {
+  const app = win.appId ? appById(win.appId) : null;
+  return app && (!win.title || win.title === app.name.en || win.title === app.name.fr) ? t(app.name) : win.title;
+}
 
 const owns = (prefix: string, path: string) => path === prefix || path.startsWith(prefix + "/");
 

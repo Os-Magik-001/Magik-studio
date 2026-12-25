@@ -6,6 +6,7 @@ import { deliver } from "@/lib/notify";
 import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 
 // Help: a question sent from the Help app goes to the studio managers; they answer in Help too.
 
@@ -25,8 +26,9 @@ export async function askHelp(_: ActionResult, formData: FormData): Promise<Acti
   const { error } = await admin.from("help_requests").insert({ user_id: viewer.id, topic, body, page });
   if (error) return fail(t("Couldn't send your message.", "Impossible d'envoyer votre message."));
   const { data: managers } = await admin.from("profiles").select("id").eq("role", "admin").is("paused_at", null);
-  const label = { question: "A question", problem: "A problem", idea: "An idea", billing: "A billing question" }[topic];
-  await deliver((managers ?? []).filter((m) => m.id !== viewer.id).map((m) => ({ user_id: m.id, kind: "help_request", title: `${label} from ${displayName(viewer)}`, body: body.slice(0, 280) })));
+  const label = { question: l("A question", "Une question"), problem: l("A problem", "Un problème"), idea: l("An idea", "Une idée"), billing: l("A billing question", "Une question de facturation") }[topic]!;
+  const from = displayName(viewer);
+  await deliver((managers ?? []).filter((m) => m.id !== viewer.id).map((m) => ({ user_id: m.id, kind: "help_request", title: l(`${label.en} from ${from}`, `${label.fr} de ${from}`), body: body.slice(0, 280) })));
   refresh();
   return done(t("Sent. The studio will answer you here and in your notifications.", "Envoyé. Le studio vous répondra ici et dans vos notifications."));
 }
@@ -44,7 +46,7 @@ export async function answerHelp(_: ActionResult, formData: FormData): Promise<A
   const { error } = await admin.from("help_requests").update({ status: close && !reply ? "closed" : "answered" }).eq("id", id);
   if (error) return fail(t("Couldn't save.", "Impossible d'enregistrer."));
   if (reply && req.user_id) {
-    await deliver([{ user_id: req.user_id, kind: "help_answer", title: "The studio answered your question", body: reply }]);
+    await deliver([{ user_id: req.user_id, kind: "help_answer", title: l("The studio answered your question", "Le studio a répondu à votre question"), body: reply }]);
   }
   refresh();
   return done(reply ? t("Answer sent.", "Réponse envoyée.") : t("Closed.", "Fermé."));

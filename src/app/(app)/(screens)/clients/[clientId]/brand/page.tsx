@@ -17,6 +17,7 @@ import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
 import { getT } from "@/lib/i18n-server";
 import { l } from "@/lib/i18n";
+import { progressText } from "@/lib/progress";
 
 export async function generateMetadata({ params }: { params: Promise<{ clientId: string }> }): Promise<Metadata> {
   const t = await getT();
@@ -141,7 +142,7 @@ export default async function BrandPage({ params }: { params: Promise<{ clientId
                     <span className="text-ink-2">
                       {[...r.hashtags.map((h) => `#${h}`), ...r.accounts.map((a) => `@${a}`)].join(" ")}
                     </span>
-                    {r.progress && <span className="text-muted">· {r.progress}</span>}
+                    {r.progress && <span className="text-muted">· {progressText(r.progress, t.lang)}</span>}
                     {r.error && <span className="text-danger">· {friendlyError(r.error, t.lang)}</span>}
                     <span className="ml-auto text-xs text-muted">
                       <LocalDate value={r.created_at} preset="short" />

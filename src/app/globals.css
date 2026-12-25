@@ -2899,6 +2899,40 @@ li:last-child > .call-row .call-row-in { box-shadow: none; }
   .call-hero[data-mode="live"] .call-keys { gap: 14px; }
   .call-hero .crm-back { display: none; }
 }
+/* A short screen (a laptop's browser): who it is takes one line, so the buttons, then what to say,
+   are in sight without scrolling. */
+@media (min-width: 640px) and (max-height: 880px) {
+  .call-hero[data-mode="ready"] { position: relative; gap: 14px; padding: 16px 20px 16px; }
+  .call-hero[data-mode="ready"] .call-who { flex-direction: row; justify-content: center; gap: 18px; text-align: left; }
+  .call-hero[data-mode="ready"] .call-who > :first-child { zoom: 0.8; }
+  .call-hero[data-mode="ready"] .call-who p { justify-content: flex-start; }
+  .call-hero[data-mode="ready"] .call-name { font-size: 28px; }
+  .call-hero .call-round { width: 66px; height: 66px; }
+  .call-hero .call-key { gap: 6px; }
+}
+@media (min-width: 640px) and (max-height: 720px) {
+  .call-hero[data-mode="ready"] { gap: 10px; padding-top: 14px; }
+  .call-hero .call-round { width: 58px; height: 58px; }
+  /* Beside the list, "1 of 9" sits in the corner. */
+  @container (min-width: 60rem) {
+    .call-hero:has(.call-turn) .call-who { justify-content: flex-start; padding-right: 190px; }
+    .call-hero .call-turn { position: absolute; top: 16px; right: 14px; }
+  }
+}
+/* A phone: someone's card takes the page's title away, so the green button stays above the tabs. */
+@media (max-width: 639px) and (max-height: 820px) {
+  .crm:has(.call-desk[data-open]) .crm-head { display: none; }
+  .call-hero[data-mode="ready"] { gap: 13px; padding-top: 14px; }
+  .call-hero[data-mode="ready"] .call-who { gap: 8px; }
+  .call-hero[data-mode="ready"] .call-who > :first-child { zoom: 0.78; }
+  .call-hero .call-round { width: 68px; height: 68px; }
+  .call-hero .call-key { gap: 6px; }
+}
+@media (max-width: 639px) and (max-height: 690px) {
+  .call-hero[data-mode="ready"] .call-who { flex-direction: row; gap: 14px; text-align: left; }
+  .call-hero[data-mode="ready"] .call-who p { justify-content: flex-start; }
+  .call-hero[data-mode="ready"] .call-name { font-size: 25px; }
+}
 /* What to say, with their answers beside it on a wide window. */
 .call-help { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @container (min-width: 74rem) {

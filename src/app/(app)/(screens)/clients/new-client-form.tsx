@@ -11,7 +11,7 @@ export function NewClientForm() {
   return (
     <ActionForm action={createClientAccount} className="flex flex-col gap-3">
       <Field label={t("Client name", "Nom du client")}>
-        <Input name="name" required placeholder="Acme Coffee" />
+        <Input name="name" required placeholder={t("Corner Bakery", "Boulangerie du Coin")} />
       </Field>
       <Field label="Instagram" hint={t("Gives them their picture.", "Pour avoir sa photo.")}>
         <Input name="instagram" placeholder="@acmecoffee" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-no-dictation />

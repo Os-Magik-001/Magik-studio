@@ -21,7 +21,7 @@ import { getT } from "@/lib/i18n-server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
-  return { title: t("Make a video", "Faire une vidéo") };
+  return { title: t("Make a video", "Créer une vidéo") };
 }
 
 export default async function MakePage() {
@@ -50,7 +50,7 @@ export default async function MakePage() {
   return (
     <WindowPage>
       <PageHeader
-        title={t("Make a video", "Faire une vidéo")}
+        title={t("Make a video", "Créer une vidéo")}
         description={t("Footage in, finished video out, without the client steps. Only the team sees these videos.", "Des images en entrée, une vidéo finie en sortie, sans les étapes client. Seule l'équipe voit ces vidéos.")}
       />
       {rows.some((r) => r.state.busy) && <AutoRefresh seconds={10} />}

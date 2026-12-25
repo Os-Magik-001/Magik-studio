@@ -3,6 +3,7 @@
 // English and French (an L): the screens show them with t().
 
 import { l, type L } from "../i18n.ts";
+import { e164 } from "../phone/number.ts";
 
 // Where a contact stands (the lead's status): the pipeline's columns, in order.
 export const STAGES = [
@@ -82,6 +83,8 @@ export const fullName = (c: { first_name: string; last_name?: string | null }) =
 
 // A phone number as a link the device can dial.
 export const dialable = (phone: string | null | undefined) => {
+  const known = e164(phone);
+  if (known) return known;
   const digits = (phone ?? "").replace(/[^\d+]/g, "");
   return digits.replace(/\D/g, "").length >= 7 ? digits : null;
 };

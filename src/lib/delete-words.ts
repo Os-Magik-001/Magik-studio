@@ -2,7 +2,7 @@ import type { T } from "@/lib/i18n";
 
 // What the delete buttons say goes, in a line.
 
-export const videoAsk = (t: T) => t("Delete this video, its footage and every version? It can't be undone. Files in Google Drive stay there.", "Supprimer cette vidéo, ses images et toutes ses versions? C'est définitif. Les fichiers dans Google Drive y restent.");
+export const videoAsk = (t: T) => t("Delete this video, its footage and every version? It can't be undone. Files in Google Drive stay there.", "Supprimer cette vidéo, ses images et toutes ses versions ? C'est définitif. Les fichiers dans Google Drive y restent.");
 
 // How much a client's folder holds.
 export type ClientHolds = { videos: number; invoices: number; contracts: number; people: number };

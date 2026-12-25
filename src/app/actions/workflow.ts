@@ -27,6 +27,7 @@ import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-
 import { friendlyError } from "@/lib/errors";
 import type { Json } from "@/lib/database.types";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 
 // Moves a video forward, never backwards (e.g. a late footage upload doesn't undo "editing").
 async function advance(videoId: string, to: VideoStatus) {
@@ -388,7 +389,7 @@ export async function sendScriptToClient(_: ActionResult, formData: FormData): P
   await admin.from("scripts").update({ status: "client_review", client_note: null }).eq("video_id", videoId);
   await notify(
     { videoId, clients: true, exclude: viewer.id },
-    { kind: "script_ready", title: `Script ready for your approval: ${video.title}` },
+    { kind: "script_ready", title: l(`Script ready for your approval: ${video.title}`, `Script à approuver : ${video.title}`) },
   );
   refresh();
   return done(t("Sent to the client for approval.", "Envoyé au client pour approbation."));
@@ -440,7 +441,7 @@ export async function decideScript(_: ActionResult, formData: FormData): Promise
     await advance(videoId, "shoot");
     await notify(
       { videoId, editor: true, videographer: true, admins: true, exclude: viewer.id },
-      { kind: "script_approved", title: `Script approved: ${video.title}`, body: "Ready to shoot." },
+      { kind: "script_approved", title: l(`Script approved: ${video.title}`, `Script approuvé : ${video.title}`), body: l("Ready to shoot.", "Prêt à tourner.") },
     );
     refresh();
     return done(t("Script approved. The shoot can go ahead.", "Script approuvé. Le tournage peut avoir lieu."));
@@ -501,7 +502,7 @@ export async function registerFootage(input: {
   if (first) {
     await notify(
       { videoId: input.videoId, editor: true, exclude: viewer.id },
-      { kind: "footage_in", title: `Footage arrived: ${video.title}`, body: input.fileName },
+      { kind: "footage_in", title: l(`Footage arrived: ${video.title}`, `Images reçues : ${video.title}`), body: input.fileName },
     );
   }
   refresh();
@@ -626,7 +627,7 @@ export async function markFootageComplete(_: ActionResult, formData: FormData): 
   await advance(videoId, "editing");
   await notify(
     { videoId, editor: true, admins: true, exclude: viewer.id },
-    { kind: "footage_in", title: `Footage complete: ${video.title}`, body: "The edit engine started the edit." },
+    { kind: "footage_in", title: l(`Footage complete: ${video.title}`, `Images complètes : ${video.title}`), body: l("The edit has started.", "Le montage est lancé.") },
   );
   refresh();
   return done(openJobs ? t("Marked complete. An edit is already running.", "Marqué comme complet. Un montage est déjà en cours.") : t("Thanks! The edit engine started the edit.", "Merci! Le moteur de montage a lancé le montage."));
@@ -732,7 +733,7 @@ export async function registerDraftVersion(input: {
   await setStatus(input.videoId, "editor_check");
   await notify(
     { videoId: input.videoId, editor: true, admins: true, exclude: viewer.id },
-    { kind: "version_ready", title: `v${version.number} ready for editor check: ${video.title}` },
+    { kind: "version_ready", title: l(`v${version.number} ready for editor check: ${video.title}`, `v${version.number} à vérifier : ${video.title}`) },
   );
   refresh();
   return done(t(`v${version.number} added.`, `v${version.number} ajoutée.`), { versionId: version.id });
@@ -783,7 +784,7 @@ export async function sendVersionToClient(_: ActionResult, formData: FormData): 
   const video = await visibleVideo(version.video_id);
   await notify(
     { videoId: version.video_id, clients: true, admins: true, exclude: viewer.id },
-    { kind: "version_sent", title: `v${version.number} is ready to review: ${video?.title ?? ""}` },
+    { kind: "version_sent", title: l(`v${version.number} is ready to review: ${video?.title ?? ""}`, `Vidéo prête à regarder : ${video?.title ?? ""} (v${version.number})`) },
   );
   refresh();
   return done(t("Sent to the client.", "Envoyé au client."));
@@ -827,7 +828,7 @@ export async function addComment(input: {
       : { videoId: version.video_id, clients: !internal && version.status === "client_review", editor: true, exclude: viewer.id },
     {
       kind: "comment",
-      title: `New comment on ${video?.title ?? "a video"} v${version.number}`,
+      title: l(`New comment on ${video?.title ?? "a video"} v${version.number}`, `Nouveau commentaire sur ${video?.title ?? "une vidéo"} v${version.number}`),
       body: body.slice(0, 140),
     },
   );
@@ -870,7 +871,7 @@ export async function decideVersion(_: ActionResult, formData: FormData): Promis
     await setStatus(version.video_id, "approved");
     await notify(
       { videoId: version.video_id, editor: true, admins: true, exclude: viewer.id },
-      { kind: "approved", title: `Approved: ${video.title} v${version.number}` },
+      { kind: "approved", title: l(`Approved: ${video.title} v${version.number}`, `Vidéo approuvée : ${video.title} v${version.number}`) },
     );
     refresh();
     return done(t("Approved. Thank you!", "Approuvée. Merci!"));

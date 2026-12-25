@@ -1,7 +1,8 @@
 // The times a seller can be booked: their weekly hours, in their own time zone, cut into slots,
-// minus what their calendar already holds and what is too soon. Pure: the same inputs always
+// minus the holidays, what their calendar already holds and what is too soon. Pure: the same inputs always
 // give the same times, so the public page and the server agree on what is free.
 
+import { isHoliday } from "../holidays.ts";
 import { DAYS, type Hours } from "./types.ts";
 
 const PARTS = new Map<string, Intl.DateTimeFormat>();
@@ -61,7 +62,7 @@ export function freeSlots(input: { hours: Hours; timezone: string; minutes: numb
   let date = zonedDate(now, timezone);
   for (let i = 0; i <= input.daysAhead; i++, date = addDay(date, 1)) {
     const window = hours[dayOf(date)];
-    if (!window) continue;
+    if (!window || isHoliday(Number(date.slice(5, 7)), Number(date.slice(8, 10)))) continue;
     const slots: number[] = [];
     for (let at = window[0]; at + minutes <= window[1]; at += step) {
       const start = zonedTime(date, at, timezone);

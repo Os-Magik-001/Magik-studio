@@ -19,7 +19,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, text, type ActionResult } from "@/lib/action-result";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
-import { LANG_COOKIE, isLang, translator } from "@/lib/i18n";
+import { LANG_COOKIE, isLang, l, translator, type L } from "@/lib/i18n";
 
 // The client's lane of onboarding: the link -> an account -> the contract -> the questions ->
 // references -> the brand. Everything here acts for the signed-in client's own company only.
@@ -110,8 +110,8 @@ export async function createAccountFromInvite(_: ActionResult, formData: FormDat
   if (!isLang(jar.get(LANG_COOKIE)?.value)) jar.set(LANG_COOKIE, t.lang, { path: "/", maxAge: 60 * 60 * 24 * 400, sameSite: "lax" });
   await notifySales(invite.client_id, {
     kind: "onboarding_account",
-    title: `${invite.client.name} opened their account`,
-    body: `${fullName} (${email}) is going through the setup.`,
+    title: l(`${invite.client.name} opened their account`, `${invite.client.name} : compte créé`),
+    body: l(`${fullName} (${email}) is going through the setup.`, `${fullName} (${email}) remplit l'installation.`),
   });
   redirect("/setup");
 }
@@ -133,10 +133,11 @@ export async function signContract(_: ActionResult, formData: FormData): Promise
       .from("contracts")
       .update({ status: "signed", signed_name: signature, signed_at: now(), signed_by: viewer.id, signed_ip: ip })
       .eq("id", contract.id);
+    const name = await clientName(viewer.clientId);
     await notifySales(viewer.clientId, {
       kind: "onboarding_contract",
-      title: `${await clientName(viewer.clientId)} signed the contract`,
-      body: `Signed in the app by ${signature}.`,
+      title: l(`${name} signed the contract`, `${name} : contrat signé`),
+      body: l(`Signed in the app by ${signature}.`, `Signé dans l'app par ${signature}.`),
     });
   }
   redirect("/setup");
@@ -227,7 +228,7 @@ export async function finishReferences(): Promise<ActionResult> {
 
 // ---------------------------------------------------------------- the brand
 
-async function finishBrand(viewer: Viewer & { clientId: string }, hasBrand: boolean, how: string) {
+async function finishBrand(viewer: Viewer & { clientId: string }, hasBrand: boolean, how: L) {
   const at = now();
   await (await agencyDb())
     .from("onboardings")
@@ -236,10 +237,11 @@ async function finishBrand(viewer: Viewer & { clientId: string }, hasBrand: bool
   // Everything is filled in: production starts by itself (the brand strategist, then the trend
   // research); the studio plans the month from the client's Production page.
   const started = claudeConfigured() && (await startProduction(viewer.clientId, null, { firstTime: true }).catch(() => false));
+  const name = await clientName(viewer.clientId);
   await notifySales(viewer.clientId, {
     kind: "onboarding_done",
-    title: `${await clientName(viewer.clientId)} finished onboarding`,
-    body: started ? `${how} Production started: the brand strategist is at work.` : how,
+    title: l(`${name} finished onboarding`, `${name} a terminé l'installation`),
+    body: started ? l(`${how.en} Production started: the brand strategist is at work.`, `${how.fr} La production est lancée : la stratégie de marque se prépare.`) : how,
   });
 }
 
@@ -295,7 +297,7 @@ export async function uploadBrandLogo(_: ActionResult, formData: FormData): Prom
     await admin.storage.from("brand").remove([path]);
     return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   }
-  await finishBrand(viewer, true, "They uploaded their logo.");
+  await finishBrand(viewer, true, l("They uploaded their logo.", "Son logo est ajouté."));
   redirect("/setup?step=done");
 }
 
@@ -325,7 +327,7 @@ export async function keepLogo(formData: FormData): Promise<ActionResult> {
     await admin.storage.from("brand").remove([path]);
     return fail(t("Couldn't save your logo. Try again.", "Impossible d'enregistrer votre logo. Réessayez."));
   }
-  if (settingUp) await finishBrand(viewer, false, "Their logo was drawn from their idea in the setup.");
+  if (settingUp) await finishBrand(viewer, false, l("Their logo was drawn from their idea in the setup.", "Son logo a été dessiné à partir de son idée."));
   else refresh();
   return done();
 }
@@ -335,7 +337,7 @@ export async function askDesignTeam(): Promise<ActionResult> {
   const viewer = await setupClient();
   const t = await getT();
   if (!(await askDesigners(viewer.clientId, viewer.id))) return fail(t("Couldn't send your request. Try again.", "Impossible d'envoyer votre demande. Réessayez."));
-  if (await inSetup(viewer.clientId)) await finishBrand(viewer, false, "They asked the design team for a logo.");
+  if (await inSetup(viewer.clientId)) await finishBrand(viewer, false, l("They asked the design team for a logo.", "Un logo est demandé à l'équipe de design."));
   else refresh();
   return done();
 }

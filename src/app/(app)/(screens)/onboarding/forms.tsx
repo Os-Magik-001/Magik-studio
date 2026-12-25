@@ -53,16 +53,16 @@ export function ClientInfosForm({ client, lead }: { client?: ClientInfos; lead?:
         <Input name="contactName" required defaultValue={client?.contact_name ?? lead?.firstName ?? ""} placeholder="Alex Martin" autoComplete="off" />
       </Field>
       <Field label={t("Email", "Courriel")} hint={t("The link to open their account goes here.", "Le lien d'ouverture du compte est envoyé ici.")}>
-        <Input name="email" type="email" required defaultValue={client?.email ?? lead?.email ?? ""} placeholder="alex@cornerbakery.com" autoComplete="off" />
+        <Input name="email" type="email" required defaultValue={client?.email ?? lead?.email ?? ""} placeholder={t("alex@cornerbakery.com", "alex@boulangerieducoin.ca")} autoComplete="off" />
       </Field>
       <Field label={t("Phone", "Téléphone")}>
         <Input name="phone" type="tel" defaultValue={client?.phone ?? lead?.phone ?? ""} placeholder="514 555 0123" autoComplete="off" />
       </Field>
       <Field label="Instagram">
-        <Input name="instagram" defaultValue={client?.instagram ? `@${client.instagram}` : lead?.instagram ? `@${lead.instagram}` : ""} placeholder="@cornerbakery" autoComplete="off" />
+        <Input name="instagram" defaultValue={client?.instagram ? `@${client.instagram}` : lead?.instagram ? `@${lead.instagram}` : ""} placeholder={t("@cornerbakery", "@boulangerieducoin")} autoComplete="off" />
       </Field>
       <Field label={t("Website", "Site web")}>
-        <Input name="website" defaultValue={client?.website ?? ""} placeholder="cornerbakery.com" autoComplete="off" />
+        <Input name="website" defaultValue={client?.website ?? ""} placeholder={t("cornerbakery.com", "boulangerieducoin.ca")} autoComplete="off" />
       </Field>
       <div className="flex flex-col gap-1.5">
         <span className="text-[13px] font-medium text-ink-2">{t("Language", "Langue")}</span>

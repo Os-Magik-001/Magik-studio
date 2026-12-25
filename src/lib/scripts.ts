@@ -10,6 +10,7 @@ import { inspirationFor } from "@/lib/inspiration/data";
 import type { Json } from "@/lib/database.types";
 import { notify } from "@/lib/notify";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 import { agencyDb } from "@/lib/supabase/agency";
 import type { Db } from "@/lib/supabase/admin";
 import { parseShotList, videoStatusIndex, type RevisionKind, type ScriptStatus } from "@/lib/workflow";
@@ -99,7 +100,7 @@ export async function approveInClientsPlace(videoIds: string[], by: string) {
     if (video && videoStatusIndex(video.status) < videoStatusIndex("shoot")) await db.from("videos").update({ status: "shoot" }).eq("id", r.video_id);
     await notify(
       { videoId: r.video_id, editor: true, videographer: true, admins: true, exclude: by },
-      { kind: "script_approved", title: `Script approved: ${video?.title ?? "a video"}`, body: "Approved by the studio. Ready to shoot." },
+      { kind: "script_approved", title: l(`Script approved: ${video?.title ?? "a video"}`, `Script approuvé : ${video?.title ?? "une vidéo"}`), body: l("Approved by the studio. Ready to shoot.", "Approuvé par le studio. Prêt à tourner.") },
     );
   }
   return ready.map((r) => r.videos?.title ?? "a video");

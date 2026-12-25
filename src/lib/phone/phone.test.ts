@@ -18,6 +18,13 @@ test("numbers, however they are typed", () => {
     ["0033 6 12 34 56 78", "+33612345678"],
     ["011 33 6 12 34 56 78", "+33612345678"],
     ["+44 (0)20 7946 0018", "+442079460018"],
+    // The 1 of Canada was forgotten after the "+".
+    ["+4372382019", "+14372382019"],
+    ["+647 927 0199", "+16479270199"],
+    ["+(514) 555-0199", "+15145550199"],
+    // The country code stands apart: New Zealand, Denmark.
+    ["+64 7 927 0199", "+6479270199"],
+    ["+45 23 45 67 89", "+4523456789"],
     // The country can't be guessed, or it isn't a number.
     ["06 12 34 56 78", null],
     ["555-0199", null],

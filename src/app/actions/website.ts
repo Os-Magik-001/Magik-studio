@@ -7,6 +7,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
+import { l } from "@/lib/i18n";
 
 // A client tells the studio they'd like a website, or a change to theirs.
 export async function requestWebsite(_: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -17,10 +18,11 @@ export async function requestWebsite(_: ActionResult, formData: FormData): Promi
   const message = optionalText(formData, "message")?.slice(0, 2000) ?? undefined;
   if (kind === "change" && !message) return fail(t("Say what you'd like changed.", "Dites ce que vous voulez changer."));
   const { data: client } = await (await agencyDb()).from("clients").select("name").eq("id", viewer.clientId).maybeSingle();
-  const name = client?.name ?? "A client";
+  const name = client?.name ?? "";
+  const { short } = await getBrand();
   await notifySales(viewer.clientId, {
     kind: "website_request",
-    title: kind === "change" ? `${name} would like a change to their website` : `${name} would like a website with ${(await getBrand()).short}`,
+    title: kind === "change" ? l(`${name} would like a change to their website`, `${name} : changement demandé au site web`) : l(`${name} would like a website with ${short}`, `${name} aimerait un site web avec ${short}`),
     body: message,
   });
   return done(kind === "change" ? t("Sent. The studio will get back to you.", "Envoyé. Le studio vous répondra.") : t("Thanks! The studio will reach out about your website.", "Merci! Le studio vous contactera au sujet de votre site web."));

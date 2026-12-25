@@ -80,9 +80,11 @@ export default async function BookShootPage({ searchParams }: { searchParams: Pr
           <div className="p-5">
             {booking.waiting === 0 ? (
               <p className="text-[14px] text-ink-2">
-                {booking.upcoming.length
-                  ? t("All your videos have their shoot. You can book again when new videos are ready.", "Toutes vos vidéos ont leur tournage. Vous pourrez réserver à nouveau quand de nouvelles vidéos seront prêtes.")
-                  : t("No video is waiting to be filmed right now.", "Aucune vidéo n'attend d'être filmée pour l'instant.")}
+                {booking.toApprove
+                  ? t("Approve your scripts first: you can book as soon as one is approved.", "Approuvez d'abord vos scripts : vous pourrez réserver dès que l'un d'eux sera approuvé.")
+                  : booking.upcoming.length
+                    ? t("All your videos have their shoot. You can book again when new videos are ready.", "Toutes vos vidéos ont leur tournage. Vous pourrez réserver à nouveau quand de nouvelles vidéos seront prêtes.")
+                    : t("No video is waiting to be filmed right now.", "Aucune vidéo n'attend d'être filmée pour l'instant.")}
               </p>
             ) : !member ? (
               <p className="text-[14px] text-ink-2">{t("The studio is planning your shoot and will give you a date.", "Le studio planifie votre tournage et vous donnera une date.")}</p>

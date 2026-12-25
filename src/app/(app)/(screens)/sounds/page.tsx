@@ -14,6 +14,7 @@ import { WindowPage } from "@/components/desktop/window-page";
 import { friendlyError } from "@/lib/errors";
 import { getT } from "@/lib/i18n-server";
 import { l, localeOf, plural, type T } from "@/lib/i18n";
+import { progressText } from "@/lib/progress";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getT();
@@ -129,7 +130,7 @@ function Libraries({ t, title, items, canRemove }: { t: T; title: string; items:
                 <span className="ml-auto text-[13px] text-ink-2">{fileCount(l.file_count)}</span>
               </div>
               {l.license && <p className="text-[13px] text-muted">{l.license}</p>}
-              {l.progress && <p className="text-[13px] text-accent">{l.progress}…</p>}
+              {l.progress && <p className="text-[13px] text-accent">{progressText(l.progress, t.lang)}…</p>}
               {l.error && <p className="text-[13px] text-danger">{friendlyError(l.error, t.lang)}</p>}
               {l.source === "drive" && (
                 <div className="flex flex-wrap items-center gap-3 text-xs text-muted">

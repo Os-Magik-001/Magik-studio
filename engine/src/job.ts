@@ -26,6 +26,7 @@ import { anchorMotion, tighten } from "./tighten.ts";
 import { transcribe, transcriptionAvailable } from "./transcribe.ts";
 import { applyRestyle, describeTypography, pageTypography, parseTypography, type Typography } from "./typefaces.ts";
 import { friendlyError } from "./errors.ts";
+import { seconds, tell, type Said } from "./tell.ts";
 import { framesOfNotes, type NoteFrame } from "./notes.ts";
 import { savePreview } from "./preview.ts";
 
@@ -97,15 +98,13 @@ const progress = (jobId: string, text: string) => {
   return db.from("edit_jobs").update({ progress: forTeam(text) }).eq("id", jobId).eq("status", "running");
 };
 
-async function notify(videoId: string, title: string, body?: string) {
+async function notify(videoId: string, title: Said, body?: Said) {
   const { data: video } = await db.from("videos").select("editor_id, agency_id").eq("id", videoId).single();
   if (!video) return;
   // The studio managers of the video's own agency.
   const { data: admins } = await db.from("profiles").select("id").eq("role", "admin").eq("agency_id", video.agency_id);
   const ids = new Set<string>([...(admins ?? []).map((a) => a.id), ...(video?.editor_id ? [video.editor_id] : [])]);
-  if (ids.size) {
-    await db.from("notifications").insert([...ids].map((user_id) => ({ user_id, video_id: videoId, kind: "version_ready", title: forTeam(title), body: body ? forTeam(body) : null })));
-  }
+  if (ids.size) await tell(ids, { video_id: videoId, kind: "version_ready" }, title, body);
 }
 
 // ---------------------------------------------------------------- one job
@@ -742,7 +741,7 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
       .eq("id", job.id)
       .eq("status", "running");
     await db.from("videos").update({ status: "editor_check" }).eq("id", video.id);
-    await notify(video.id, `Claude's v${number} is ready for your check: ${video.title}`, `${rendered.duration.toFixed(1)}s. ${plan.summary}`);
+    await notify(video.id, { en: `v${number} is ready for your check: ${video.title}`, fr: `v${number} à vérifier : ${video.title}` }, seconds(rendered.duration));
     log(job.id, `done: v${number}, ${rendered.duration.toFixed(1)}s`);
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err);
@@ -754,7 +753,7 @@ export async function processJob(job: Job, planner: typeof planEdit = planEdit, 
       .eq("id", job.id)
       .eq("status", "running");
     const { data: video } = await db.from("videos").select("title").eq("id", job.video_id).maybeSingle();
-    if (video) await notify(job.video_id, `Claude couldn't finish the edit: ${video.title}`, message.slice(0, 280));
+    if (video) await notify(job.video_id, { en: `The edit couldn't be finished: ${video.title}`, fr: `Le montage n'a pas pu se terminer : ${video.title}` }, { en: message, fr: "Ouvrez la vidéo pour voir ce qui bloque, puis relancez le montage." });
   } finally {
     await rm(dir, { recursive: true, force: true });
     await pruneCache(cachedFiles).catch((err) => log(job.id, `cache cleanup failed: ${err.message}`));

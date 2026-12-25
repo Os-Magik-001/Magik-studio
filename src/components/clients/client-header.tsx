@@ -109,7 +109,7 @@ function InstagramBox({ clientId, handle, onDone }: { clientId: string; handle: 
           <span className="flex items-center gap-2 text-[14px] font-semibold text-ink">
             <PageGlyph kind="instagram" size={24} /> {t("Their Instagram", "Son Instagram")}
           </span>
-          <Input name="instagram" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="@cornerbakery" autoFocus autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-no-dictation />
+          <Input name="instagram" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("@cornerbakery", "@boulangerieducoin")} autoFocus autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} data-no-dictation />
         </label>
         <SubmitButton disabled={empty && !handle} variant={empty ? "secondary" : "primary"} pendingText={empty ? undefined : t("Getting the picture…", "Photo en route…")}>
           {empty && handle ? t("Remove", "Retirer") : same ? t("Update the picture", "Mettre à jour la photo") : t("Use their picture", "Utiliser sa photo")}

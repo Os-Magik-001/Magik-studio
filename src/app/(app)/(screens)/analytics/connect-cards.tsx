@@ -53,7 +53,7 @@ export async function ConnectRows({ scope, canManage, isManager, connections, re
               {/* Meta stops anyone who has no role on the studio's app on a page of its own. */}
               {source.provider === "meta" && state.on && canManage && (!mine.length || ended) && (
                 <p className="mt-2.5 text-[12.5px] leading-relaxed text-muted">
-                  <span className="font-medium text-ink-2">{t("Facebook says “App not active”?", "Facebook affiche « App not active » ?")}</span>{" "}
+                  <span className="font-medium text-ink-2">{isManager ? t("Facebook says “App not active”?", "Facebook affiche « App not active » ?") : t("Facebook won't let you connect?", "Facebook refuse la connexion ?")}</span>{" "}
                   {isManager && state.own ? (
                     <>
                       {t("Use the Facebook account that made the app, or add yours:", "Utilisez le compte Facebook qui a créé l'app, ou ajoutez le vôtre :")}{" "}
@@ -65,7 +65,7 @@ export async function ConnectRows({ scope, canManage, isManager, connections, re
                   ) : isManager ? (
                     t("Your Facebook account isn't on the app yet. Ask the person who set up the keys to add it.", "Votre compte Facebook n'est pas encore sur l'app. Demandez à la personne qui a ajouté les clés de l'ajouter.")
                   ) : (
-                    t("Your Facebook account has to be added first. Ask your studio, then connect again.", "Votre compte Facebook doit d'abord être ajouté. Demandez à votre studio, puis reconnectez-vous.")
+                    t("The studio adds your Facebook account first. Ask them, then connect again.", "Le studio doit d'abord ajouter votre compte Facebook. Demandez-lui, puis reconnectez-vous.")
                   )}
                 </p>
               )}

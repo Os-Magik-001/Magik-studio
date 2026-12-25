@@ -57,7 +57,8 @@ export default async function PacksPage() {
                         {[
                           p.videos_per_month && `${p.videos_per_month} ${plural(t.lang, p.videos_per_month, l("video", "vidéo"), l("videos", "vidéos"))} ${t("a month", "par mois")}`,
                           `${p.revision_rounds} ${plural(t.lang, p.revision_rounds, l("revision round", "ronde de modifications"), l("revision rounds", "rondes de modifications"))}`,
-                          ...p.features,
+                          // Typed features often say the two numbers again.
+                          ...p.features.filter((f) => !new RegExp(`^${p.videos_per_month ?? "-"}\\s+(?:short\\s+|courtes\\s+)?vid[ée]os?\\b`, "i").test(f.trim()) && !new RegExp(`^${p.revision_rounds}\\s+(?:revision|ronde|révision)`, "i").test(f.trim())),
                         ]
                           .filter(Boolean)
                           .join(" · ")}

@@ -7,7 +7,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getBrand } from "@/lib/brand-server";
 import { getT } from "@/lib/i18n-server";
-import type { T } from "@/lib/i18n";
+import { l, type T } from "@/lib/i18n";
 
 // Referrals: everyone has a link (/r/<code>); the businesses they refer become leads for sales,
 // and a referral that signs earns the referrer credits (studio_settings.referral_reward).
@@ -52,12 +52,12 @@ async function record(referrerId: string, referrerName: string, lead: Lead, via:
       .map((user_id) => ({
         user_id,
         kind: "referral_new",
-        title: `New referral from ${referrerName}: ${who}`,
+        title: l(`New referral from ${referrerName}: ${who}`, `Nouveau parrainage de ${referrerName} : ${who}`),
         body: [lead.email, lead.phone, lead.message].filter(Boolean).join(" · ") || null,
       })),
   );
   if (via === "link") {
-    await deliver([{ user_id: referrerId, kind: "referral_received", title: `${who} used your referral link`, body: "The studio will reach out. You'll earn credits when they sign." }]);
+    await deliver([{ user_id: referrerId, kind: "referral_received", title: l(`${who} used your referral link`, `${who} a utilisé votre lien de parrainage`), body: l("The studio will reach out. You'll earn credits when they sign.", "Le studio va prendre contact. Vous gagnerez des crédits à la signature.") }]);
   }
   return null;
 }
@@ -114,7 +114,9 @@ export async function setReferralStatus(_: ActionResult, formData: FormData): Pr
   const { error } = await admin.from("referrals").update(patch).eq("id", id);
   if (error) return fail(t("Couldn't save the referral.", "Impossible d'enregistrer le parrainage."));
   if (given > 0 && ref.referrer_id) {
-    await deliver([{ user_id: ref.referrer_id, kind: "referral_signed", title: `${ref.company ?? ref.name} signed with ${(await getBrand()).short}: +${given} credits`, body: "Thank you for the referral." }]);
+    const who = ref.company ?? ref.name;
+    const { short } = await getBrand();
+    await deliver([{ user_id: ref.referrer_id, kind: "referral_signed", title: l(`${who} signed with ${short}: +${given} credits`, `${who} a signé avec ${short} : +${given} crédits`), body: l("Thank you for the referral.", "Merci pour ce parrainage.") }]);
   }
   refresh();
   return done(given > 0 ? t(`Marked signed: ${given} credits given.`, `Marqué comme signé : ${given} crédits donnés.`) : t("Saved.", "Enregistré."));
@@ -133,7 +135,7 @@ export async function adjustCredits(_: ActionResult, formData: FormData): Promis
   const admin = await agencyDb();
   const { error } = await admin.from("credit_ledger").insert({ user_id: userId, amount, reason, created_by: viewer.id });
   if (error) return fail(t("Couldn't save the credits.", "Impossible d'enregistrer les crédits."));
-  await deliver([{ user_id: userId, kind: "credit_adjusted", title: amount > 0 ? `+${amount} credits from the studio` : `${amount} credits`, body: reason }]);
+  await deliver([{ user_id: userId, kind: "credit_adjusted", title: amount > 0 ? l(`+${amount} credits from the studio`, `+${amount} crédits du studio`) : l(`${amount} credits`, `${amount} crédits`), body: reason }]);
   refresh();
   return done(t(`${amount > 0 ? "+" : ""}${amount} credits saved.`, `${amount > 0 ? "+" : ""}${amount} crédits enregistrés.`));
 }

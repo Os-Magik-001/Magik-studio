@@ -39,7 +39,7 @@ export function Covers({ versionId, covers, job, player, fps, aspect }: { versio
           <ImagePlus size={14} aria-hidden /> {covers.length ? t("More options", "D'autres options") : t("Create", "Créer")}
         </Button>
       </div>
-      <Input value={ask} maxLength={2000} onChange={(e) => setAsk(e.target.value)} aria-label={t("An idea for the cover", "Une idée pour la miniature")} placeholder={t("An idea? (optional)", "Une idée? (facultatif)")} />
+      <Input value={ask} maxLength={2000} onChange={(e) => setAsk(e.target.value)} aria-label={t("An idea for the cover", "Une idée pour la miniature")} placeholder={t("An idea? (optional)", "Une idée ? (facultatif)")} />
       {busy && (
         <p className="lg-row flex items-center gap-2 rounded-[14px] px-3 py-2.5 text-[13px] text-ink-2" role="status">
           <Loader2 size={14} className="animate-spin text-accent" aria-hidden /> {t("Drawing the covers…", "Création des miniatures…")}

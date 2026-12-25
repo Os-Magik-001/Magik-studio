@@ -15,7 +15,7 @@ export function MakeForm({ videoId, script, notes, style, blocked }: { videoId: 
     <ActionForm action={makeVideo} className="flex flex-col gap-5">
       <input type="hidden" name="videoId" value={videoId} />
       <StylePicker {...style} />
-      <Field label={t("What should it be?", "Que doit-elle être?")}>
+      <Field label={t("What should it be?", "Que doit-elle être ?")}>
         <Textarea name="notes" rows={3} defaultValue={notes} placeholder={t("A 30-second reel: open on the reveal, cut on the beat, English captions", "Un reel de 30 secondes : ouvrir sur la révélation, couper sur le rythme, sous-titres en français")} />
       </Field>
       <details className="lg-row rounded-[14px] p-3" open={!!script}>

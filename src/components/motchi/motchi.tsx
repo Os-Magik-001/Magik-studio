@@ -6,6 +6,8 @@ import { useDesktop } from "@/components/desktop/context";
 import type { MotchiMove, MotchiScene } from "./scene";
 import { MotchiChat, MotchiFace } from "./chat";
 import { useBrand } from "@/components/brand";
+import { useT } from "@/components/i18n";
+import { l, type L } from "@/lib/i18n";
 
 // Motchi, the assistant of Magik OS, in the bottom-right corner: he peeks over the screen's edge,
 // follows the pointer with his eyes, and now and then comes up to check on things (a hop, a look
@@ -14,29 +16,43 @@ import { useBrand } from "@/components/brand";
 
 type Mode = "rest" | "visit" | "chat";
 
-const TIPS: Record<"all" | Role, string[]> = {
+const RIGHT_CLICK = l("Right-click an app in the Dock to see all its windows.", "Clic droit sur une app du Dock : toutes ses fenêtres apparaissent.");
+const KEYS = l("Option-W closes the window in front, Option-M puts it in the Dock.", "Option-W ferme la fenêtre de devant, Option-M la range dans le Dock.");
+const NEW_CLIENT = l("Onboarding, then New client: details, pack, invoice, contract, then send the link.", "Accueil client, puis Nouveau client : coordonnées, forfait, facture, contrat, puis envoyez le lien.");
+
+const TIPS: Record<"all" | Role, L[]> = {
   all: [
-    "⌘K opens Search: any app, client, video or event.",
-    "Drag a window to the left or right edge to fill half the screen.",
-    "F3 shows every open window side by side.",
-    "Settings, Appearance has more wallpapers, including one that follows the time of day.",
-    "⌘-click a link to open it in a new window.",
+    l("⌘K opens Search: any app, client, video or event.", "⌘K ouvre la recherche : une app, un client, une vidéo ou un événement."),
+    l("Drag a window to the left or right edge to fill half the screen.", "Glissez une fenêtre vers le bord gauche ou droit pour remplir la moitié de l'écran."),
+    l("F3 shows every open window side by side.", "F3 montre toutes les fenêtres ouvertes côte à côte."),
+    l("Settings, Appearance has more wallpapers, including one that follows the time of day.", "Réglages, puis Apparence : d'autres fonds d'écran, dont un qui suit l'heure du jour."),
+    l("⌘-click a link to open it in a new window.", "⌘-clic sur un lien l'ouvre dans une nouvelle fenêtre."),
   ],
-  client: ["In Your videos, comment right on the moment you want changed.", "Posting dates are in gold in your Calendar.", "Share your referral link from Referrals and earn credits."],
-  admin: ["Right-click an app in the Dock to see all its windows.", "Option-W closes the window in front, Option-M puts it in the Dock."],
-  editor: ["Right-click an app in the Dock to see all its windows.", "Option-W closes the window in front, Option-M puts it in the Dock."],
-  videographer: ["Your shoots are orange in the Calendar."],
-  seller: ["Onboarding, then New client: details, pack, invoice, contract, then send the link."],
-  support: ["Client service lists who to call first, the longest wait at the top.", "In Client service, Videos shows every client's videos and scripts.", "Onboarding, then New client: details, pack, invoice, contract, then send the link."],
+  client: [
+    l("In Your videos, comment right on the moment you want changed.", "Dans Vos vidéos, commentez le moment précis que vous voulez changer."),
+    l("Posting dates are in gold in your Calendar.", "Les dates de publication sont en doré dans votre calendrier."),
+    l("Share your referral link from Referrals and earn credits.", "Partagez votre lien de parrainage et gagnez des crédits."),
+  ],
+  admin: [RIGHT_CLICK, KEYS],
+  editor: [RIGHT_CLICK, KEYS],
+  videographer: [l("Your shoots are orange in the Calendar.", "Vos tournages sont en orange dans le calendrier.")],
+  seller: [NEW_CLIENT],
+  support: [
+    l("Client service lists who to call first, the longest wait at the top.", "Service client montre qui appeler d'abord : l'attente la plus longue en haut."),
+    l("In Client service, Videos shows every client's videos and scripts.", "Dans Service client, Vidéos montre les vidéos et les scripts de chaque client."),
+    NEW_CLIENT,
+  ],
 };
 
-const ASK: Record<Role, string[]> = {
-  client: ["Where are my videos?", "How do I ask for a change?", "When will my videos be posted?"],
-  admin: ["How do I start a new client?", "How do I pause someone's account?", "How do windows work?"],
-  editor: ["Where do I start my day?", "How do I set a posting date?", "How do windows work?"],
-  videographer: ["Where are my shoots?", "How do I send the footage?", "How do windows work?"],
-  seller: ["How do I start a new client?", "How do referrals work?", "How do windows work?"],
-  support: ["Who do I call first?", "How do I hear a call again?", "How do windows work?"],
+const WINDOWS = l("How do windows work?", "Comment marchent les fenêtres\u00a0?");
+const START_CLIENT = l("How do I start a new client?", "Comment commencer un nouveau client\u00a0?");
+const ASK: Record<Role, L[]> = {
+  client: [l("Where are my videos?", "Où sont mes vidéos\u00a0?"), l("How do I ask for a change?", "Comment demander un changement\u00a0?"), l("When will my videos be posted?", "Quand mes vidéos seront-elles publiées\u00a0?")],
+  admin: [START_CLIENT, l("How do I pause someone's account?", "Comment mettre un compte en pause\u00a0?"), WINDOWS],
+  editor: [l("Where do I start my day?", "Par où commencer ma journée\u00a0?"), l("How do I set a posting date?", "Comment fixer une date de publication\u00a0?"), WINDOWS],
+  videographer: [l("Where are my shoots?", "Où sont mes tournages\u00a0?"), l("How do I send the footage?", "Comment envoyer les images\u00a0?"), WINDOWS],
+  seller: [START_CLIENT, l("How do referrals work?", "Comment marche le parrainage\u00a0?"), WINDOWS],
+  support: [l("Who do I call first?", "Qui appeler en premier\u00a0?"), l("How do I hear a call again?", "Comment réécouter un appel\u00a0?"), WINDOWS],
 };
 
 const QUIET_KEY = "magik.motchi.quiet";
@@ -58,6 +74,7 @@ const write = (store: () => Storage, key: string, value: string) => {
 export function Motchi() {
   const { viewer } = useDesktop();
   const brand = useBrand();
+  const t = useT();
   const firstName = viewer.name.includes("@") ? null : viewer.name.split(" ")[0];
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<MotchiScene | null>(null);
@@ -129,14 +146,14 @@ export function Motchi() {
     const next = () => {
       timer = window.setTimeout(() => {
         const busy = Date.now() - lastActive.current > 90_000 || document.visibilityState !== "visible";
-        if (!busy && !quiet()) visit(tips[Math.floor(Math.random() * tips.length)]);
+        if (!busy && !quiet()) visit(t(tips[Math.floor(Math.random() * tips.length)]));
         next();
       }, (4 + Math.random() * 3) * 60_000);
     };
     const hello = window.setTimeout(() => {
       if (read(() => sessionStorage, GREETED_KEY) || quiet()) return;
       write(() => sessionStorage, GREETED_KEY, "1");
-      visit(`Hi${firstName ? ` ${firstName}` : ""}! I'm Motchi. Click me if you need a hand.`);
+      visit(t(`Hi${firstName ? ` ${firstName}` : ""}! I'm Motchi. Click me if you need a hand.`, `Bonjour${firstName ? ` ${firstName}` : ""}\u00a0! Je suis Motchi. Cliquez sur moi si vous avez besoin d'aide.`));
     }, 4000);
     next();
     return () => {
@@ -145,7 +162,7 @@ export function Motchi() {
       window.clearTimeout(timer);
       window.clearTimeout(hello);
     };
-  }, [firstName, viewer.role, visit]);
+  }, [firstName, viewer.role, visit, t]);
 
   const openChat = () => {
     setBubble(null);
@@ -179,7 +196,7 @@ export function Motchi() {
             if (mode === "rest") play("wiggle");
           }}
           onPointerLeave={() => setHover(false)}
-          aria-label={mode === "chat" ? "Close Motchi" : `Motchi, the ${brand.product} assistant: ask a question`}
+          aria-label={mode === "chat" ? t("Close Motchi", "Fermer Motchi") : t(`Motchi, the ${brand.product} assistant: ask a question`, `Motchi, l'assistant de ${brand.product} : posez une question`)}
           aria-expanded={mode === "chat"}
           className="pointer-events-auto absolute top-[14%] left-[16%] h-[62%] w-[68%] cursor-pointer rounded-[45%] focus-visible:outline-2 focus-visible:outline-accent"
         />
@@ -196,7 +213,7 @@ export function Motchi() {
       {mode === "chat" && (
         <MotchiChat
           firstName={firstName}
-          suggestions={ASK[viewer.role]}
+          suggestions={ASK[viewer.role].map((question) => t(question))}
           onClose={closeChat}
           onThinking={(on) => scene.current?.think(on)}
           onQuiet={() => {

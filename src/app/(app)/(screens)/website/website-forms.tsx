@@ -32,7 +32,7 @@ export function ChangeRequest() {
   return (
     <ActionForm action={requestWebsite} resetOnSuccess onSuccess={() => setOpen(false)} className="flex w-full max-w-lg flex-col gap-2">
       <input type="hidden" name="kind" value="change" />
-      <Textarea name="message" rows={3} required maxLength={2000} placeholder={t("What would you like changed on your website?", "Que voulez-vous changer sur votre site web?")}
+      <Textarea name="message" rows={3} required maxLength={2000} placeholder={t("What would you like changed on your website?", "Que voulez-vous changer sur votre site web ?")}
         aria-label={t("The change you'd like", "Le changement souhaité")}
       />
       <div className="flex gap-2">

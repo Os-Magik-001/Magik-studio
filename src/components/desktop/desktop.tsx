@@ -100,6 +100,7 @@ export function Desktop({
   // False in the server render and while hydrating: windows open in the browser only.
   const mounted = useHydrated();
   const [area, setArea] = useState<Area>({ w: 1440, h: 900, top: MENU_H, bottom: 790 });
+  // Written by measure() only: the first window opens before `area` has caught up with the screen.
   const areaRef = useRef(area);
   const [phone, setPhone] = useState(false);
   const [mission, setMissionState] = useState(false);
@@ -123,7 +124,6 @@ export function Desktop({
   useLayoutEffect(() => {
     stateRef.current = state;
     routerPathRef.current = routerPath;
-    areaRef.current = area;
   });
 
   // ------------------------------------------------------------ unread badge
@@ -317,14 +317,17 @@ export function Desktop({
 
   // The look follows the person: their account's choice wins over this browser's; a browser
   // with a choice the account doesn't have yet gives it to the account.
+  // The account also learns the language they read the app in: their notifications are written in it.
   useEffect(() => {
     const account = lookOf(preferences);
     const local = readLocalLook();
+    const missing: Preferences = preferences.lang ? {} : { lang: t.lang };
     if (hasLook(account)) applyLook(account);
     else if (local && hasLook(local)) {
       applyLook(local);
-      savePreferences(local).catch(() => {});
+      Object.assign(missing, local);
     }
+    if (Object.keys(missing).length) savePreferences(missing).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

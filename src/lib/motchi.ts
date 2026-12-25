@@ -2,6 +2,7 @@ import "server-only";
 import type { Role } from "@/lib/auth";
 import { brandText, type Brand } from "@/lib/brand";
 import { guideFor, roleName } from "@/lib/guide";
+import type { Lang } from "@/lib/i18n";
 
 // Motchi, the desktop's assistant: who he is, what he knows (only the user guide for the
 // person's role, @/lib/guide) and what he never says. He gets no tools and no data, so there is
@@ -25,7 +26,8 @@ Someone locked out or with a problem on their account: their studio manager can 
 // Same for everyone with a role, so it is cached; who's asking comes after it.
 export const motchiSystem = (role: Role, brand: Brand) => `${brandText(RULES, brand)}\n\n${guideFor(role, brand)}`;
 
-export const motchiPerson = ({ name, role }: { name: string | null; role: Role }) => `You're talking with ${name || "someone"}, ${roleName(role)}.`;
+export const motchiPerson = ({ name, role, lang }: { name: string | null; role: Role; lang: Lang }) =>
+  `You're talking with ${name || "someone"}, ${roleName(role)}. ${lang === "fr" ? "Their screens are in French: answer in French, say « vous », and call each app and setting by its French name." : "Their screens are in English."}`;
 
 // Anything shaped like a secret is hidden from his answers.
 const SECRETS = [

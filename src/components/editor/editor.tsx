@@ -20,6 +20,7 @@ import { Code, Composer, NoteList, noteFrom, type Stroke, type Target } from "./
 import { Covers } from "./covers";
 import { useFrame, usePlayer, useSteadyUrl, type Player } from "./player";
 import { Timeline } from "./timeline";
+import { progressText } from "@/lib/progress";
 
 // The editing room: the video on a stage, played or walked through frame by frame, its cut on a
 // timeline, and the changes written where they belong. Everything goes to the engine at once.
@@ -190,7 +191,7 @@ export function Editor({ data, back, actions, footage }: { data: EditorData; bac
                 <span className="size-2 shrink-0 animate-pulse rounded-full bg-accent" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-ink">
                   {job.state === "queued" ? t("Waiting for the engine", "En attente du moteur") : job.made ? t(`v${newest.number} is here. Drawing its timeline…`, `La v${newest.number} est là. Dernière étape : sa ligne de temps…`) : t(`Making v${newest.number + 1}`, `Création de la v${newest.number + 1}`)}
-                  {job.state === "running" && !job.made && job.progress && <span className="text-muted"> · {job.progress}</span>}
+                  {job.state === "running" && !job.made && job.progress && <span className="text-muted"> · {progressText(job.progress, t.lang)}</span>}
                 </span>
                 <form action={cancelEditJob}>
                   <input type="hidden" name="jobId" value={job.id} />
