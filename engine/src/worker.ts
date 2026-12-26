@@ -15,6 +15,7 @@ import { claimReference, recoverStaleReferences, runReference } from "./referenc
 import { claimThumbnails, recoverStaleThumbnails, runThumbnails } from "./thumbnails.ts";
 import { claimResearch, recoverStaleResearch, runResearch } from "./research.ts";
 import { transcriptionAvailable } from "./transcribe.ts";
+import { claimOpening, recoverStaleOpenings, runOpening } from "./trial-openings.ts";
 
 const once = process.argv.includes("--once");
 const worker = `${os.hostname()}:${process.pid}`;
@@ -24,6 +25,7 @@ let currentResearch: string | null = null;
 let currentReference: string | null = null;
 let currentThumbnails: string | null = null;
 let currentLibrary: string | null = null;
+let currentOpening: string | null = null;
 
 // ---------------------------------------------------------------- loop
 
@@ -39,6 +41,10 @@ async function shutdown() {
   if (currentThumbnails) {
     await db.from("thumbnail_jobs").update({ status: "queued", progress: null }).eq("id", currentThumbnails).eq("status", "running");
     log(currentThumbnails, "covers requeued: the engine is stopping");
+  }
+  if (currentOpening) {
+    await db.from("trial_openings").update({ status: "queued" }).eq("id", currentOpening).eq("status", "running");
+    log(currentOpening, "trial start requeued: the engine is stopping");
   }
   if (currentResearch) {
     await db.from("trend_reports").update({ status: "queued", progress: null }).eq("id", currentResearch).eq("status", "running");
@@ -77,6 +83,30 @@ async function pictures() {
   }
 }
 if (!once) void pictures();
+
+// The other starts of a trial reel, beside the queue too: a few seconds each, and the person who
+// asked is looking at the screen (or the trial has an hour to go out at).
+async function openings() {
+  let checked = 0;
+  while (!stopping) {
+    if (Date.now() - checked > 10 * 60_000) {
+      await recoverStaleOpenings().catch((err) => log(null, `trial starts: ${err.message}`));
+      checked = Date.now();
+    }
+    const opening = await claimOpening().catch(() => null);
+    if (opening) {
+      currentOpening = opening.id;
+      await runFor(opening.agency_id, { videoId: opening.video_id }, () => runOpening(opening)).catch((err) => log(opening.id, `trial start: ${err.message}`));
+      currentOpening = null;
+      if (once) return;
+      continue;
+    }
+    if (once) return;
+    await new Promise((r) => setTimeout(r, config.pollMs));
+  }
+}
+if (once) await openings();
+else void openings();
 
 while (!stopping) {
   if (Date.now() - lastRecovery > 10 * 60_000) {

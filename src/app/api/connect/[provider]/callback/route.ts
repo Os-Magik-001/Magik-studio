@@ -5,7 +5,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 import { appKeys } from "@/lib/analytics/apps";
 import { answerUrl, canManage, ownAddress, resolveScope, saveConnection, syncSoon, type ConnectState } from "@/lib/analytics/connect";
 import { googleDiscover, googleExchange } from "@/lib/analytics/google";
-import { metaExchange } from "@/lib/analytics/meta";
+import { canPublish, metaExchange } from "@/lib/analytics/meta";
 import { ProviderError } from "@/lib/analytics/http";
 import { readState } from "@/lib/analytics/secrets";
 import { getBrand } from "@/lib/brand-server";
@@ -88,7 +88,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const viewer = await getViewer();
   if (state.k === "calendar") return calendarAnswer(state, viewer, here, query);
   if (state.k === "leads") return leadsAnswer(state, viewer, here, query);
-  const back = (result: string, more = "") => NextResponse.redirect(`${here}/analytics/pages?for=${state.c ?? "studio"}&connect=${result}${more}`);
+  // For trial reels, the team goes back there; a client to their pages.
+  const publish = state.k === "publish";
+  const page = publish && viewer.role !== "client" ? "/trials/connect" : "/analytics/pages";
+  const back = (result: string, more = "") => NextResponse.redirect(`${here}${page}?for=${state.c ?? "studio"}&connect=${result}${more}`);
   // The answer must come back to the person who asked, signed in at the same studio.
   if (viewer.id !== state.u || viewer.agencyId !== state.a) return back("failed");
   const scope = await resolveScope(viewer, state.c ?? "studio");
@@ -123,6 +126,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       ({ toPick } = await saveConnection(db, scope, "meta", signed, signed.found, viewer.id, state.z));
       missed = signed.missed;
       count = signed.found.length;
+      if (publish && page === "/trials/connect") {
+        syncSoon(here, viewer.agencyId, scope.clientId, 10 * 60_000);
+        if (!signed.found.some((f) => f.kind === "instagram")) return back("empty");
+        return back(canPublish(signed.scopes) ? (toPick ? "pick" : "done") : "missing");
+      }
     }
     // The new pages are read now; those read in the last ten minutes are left alone.
     syncSoon(here, viewer.agencyId, scope.clientId, 10 * 60_000);

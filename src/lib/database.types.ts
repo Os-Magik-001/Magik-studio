@@ -4950,6 +4950,305 @@ export type Database = {
           },
         ]
       }
+      trial_openings: {
+        Row: {
+          agency_id: string
+          attempts: number
+          created_at: string
+          error: string | null
+          finished_at: string | null
+          from_s: number
+          id: string
+          kind: string
+          requested_by: string | null
+          seconds: number | null
+          started_at: string | null
+          status: string
+          storage_path: string | null
+          to_s: number | null
+          version_id: string
+          video_id: string
+        }
+        Insert: {
+          agency_id?: string
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          from_s: number
+          id?: string
+          kind: string
+          requested_by?: string | null
+          seconds?: number | null
+          started_at?: string | null
+          status?: string
+          storage_path?: string | null
+          to_s?: number | null
+          version_id: string
+          video_id: string
+        }
+        Update: {
+          agency_id?: string
+          attempts?: number
+          created_at?: string
+          error?: string | null
+          finished_at?: string | null
+          from_s?: number
+          id?: string
+          kind?: string
+          requested_by?: string | null
+          seconds?: number | null
+          started_at?: string | null
+          status?: string
+          storage_path?: string | null
+          to_s?: number | null
+          version_id?: string
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_openings_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_openings_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_openings_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_openings_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trial_plans: {
+        Row: {
+          account_id: string
+          active: boolean
+          agency_id: string
+          days: number[]
+          graduation: string
+          post_time: string
+          set_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          active?: boolean
+          agency_id?: string
+          days?: number[]
+          graduation?: string
+          post_time?: string
+          set_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          active?: boolean
+          agency_id?: string
+          days?: number[]
+          graduation?: string
+          post_time?: string
+          set_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_plans_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_plans_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_plans_set_by_fkey"
+            columns: ["set_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      trial_reels: {
+        Row: {
+          account_id: string | null
+          account_name: string
+          agency_id: string
+          auto: boolean
+          caption: string
+          claimed_at: string | null
+          client_id: string | null
+          container_id: string | null
+          cover_path: string | null
+          created_at: string
+          created_by: string | null
+          graduation: string
+          history: Json
+          id: string
+          media_id: string | null
+          metrics: Json
+          numbers_at: string | null
+          numbers_problem: string | null
+          opening_id: string | null
+          permalink: string | null
+          post_at: string
+          posted_at: string | null
+          problem: string | null
+          problem_note: string | null
+          publishing_at: string | null
+          reminded_at: string | null
+          shared_at: string | null
+          status: string
+          tries: number
+          try_after: string | null
+          updated_at: string
+          version_id: string | null
+          video_id: string
+        }
+        Insert: {
+          account_id?: string | null
+          account_name?: string
+          agency_id?: string
+          auto?: boolean
+          caption?: string
+          claimed_at?: string | null
+          client_id?: string | null
+          container_id?: string | null
+          cover_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          graduation?: string
+          history?: Json
+          id?: string
+          media_id?: string | null
+          metrics?: Json
+          numbers_at?: string | null
+          numbers_problem?: string | null
+          opening_id?: string | null
+          permalink?: string | null
+          post_at: string
+          posted_at?: string | null
+          problem?: string | null
+          problem_note?: string | null
+          publishing_at?: string | null
+          reminded_at?: string | null
+          shared_at?: string | null
+          status?: string
+          tries?: number
+          try_after?: string | null
+          updated_at?: string
+          version_id?: string | null
+          video_id: string
+        }
+        Update: {
+          account_id?: string | null
+          account_name?: string
+          agency_id?: string
+          auto?: boolean
+          caption?: string
+          claimed_at?: string | null
+          client_id?: string | null
+          container_id?: string | null
+          cover_path?: string | null
+          created_at?: string
+          created_by?: string | null
+          graduation?: string
+          history?: Json
+          id?: string
+          media_id?: string | null
+          metrics?: Json
+          numbers_at?: string | null
+          numbers_problem?: string | null
+          opening_id?: string | null
+          permalink?: string | null
+          post_at?: string
+          posted_at?: string | null
+          problem?: string | null
+          problem_note?: string | null
+          publishing_at?: string | null
+          reminded_at?: string | null
+          shared_at?: string | null
+          status?: string
+          tries?: number
+          try_after?: string | null
+          updated_at?: string
+          version_id?: string | null
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trial_reels_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "analytics_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_opening_id_fkey"
+            columns: ["opening_id"]
+            isOneToOne: false
+            referencedRelation: "trial_openings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trial_reels_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usage_events: {
         Row: {
           agency_id: string

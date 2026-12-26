@@ -59,13 +59,19 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
   let invoicesQ = db.from("invoices").select("id, number, due_on, status, total_cents, currency, client_id, bill_to, clients(name)").in("status", ["issued", "sent"]).not("due_on", "is", null).gte("due_on", fromDay).lte("due_on", toDay).limit(500);
   if (role === "client") invoicesQ = invoicesQ.in("client_id", scope.clientIds?.length ? scope.clientIds : ["00000000-0000-0000-0000-000000000000"]);
 
+  // The trial reels to come, for the people who plan them. The starts of one video go out together:
+  // they are one line here.
+  let trialsQ = db.from("trial_reels").select("id, video_id, account_name, account_id, post_at, client_id, videos(title), clients(name)").eq("status", "planned").lt("post_at", to).gte("post_at", from).order("created_at").limit(500);
+  if (only) trialsQ = trialsQ.in("video_id", only);
+
   const none = Promise.resolve({ data: [] as never[] });
-  const [ev, shoots, posts, dues, invoices] = await Promise.all([
+  const [ev, shoots, posts, dues, invoices, trials] = await Promise.all([
     events,
     noVideos || !withVideos(role) ? none : shootsQ,
     noVideos || !withVideos(role) ? none : postsQ,
     !staff || noVideos ? none : duesQ,
     sales || role === "client" ? invoicesQ : none,
+    noVideos || !(role === "admin" || role === "editor") ? none : trialsQ,
   ]);
 
   // The names of owners and attendees.
@@ -137,6 +143,29 @@ async function load(db: Db, who: Access, from: string, to: string, scope: { vide
       client: { id: v.client_id, name: v.clients?.name ?? "" },
       videoId: v.id,
       platforms: v.post_platforms ?? [],
+    });
+  }
+  const together = new Set<string>();
+  for (const x of (trials.data ?? []) as { id: string; video_id: string; account_name: string; account_id: string | null; post_at: string; client_id: string | null; videos: { title: string } | null; clients: { name: string } | null }[]) {
+    const key = `${x.video_id}:${x.account_id}:${x.post_at}`;
+    if (together.has(key)) continue;
+    together.add(key);
+    out.push({
+      id: `trial:${x.id}`,
+      source: "post",
+      title: `${t("Trial reel", "Reel d'essai")} · ${x.videos?.title ?? t("Video", "Vidéo")}`,
+      start: x.post_at,
+      end: new Date(Date.parse(x.post_at) + 30 * 60_000).toISOString(),
+      allDay: false,
+      color: "pink",
+      location: x.account_name,
+      description: null,
+      href: `/trials/${x.id}`,
+      editable: false,
+      owner: null,
+      attendees: [],
+      client: x.client_id ? { id: x.client_id, name: x.clients?.name ?? "" } : null,
+      videoId: null,
     });
   }
   for (const v of (dues.data ?? []) as { id: string; title: string; due_on: string; client_id: string; clients: { name: string } | null }[]) {

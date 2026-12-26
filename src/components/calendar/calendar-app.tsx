@@ -234,7 +234,7 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
     if (!r.ok) setCache((c) => new Map(c).set(range.key, before));
     reload();
   };
-  const canMove = (e: CalEvent) => (e.source === "event" && e.editable) || (e.source === "post" && canEditPosts);
+  const canMove = (e: CalEvent) => (e.source === "event" && e.editable) || (e.source === "post" && e.editable && canEditPosts);
 
   return (
     <div className="win-bleed flex min-h-0 flex-col @min-[48rem]:flex-row">

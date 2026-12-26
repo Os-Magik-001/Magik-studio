@@ -23,6 +23,7 @@ export function DeleteButton({
   typed,
   to,
   bin,
+  yes,
   className,
 }: {
   // Answers with ok, or why it couldn't. `data.gone`: what else went with it (ids, by comma).
@@ -39,6 +40,8 @@ export function DeleteButton({
   to?: string;
   // Only a bin, for a row in a list (the label is read aloud).
   bin?: boolean;
+  // What the red button says when nothing is really deleted.
+  yes?: string;
   className?: string;
 }) {
   const t = useT();
@@ -85,7 +88,7 @@ export function DeleteButton({
         )}
         <div className="flex flex-wrap items-center gap-2">
           <SubmitButton variant="danger" size="sm" pendingText={t("Deleting…", "Suppression…")}>
-            {t("Delete for good", "Supprimer pour de bon")}
+            {yes ?? t("Delete for good", "Supprimer pour de bon")}
           </SubmitButton>
           <Button type="button" variant="ghost" size="sm" autoFocus={!typed} onClick={() => setOpen(false)}>
             {t("Keep it", "Garder")}

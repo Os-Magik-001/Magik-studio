@@ -55,6 +55,7 @@
 // Google Drive (footage): any service account key signs in; it holds what the test puts there.
 //   POST /__drive            {"<id>": {"name": "Vidéo 1", "in": "<folder id>", "folder": true}, ...}; a
 //                            file has "size" (and "mime", video/mp4 unless given). GET shows it.
+// Trial reels (posting to Instagram): scripts/stand-in-trials.mjs, which says what it can be told.
 // Stripe (Onboarding > Payments): scripts/stand-in-stripe.mjs, which says what it can be told.
 // It proves the app's own logic, not that Meta and Google still answer this way: only a real
 // account does that.
@@ -63,6 +64,7 @@ import { readFileSync } from "node:fs";
 import http from "node:http";
 import { deflateSync, crc32 } from "node:zlib";
 import { stripeCall, stripeControl, stripePage } from "./stand-in-stripe.mjs";
+import { noPublish, trialsCall, trialsControl } from "./stand-in-trials.mjs";
 
 const PORT = Number(process.argv[2] || 3210);
 const log = [];
@@ -75,6 +77,8 @@ let calendarOff = false;
 let noLeads = false;
 // What the last Meta sign-in asked for: the permissions it is given.
 let metaScope = "";
+// Whether a sign-in has asked to publish (trial reels).
+let asksPublish = false;
 // What the last sign-in asked for: Google gives back what was granted.
 let lastScope = "";
 
@@ -186,7 +190,7 @@ function meta(path, q, token = "") {
   if (a === "oauth" && b === "access_token" && q.get("grant_type") === "client_credentials") return q.get("client_secret") === "0".repeat(32) ? metaError("Error validating client secret.", 1) : { access_token: `${q.get("client_id")}|app-token`, token_type: "bearer" };
   if (a === "oauth" && b === "access_token") return q.get("grant_type") === "fb_exchange_token" ? { access_token: "meta-long", token_type: "bearer", expires_in: 5183944 } : q.get("code") ? { access_token: "meta-short", token_type: "bearer", expires_in: 3600 } : metaError("bad code");
   if (a === "me" && !b) return { id: "1001", name: "Patricia Tremblay" };
-  if (a === "me" && b === "permissions") return { data: [...new Set(["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management", ...(leadsAllowed() ? LEAD_PERMS : [])])].map((permission) => ({ permission, status: "granted" })) };
+  if (a === "me" && b === "permissions") return { data: [...new Set(["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management", ...(leadsAllowed() ? LEAD_PERMS : []), ...(asksPublish && !noPublish ? ["instagram_content_publish"] : [])])].map((permission) => ({ permission, status: "granted" })) };
   // Lead ads.
   if (a === "me" && b === "adaccounts") return leadsAllowed() ? { data: [{ id: "act_5001", account_status: 1 }, { id: "act_5999", account_status: 1 }] } : metaError("(#200) Requires ads_read permission", 200);
   if (a === "act_5001" && b === "insights") {
@@ -706,6 +710,7 @@ http.createServer(async (req, res) => {
   if (host === "__trial") { trial = q.get("on") === "1"; return json(res, { trial }); }
   if (host === "__nonumber") { noNumber = q.get("on") === "1"; return json(res, { noNumber }); }
   if (host === "__twilio") return json(res, line);
+  if (host.startsWith("__trial") && host !== "__trial") return json(res, trialsControl(host, q));
   if (host.startsWith("__stripe")) return json(res, await stripeControl(host, q));
   if (host === "api.stripe.com") return stripeCall(req, res, path, q, raw, PORT, json);
   if (host === "checkout.stripe.com") return stripePage(req, res, path, q);
@@ -811,6 +816,7 @@ http.createServer(async (req, res) => {
     const back = new URL(q.get("redirect_uri"));
     if (host === "accounts.google.com") lastScope = q.get("scope") ?? "";
     else if (q.get("scope")) metaScope = metaScope.includes("leads_retrieval") ? metaScope : (q.get("scope") ?? "");
+    if (host === "www.facebook.com" && (q.get("scope") ?? "").includes("instagram_content_publish")) asksPublish = true;
     back.searchParams.set("state", q.get("state"));
     if (deny) back.searchParams.set("error", "access_denied");
     else back.searchParams.set("code", host.includes("facebook") ? "meta-code" : "g-code");
@@ -832,6 +838,9 @@ http.createServer(async (req, res) => {
         return { code: body.error ? 400 : 200, body: JSON.stringify(body) };
       }));
     }
+    const posting = await trialsCall(req.method, `/${inner}`, q, raw, PAGES.flatMap((p) => (p.ig ? [p.ig.id] : [])), q.get("access_token") ?? new URLSearchParams(raw).get("access_token") ?? "");
+    if (posting === "cut") return req.socket.destroy();
+    if (posting) return json(res, posting[1], posting[0]);
     const body = meta(`/${inner}`, q, q.get("access_token") ?? "");
     return json(res, body, body.error ? 400 : 200);
   }

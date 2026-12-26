@@ -1,7 +1,7 @@
 // Days and hours in a page's own time zone. A "day" is always a calendar date, "2026-12-01".
 // What people read (weekday names, hours, dates) is in English or in French.
 
-import { localeOf, type Lang } from "@/lib/i18n";
+import { localeOf, type Lang } from "../i18n.ts";
 
 const DAY_MS = 86_400_000;
 

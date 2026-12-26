@@ -140,7 +140,7 @@ export function EventCard({
         </button>
       </div>
 
-      {event.source === "post" && canEditPosts && (
+      {event.source === "post" && event.editable && canEditPosts && (
         <div className="mt-3 flex flex-col gap-2 border-t border-white/10 pt-3">
           <label className="text-[12.5px] font-medium text-ink-2" htmlFor="post-at">
             {t("Posting date", "Date de publication")}

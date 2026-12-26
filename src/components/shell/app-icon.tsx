@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { PhoneCall, Bell, Store, Headset, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, Store, Headset, FlaskConical, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -183,6 +183,19 @@ const ICONS: Record<AppIconName, Icon> = {
         <path d="M9.5 37.5V31l7-7.2 6.2 4.4 8.3-11.7 7.5 5V37.5z" fill={W} opacity={0.42} />
         <path d="M9.5 31l7-7.2 6.2 4.4 8.3-11.7 7.5 5" fill="none" stroke={W} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
         <circle cx={31} cy={16.5} r={4.3} fill={W} />
+      </>
+    ),
+  },
+  // A reel inside a ring that isn't closed yet: a trial.
+  trials: {
+    from: "#ff8ac6",
+    to: "#c2246f",
+    glyph: (cut) => (
+      <>
+        <circle cx={24} cy={24} r={15.4} fill="none" stroke={W} strokeWidth={3} opacity={0.38} />
+        <path d="M24 8.6a15.4 15.4 0 1 1-14.65 10.64" fill="none" stroke={W} strokeWidth={3} strokeLinecap="round" />
+        <rect x={17.6} y={14.6} width={12.8} height={18.8} rx={3.6} fill={W} />
+        <path d="M22 20.6v6.8a.7.7 0 0 0 1.07.6l5.1-3.4a.7.7 0 0 0 0-1.2l-5.1-3.4a.7.7 0 0 0-1.07.6Z" fill={cut} />
       </>
     ),
   },
@@ -442,6 +455,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   onboarding: ClipboardCheck,
   sales: TrendingUp,
   analytics: ChartLine,
+  trials: FlaskConical,
   report: FileChartColumn,
   calendar: CalendarDays,
   agents: Sparkles,

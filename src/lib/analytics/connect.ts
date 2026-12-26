@@ -32,8 +32,9 @@ export const canManage = (viewer: Viewer, scope: Scope) => viewer.role === "admi
 // What goes to the provider and comes back: who asked, for whom, and the address to return to.
 // `k: "calendar"`: a person connecting their own Google Calendar (lib/google-calendar.ts), who
 // goes back to `b` afterwards. `k: "leads"`: the studio's manager connecting Meta for the leads of
-// its lead ads (lib/crm/meta-leads.ts), who goes back to CRM > Meta ads.
-export type ConnectState = { u: string; a: string; c: string | null; p: "meta" | "google"; o: string; z: string; k?: "calendar" | "leads"; b?: string };
+// its lead ads (lib/crm/meta-leads.ts), who goes back to CRM > Meta ads. `k: "publish"`: Meta again,
+// with the right to post trial reels (lib/trials), who goes back to Trial reels.
+export type ConnectState = { u: string; a: string; c: string | null; p: "meta" | "google"; o: string; z: string; k?: "calendar" | "leads" | "publish"; b?: string };
 
 // Meta and Google only answer at addresses registered with them. A studio that entered its own
 // keys registered its own address. With the server's keys and CONNECT_ORIGIN set, every

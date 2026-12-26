@@ -12,18 +12,23 @@ import { HOURLY, PERIODS, type AgeRow, type DayMetrics, type Found, type LabelRo
 // real account, so nothing is taken for granted: a request Meta refuses is asked again in a
 // leaner form, a number it refuses is left out, and neither fails the page.
 
-const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
+export const VERSION = process.env.META_GRAPH_VERSION || "v27.0";
 // pages_show_list: the list of Pages. pages_read_engagement and read_insights: a Page's numbers.
 // pages_read_user_content: a Page's posts, and Meta asks for it with instagram_basic.
 // instagram_basic and instagram_manage_insights: the Instagram account and its numbers.
 // business_management: Pages and accounts that belong to a business portfolio.
 // Also listed for people in the set-up guide (analytics/setup/guide.tsx): keep the two the same.
-const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"];
+export const SCOPES = ["pages_show_list", "pages_read_engagement", "pages_read_user_content", "read_insights", "instagram_basic", "instagram_manage_insights", "business_management"];
 // The CRM's own sign-in, for the leads of the studio's lead ads (src/lib/crm/meta-leads.ts): the
 // permissions of Meta's "Capture & manage ad leads with Marketing API" use case. leads_retrieval
 // and pages_manage_ads: the forms and their leads. ads_read and ads_management: which ad brought
 // a lead, and what the ads cost (Meta's guide asks for ads_management for a lead's ad fields).
 export const LEAD_SCOPES = ["leads_retrieval", "pages_manage_ads", "pages_show_list", "pages_read_engagement", "ads_read", "ads_management", "business_management"];
+// The sign-in for posting trial reels (src/lib/trials): what Analytics asks for, and the right to
+// publish. Apart from it, so Analytics goes on working for a studio whose Meta app doesn't have
+// that permission yet.
+export const PUBLISH = "instagram_content_publish";
+export const canPublish = (scopes: string[] | null | undefined) => !!scopes?.includes(PUBLISH);
 const PACIFIC = "America/Los_Angeles";
 const DAY_S = 86_400;
 
@@ -48,7 +53,7 @@ type MetaError = { error?: Refused };
 
 // Meta's own words go to the server's log only, and never a key: Meta repeats a malformed one
 // in its message.
-const words = (text: unknown) =>
+export const words = (text: unknown) =>
   String(text ?? "")
     .replace(/\d{5,}\|[\w-]{10,}/g, "(…)")
     .replace(/[\w%-]{50,}/g, "(…)")
@@ -284,10 +289,10 @@ type Insight = {
   values?: { value?: unknown; end_time?: string }[];
   total_value?: { value?: unknown; breakdowns?: { dimension_keys?: string[]; results?: { dimension_values?: string[]; value?: number }[] }[] };
 };
-type Insights = { data?: Insight[] };
+export type Insights = { data?: Insight[] };
 
-const valueOf = (i: Insight | undefined) => (i?.total_value ? num(i.total_value.value) : num(i?.values?.at(-1)?.value));
-const byName = (r: Insights | null) => new Map((r?.data ?? []).map((i) => [i.name ?? "", i]));
+export const valueOf = (i: Insight | undefined) => (i?.total_value ? num(i.total_value.value) : num(i?.values?.at(-1)?.value));
+export const byName = (r: Insights | null) => new Map((r?.data ?? []).map((i) => [i.name ?? "", i]));
 const unix = (instant: string) => Math.floor(Date.parse(instant) / 1000);
 
 // ---------------------------------------------------------------- an Instagram account
@@ -308,7 +313,7 @@ const MEDIA_ASK = [
 const DAY_NAMES = ["reach", "views", "total_interactions", "likes", "comments", "shares", "saves", "profile_links_taps"];
 // A post's numbers, by kind: a reel and a photo don't have the same ones, and Meta refuses a
 // whole read for one name it doesn't give for that kind of post.
-const REEL = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions", "ig_reels_avg_watch_time", "ig_reels_video_view_total_time"];
+export const REEL = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions", "ig_reels_avg_watch_time", "ig_reels_video_view_total_time"];
 const FEED = ["reach", "views", "likes", "comments", "shares", "saved", "total_interactions", "follows", "profile_visits"];
 // Asked apart, so an account Meta doesn't give them for loses nothing else (both since December
 // 2025; the skip rate is Meta's estimate).

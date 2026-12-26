@@ -18,6 +18,8 @@ export function notificationHref(role: Role, n: { video_id: string | null; clien
   if (n.kind.startsWith("lead")) return role === "admin" || role === "seller" ? "/sales" : null;
   // A connection to Instagram, Facebook or Google ended: where it is connected again.
   if (n.kind === "account_analytics") return role === "client" ? "/analytics/pages" : role === "admin" || role === "editor" ? `/analytics/pages?for=${n.client_id ?? "studio"}` : null;
+  // A trial reel went out, was refused, or ended its three days.
+  if (n.kind.startsWith("trial")) return role === "admin" || role === "editor" ? "/trials" : null;
   // Footage from the Filming Director is ready.
   if (n.kind.startsWith("film")) return role === "seller" || role === "support" ? null : "/director";
   // A client booked or called off a shoot.
