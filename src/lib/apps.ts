@@ -37,6 +37,7 @@ export type AppIconName =
   | "service"
   | "franchises"
   | "trials"
+  | "clips"
   | "help";
 
 export type AppDef = {
@@ -170,6 +171,17 @@ export const APPS: AppDef[] = [
     roles: ["admin", "editor", "client"],
     hint: l("How your pages are doing, what to do next, and your posting plan", "Vos pages, quoi faire ensuite et votre plan de publication"),
     size: [1320, 900],
+  },
+  {
+    id: "clips",
+    name: l("Mass clipping", "Clips en masse"),
+    short: l("Clips", "Clips"),
+    href: "/clips",
+    match: ["/clips"],
+    icon: "clips",
+    roles: ["admin", "editor"],
+    hint: l("One long video in, many reels and shorts out", "Une longue vidéo entre, plein de reels et de shorts sortent"),
+    size: [1280, 900],
   },
   {
     id: "trials",
@@ -378,7 +390,7 @@ export const HOME: AppDef = {
 };
 
 // The apps a studio can turn off in Settings > Branding. The rest are what the desktop needs.
-export const OPTIONAL_APPS = ["crm", "service", "director", "make", "agents", "analytics", "trials", "report", "library", "sounds", "prompts", "shoots", "website", "referrals"];
+export const OPTIONAL_APPS = ["crm", "service", "director", "make", "clips", "agents", "analytics", "trials", "report", "library", "sounds", "prompts", "shoots", "website", "referrals"];
 
 // The apps a role finds in its Dock and in the search, without the ones its studio has turned off.
 export const appsFor = (role: Role, hidden: string[] = [], is: { platform?: boolean; franchise?: boolean } = {}) =>

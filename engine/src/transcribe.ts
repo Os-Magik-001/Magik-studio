@@ -23,13 +23,13 @@ type Segment = Parameters<typeof wordsOf>[0];
 
 // `hint` primes Whisper with names and terms it would otherwise mishear (the client,
 // product names from the script). With `place` (the default), every word's time is then set
-// from the sound (placeLines).
-export async function transcribe(file: string, workDir: string, hint?: string, opts: { place?: boolean } = {}): Promise<TranscriptLine[] | null> {
+// from the sound (placeLines). `language`: the one spoken, when it's already known.
+export async function transcribe(file: string, workDir: string, hint?: string, opts: { place?: boolean; language?: string } = {}): Promise<TranscriptLine[] | null> {
   if (!(await transcriptionAvailable())) return null;
   const base = path.join(workDir, path.basename(file) + ".speech");
   await run(config.ffmpeg, ["-v", "error", "-y", "-i", file, "-vn", "-ac", "1", "-ar", "16000", `${base}.wav`]);
   // Short, word-aligned segments give phrase-level lines; the full JSON adds per-word timing.
-  const language = config.whisperLanguage === "auto" ? await detectLanguage(`${base}.wav`) : config.whisperLanguage;
+  const language = opts.language ?? (config.whisperLanguage === "auto" ? await detectLanguage(`${base}.wav`) : config.whisperLanguage);
   const args = ["-m", config.whisperModel!, "-f", `${base}.wav`, "-l", language, "-ml", "48", "-sow", "-ojf", "-of", base, "-np"];
   const dtw = dtwPreset(config.whisperModel!);
   if (dtw) args.push("-nfa", "--dtw", dtw);
@@ -85,9 +85,9 @@ export async function placeLines(lines: TranscriptLine[], wav: string, map: Spee
 // hint prompt, Whisper takes the hint's language as the spoken one, so an English brief
 // over French speech came back as a looping English paraphrase. Detection listens to
 // 30 s, taken a little way in to skip intros.
-async function detectLanguage(wav: string) {
+async function detectLanguage(wav: string, from?: number) {
   const seconds = Math.max(0, ((await stat(wav)).size - 44) / 32000);
-  const offset = seconds > 60 ? Math.min(seconds * 0.2, 120) : 0;
+  const offset = from ?? (seconds > 60 ? Math.min(seconds * 0.2, 120) : 0);
   try {
     // Not -np: that also silences the line that names the language.
     const { stderr } = await run(config.whisperBin, ["-m", config.whisperModel!, "-f", wav, "-l", "auto", "-dl", "-ot", String(Math.round(offset * 1000))]);
@@ -95,6 +95,17 @@ async function detectLanguage(wav: string) {
   } catch {
     return "auto";
   }
+}
+
+// The language of a long recording (a 16 kHz mono wav): asked at three places, since an intro, a
+// song or one guest's English answer would decide for the whole of it.
+export async function spokenLanguage(wav: string, seconds: number) {
+  if (config.whisperLanguage !== "auto") return config.whisperLanguage;
+  if (seconds < 180) return detectLanguage(wav);
+  const votes: string[] = [];
+  for (const share of [0.2, 0.5, 0.8]) votes.push(await detectLanguage(wav, seconds * share));
+  const count = (l: string) => votes.filter((v) => v === l).length;
+  return votes.filter((v) => v !== "auto").sort((a, b) => count(b) - count(a))[0] ?? "auto";
 }
 
 // Only the names and terms from the hint go to Whisper, as a list: a prompt written in

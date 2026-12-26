@@ -4,7 +4,7 @@ import { agencyDb } from "@/lib/supabase/agency";
 const TWO_HOURS = 60 * 60 * 2;
 
 // Callers must have already confirmed (through RLS) that the viewer can see these rows.
-export async function signedUrls(bucket: "footage" | "versions" | "brand" | "references", paths: string[]) {
+export async function signedUrls(bucket: "footage" | "versions" | "brand" | "references" | "clips", paths: string[]) {
   if (paths.length === 0) return new Map<string, string>();
   const admin = await agencyDb();
   const { data } = await admin.storage.from(bucket).createSignedUrls(paths, TWO_HOURS);
@@ -25,7 +25,7 @@ export async function objectExists(bucket: "footage" | "versions" | "brand", pat
 }
 
 // Links that download a file under a readable name ("Grand opening v2.mp4").
-export async function downloadUrls(bucket: "versions" | "footage", items: { path: string; name: string }[]) {
+export async function downloadUrls(bucket: "versions" | "footage" | "clips", items: { path: string; name: string }[]) {
   const admin = await agencyDb();
   const out = new Map<string, string>();
   await Promise.all(

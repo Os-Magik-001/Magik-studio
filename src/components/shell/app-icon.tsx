@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { AppIconName } from "@/lib/apps";
 import { cx } from "@/components/ui";
-import { PhoneCall, Bell, Store, Headset, FlaskConical, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
+import { PhoneCall, Bell, Store, Headset, FlaskConical, GalleryVerticalEnd, CalendarDays, ChartLine, CircleDollarSign, CircleHelp, Clapperboard, ClipboardCheck, Columns3, FileChartColumn, FileText, FolderClosed, Gift, Globe, Megaphone, Music, Palette, Play, Settings, Sparkles, Spline, SquarePlay, TrendingUp, UsersRound, Video, WandSparkles, type LucideIcon } from "lucide-react";
 import { useNow } from "@/components/use-now";
 import { useBrand } from "@/components/brand";
 import { brandInitials } from "@/lib/brand";
@@ -187,6 +187,20 @@ const ICONS: Record<AppIconName, Icon> = {
     ),
   },
   // A reel inside a ring that isn't closed yet: a trial.
+  // One wide film above, and the tall clips it gives.
+  clips: {
+    from: "#5ce0b4",
+    to: "#0b7f6d",
+    glyph: (cut) => (
+      <>
+        <rect x={8.6} y={9} width={30.8} height={11.2} rx={3.4} fill={W} />
+        <path d="M22 11.9v5.4a.7.7 0 0 0 1.07.6l4.2-2.7a.7.7 0 0 0 0-1.2l-4.2-2.7a.7.7 0 0 0-1.07.6Z" fill={cut} />
+        <rect x={8.6} y={23.4} width={8.6} height={15.4} rx={2.7} fill={W} opacity={0.62} />
+        <rect x={19.7} y={23.4} width={8.6} height={15.4} rx={2.7} fill={W} />
+        <rect x={30.8} y={23.4} width={8.6} height={15.4} rx={2.7} fill={W} opacity={0.62} />
+      </>
+    ),
+  },
   trials: {
     from: "#ff8ac6",
     to: "#c2246f",
@@ -456,6 +470,7 @@ const LINES: Record<Exclude<AppIconName, "home">, LucideIcon> = {
   sales: TrendingUp,
   analytics: ChartLine,
   trials: FlaskConical,
+  clips: GalleryVerticalEnd,
   report: FileChartColumn,
   calendar: CalendarDays,
   agents: Sparkles,

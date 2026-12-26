@@ -45,5 +45,6 @@ export function swiftTool(name: string, source: string) {
       return run("swiftc", ["--version"]).then(() => true, () => false);
     })());
 
-  return { available, run: async (args: string[]) => run(await compile(), args) };
+  // `binary`: the compiled tool, for one that reads its picture from a pipe.
+  return { available, binary: compile, run: async (args: string[]) => run(await compile(), args) };
 }

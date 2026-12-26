@@ -4,7 +4,7 @@ import { createCanvas, loadImage, type SKRSContext2D } from "@napi-rs/canvas";
 import { config } from "./config.ts";
 import { run } from "./exec.ts";
 import { BT709, clipLoudness, fillColorTags, frameSize, SWS } from "./media.ts";
-import { hasLayer, heroBoxes, layerSpans, renderLayer, type GraphicsInput, type Word } from "./graphics.ts";
+import { hasLayer, heroBoxes, layerSpans, renderLayer, type GraphicsInput, type Painter, type Word } from "./graphics.ts";
 import { overlapOf, sameTake, shotLength, type Clip, type EditPlan } from "./plan.ts";
 import { motionAvailable, renderMotion, type MotionLayer } from "./motion.ts";
 import { personMatte, segmentationAvailable } from "./segment.ts";
@@ -59,7 +59,8 @@ const even = (n: number) => Math.ceil(n / 2) * 2;
 
 // One shot's picture: retime, fill the frame around the focus point with any
 // punch-in or push, then exposure fixes and the video's look.
-function shotVideo(seg: Shot, clip: Clip, W: number, H: number, look: EditPlan["look"], frameCount = Math.round(shotLength(seg) * FPS)) {
+// `id`: this shot's number, for the names a split screen needs inside its chain.
+function shotVideo(seg: Shot, clip: Clip, W: number, H: number, look: EditPlan["look"], frameCount = Math.round(shotLength(seg) * FPS), id = 0) {
   const fill = Math.max(W / clip.width, H / clip.height);
   const [fw, fh] = [clip.width * fill, clip.height * fill];
   const { start: z0, end: z1 } = seg.zoom;
@@ -75,8 +76,10 @@ function shotVideo(seg: Shot, clip: Clip, W: number, H: number, look: EditPlan["
   const steps = [
     `setpts=(PTS-STARTPTS)/${seg.speed}`,
     `fps=${FPS}`,
-    scale,
-    `crop=${W}:${H}:x='clip(${seg.focus.x}*iw-${W / 2},0,iw-${W})':y='clip(${seg.focus.y}*ih-${H / 2},0,ih-${H})'`,
+    ...held(seg),
+    ...layoutOf(seg, clip, W, H, scale, id),
+    // In a band, the picture alone: the background keeps its colour.
+    ...(seg.frame?.kind === "window" ? [] : (clip.colour?.(seg.start) ?? [])),
     "setsar=1",
   ];
   const { brightness, contrast, saturation } = seg.adjust;
@@ -91,6 +94,48 @@ function shotVideo(seg: Shot, clip: Clip, W: number, H: number, look: EditPlan["
   // retiming, and that used to add up into picture lagging behind the sound.
   steps.push(`tpad=stop_mode=clone:stop=2,trim=end_frame=${frameCount},setpts=PTS-STARTPTS`, "format=yuv420p");
   return steps.join(",");
+}
+
+// A picture held at one end, while the footage already shows (or still shows) another camera.
+function held(seg: Shot): string[] {
+  if (seg.frame?.kind !== "still") return [];
+  const { since, until } = seg.frame;
+  const lost = since === undefined ? 0 : Math.max(0, Math.ceil(((since - seg.start) / seg.speed) * FPS - 0.01));
+  const last = until === undefined ? null : Math.max(1, Math.round(((until - seg.start) / seg.speed) * FPS));
+  return [
+    ...(last === null ? [] : [`trim=end_frame=${last}`, "tpad=stop_mode=clone:stop=30"]),
+    ...(lost ? [`trim=start_frame=${lost}`, `setpts=PTS-STARTPTS`, `tpad=start_mode=clone:start=${lost}`] : []),
+  ];
+}
+
+// A box of the picture, w by h, around a point of the footage.
+function boxOf(clip: Clip, w: number, h: number, spot: { x: number; y: number; zoom: number }) {
+  const fill = Math.max(w / clip.width, h / clip.height) * spot.zoom;
+  return `scale=${even(clip.width * fill)}:${even(clip.height * fill)},crop=${w}:${h}:x='clip(${spot.x}*iw-${w / 2},0,iw-${w})':y='clip(${spot.y}*ih-${h / 2},0,ih-${h})'`;
+}
+
+// The picture of a shot: one crop around its subject, or a layout the clip engine chose.
+function layoutOf(seg: Shot, clip: Clip, W: number, H: number, scale: string, id: number): string[] {
+  const frame = seg.frame;
+  const y = `clip(${seg.focus.y}*ih-${H / 2},0,ih-${H})`;
+  if (frame?.kind === "split") {
+    const half = even(H / 2);
+    return [`split=2[sa${id}][sb${id}];[sa${id}]${boxOf(clip, W, half, frame.top)}[st${id}];[sb${id}]${boxOf(clip, W, H - half, frame.bottom)}[su${id}];[st${id}][su${id}]vstack`];
+  }
+  if (frame?.kind === "window") {
+    const h = even(frame.height * H);
+    const top = Math.round(Math.min(H - h, Math.max(0, frame.y * H - h / 2)) / 2) * 2;
+    return [boxOf(clip, W, h, { ...frame.focus, zoom: 1 }), ...(clip.colour?.(seg.start) ?? []), `pad=${W}:${H}:0:${top}:color=${isColor(frame.background) ? frame.background.replace("#", "0x") : "black"}`];
+  }
+  if (frame?.kind === "follow" && frame.path.length > 1) {
+    // From point to point, straight: the points are close and already smoothed.
+    const x = frame.path.slice(1).reduceRight((rest, [t1, x1], i) => {
+      const [t0, x0] = frame.path[i];
+      return `if(lt(t,${t1.toFixed(3)}),${x0.toFixed(5)}+${((x1 - x0) / Math.max(0.01, t1 - t0)).toFixed(6)}*max(0,t-${t0.toFixed(3)}),${rest})`;
+    }, frame.path.at(-1)![1].toFixed(5));
+    return [scale, `crop=${W}:${H}:x='clip((${x})*iw-${W / 2},0,iw-${W})':y='${y}'`];
+  }
+  return [scale, `crop=${W}:${H}:x='clip(${seg.focus.x}*iw-${W / 2},0,iw-${W})':y='${y}'`];
 }
 
 // A shot's white balance as red, green and blue gains, keeping its brightness (Rec.709
@@ -287,7 +332,7 @@ async function pictureEdit(opts: RenderOptions, W: number, H: number, file: stri
     const vTrim = `trim=start=${(vStart - from).toFixed(6)}:duration=${(vEnd - vStart).toFixed(6)},setpts=PTS-STARTPTS,`;
     // A freeze repeats its first frame for the hold; any push still plays over it.
     const freeze = seg.hold > 0 ? `trim=end_frame=1,loop=loop=${Math.ceil(seconds * FPS)}:size=1:start=0,setpts=N/${FPS}/TB,trim=duration=${seconds.toFixed(3)},` : "";
-    filters.push(`[${v}:v]${tagFill.get(seg.clip)}${vTrim}${freeze}${shotVideo(seg, clip, W, H, plan.look, frameCount)}[v${i}]`);
+    filters.push(`[${v}:v]${tagFill.get(seg.clip)}${vTrim}${freeze}${shotVideo(seg, clip, W, H, plan.look, frameCount, i)}[v${i}]`);
     if (clip.hasAudio && seg.audio === "keep" && seg.hold === 0) {
       // 15 ms fades at both ends: a hard audio cut clicks and jumps in room tone. Where the
       // shot carries on the same take as its neighbour there is no edit, so no fade either:
@@ -403,6 +448,8 @@ export type RenderOptions = {
   output: string;
   // Kept spoken words on the finished timeline (automatic captions).
   words?: Word[];
+  // Draws the words on the picture in place of the plan's captions and titles (clips/type.ts).
+  painter?: Painter;
   // The chosen music track, already downloaded and normalized.
   musicFile?: string | null;
   // Where the sound designer's recorded effects come from (the built-in ones need nothing).
@@ -428,7 +475,7 @@ export async function render(opts: RenderOptions) {
   const lockups = opts.plan.captions.preset === "mixed_type" && opts.plan.captions.mode !== "off";
   const matte = (opts.plan.on_screen_text.some((t) => t.behind_subject) || lockups) && (await segmentationAvailable());
   const plan = matte ? opts.plan : { ...opts.plan, on_screen_text: opts.plan.on_screen_text.map((t) => ({ ...t, behind_subject: false })) };
-  const gfx: GraphicsInput = { plan, words: opts.words ?? [], W, H, length, fps: FPS, brand: opts.brand, behindCaptions: matte && lockups };
+  const gfx: GraphicsInput = { plan, words: opts.words ?? [], W, H, length, fps: FPS, brand: opts.brand, behindCaptions: matte && lockups, painter: opts.painter };
   const args: string[] = ["-v", "error", "-y", "-i", base];
   const filters: string[] = [];
   let input = 1;

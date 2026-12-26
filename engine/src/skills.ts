@@ -23,8 +23,9 @@ import { FIRST, currentAgency } from "./agency.ts";
 
 export type EditStyle = "clean" | "dynamic";
 // The editor plans the cut; the sound designer does the music and effects after it; the researcher
-// studies a niche's top reels; the cover designer makes a video's thumbnails. (The app's agents read their own skills from the same folder.)
-export type Agent = "editor" | "sound" | "researcher" | "thumbnail";
+// studies a niche's top reels; the cover designer makes a video's thumbnails; the clip scout finds
+// the moments of long footage and the clip cutter makes them into short videos. (The app's agents read their own skills from the same folder.)
+export type Agent = "editor" | "sound" | "researcher" | "thumbnail" | "clip_scout" | "clip_cutter";
 export type Skill = { name: string; description: string; formats: string[] | "all"; enabled: boolean; style: EditStyle | "any"; when: string[]; agents: string[]; agency: string[]; body: string };
 
 export const skillsDir = process.env.ENGINE_SKILLS_DIR ?? fileURLToPath(new URL("../skills", import.meta.url));

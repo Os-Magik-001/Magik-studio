@@ -289,6 +289,87 @@ export async function driveWorkingCopy(id: string, onProgress: (fraction: number
   return { file, preview: previewOf(file), name: meta.name, cached: false };
 }
 
+// ---------------------------------------------------------------- long footage (mass clipping)
+
+// Hours of footage that will be cut into clips. Making a working copy of all of it takes longer
+// than cutting the few minutes that are used, so the original is kept as it is when it fits on
+// disk; when it doesn't, a compact copy is made straight from Drive.
+export async function driveLongCopy(id: string, onProgress: (fraction: number) => void = () => {}) {
+  const meta = await driveMeta(id);
+  const version = (meta.md5Checksum ?? meta.modifiedTime ?? "v").replace(/[^\w]/g, "").slice(0, 16);
+  await mkdir(config.cacheDir, { recursive: true });
+  const now = new Date();
+  for (const known of [`${id}-${version}-${COPY_VERSION}.mp4`, `long-${id}-${version}.mp4`]) {
+    const file = path.join(config.cacheDir, known);
+    if (!(await stat(file).catch(() => null))) continue;
+    await utimes(file, now, now);
+    return { file, name: meta.name };
+  }
+  const file = path.join(config.cacheDir, `long-${id}-${version}.mp4`);
+  const partial = `${file}.partial.mp4`;
+  const size = Number(meta.size ?? 0);
+  try {
+    if (size > 0 && (await makeRoom(size + DISK_MARGIN))) {
+      const headers = async () => ({ authorization: `Bearer ${await accessToken()}` });
+      await downloadRanges(mediaUrl(id), headers, size, partial, onProgress);
+    } else {
+      const source = await relay(id);
+      try {
+        const { duration } = await probe(source.url);
+        // About 9 Mbps: 4 GB an hour.
+        if (!(await makeRoom(duration * 1.2e6 + DISK_MARGIN / 2))) throw new Error("The engine's disk is full: there's no room for this footage.");
+        await compactCopy(source.url, partial, duration, onProgress);
+      } finally {
+        await source.close();
+      }
+    }
+    await rename(partial, file);
+  } finally {
+    await rm(partial, { force: true });
+  }
+  return { file, name: meta.name };
+}
+
+function compactCopy(input: string, output: string, duration: number, onProgress: (fraction: number) => void) {
+  const video = process.platform === "darwin" ? ["-c:v", "hevc_videotoolbox", "-q:v", "60", "-tag:v", "hvc1"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20"];
+  return new Promise<void>((resolve, reject) => {
+    const ff = spawn(config.ffmpeg, [
+      "-v", "error", "-nostats", "-y", "-reconnect", "1", "-reconnect_on_network_error", "1", "-reconnect_on_http_error", "5xx", "-reconnect_delay_max", "30", "-i", input,
+      "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale='if(gte(iw,ih),min(2560,iw),-2)':'if(gte(iw,ih),-2,min(2560,ih))'",
+      ...video, "-pix_fmt", "yuv420p", "-g", "60", "-c:a", "aac", "-b:a", "192k", "-progress", "pipe:1", output,
+    ], { stdio: ["ignore", "pipe", "pipe"] });
+    let err = "";
+    ff.stderr.on("data", (d) => (err = (err + d).slice(-4000)));
+    ff.stdout.on("data", (d: Buffer) => {
+      const m = d.toString().match(/out_time_us=(\d+)/g)?.at(-1);
+      if (m && duration > 0) onProgress(Math.min(1, Number(m.split("=")[1]) / 1e6 / duration));
+    });
+    ff.on("error", (e) => reject(new Error(`ffmpeg could not start: ${e.message}`)));
+    ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`Couldn't read the footage from Google Drive: ${err.trim().split("\n").slice(-3).join(" | ")}`))));
+  });
+}
+
+// Frees `bytes` on disk by dropping cached footage nobody has used for three hours, the oldest
+// first. False when that isn't enough (nothing is dropped then).
+export async function makeRoom(bytes: number): Promise<boolean> {
+  await mkdir(config.cacheDir, { recursive: true });
+  let free = await freeBytes();
+  if (free >= bytes) return true;
+  const entries = await readdir(config.cacheDir);
+  const files = (await Promise.all(entries.map(async (name) => {
+    const file = path.join(config.cacheDir, name);
+    const s = await stat(file).catch(() => null);
+    return s?.isFile() ? { file, size: s.size, used: s.mtimeMs } : null;
+  }))).filter((f) => f !== null && f.used < Date.now() - 3 * 3_600_000) as { file: string; size: number; used: number }[];
+  if (free + files.reduce((n, f) => n + f.size, 0) < bytes) return false;
+  for (const f of files.sort((a, b) => a.used - b.used)) {
+    if (free >= bytes) break;
+    await rm(f.file, { force: true });
+    free += f.size;
+  }
+  return true;
+}
+
 // Room an original must leave on disk to be downloaded; bigger files stream from Drive.
 const DISK_MARGIN = 5 * 1024 ** 3;
 // How much of a file's progress is the download (the rest is making the working copy).

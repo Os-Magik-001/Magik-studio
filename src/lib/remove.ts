@@ -13,7 +13,7 @@ import type { ClientHolds } from "@/lib/delete-words";
 // stops an edit whose video is gone. Every function takes the agency's own client (agencyDb())
 // and expects the caller to have checked that the viewer is a studio manager.
 
-type Bucket = "footage" | "versions" | "references" | "brand" | "contracts";
+type Bucket = "footage" | "versions" | "references" | "brand" | "contracts" | "clips";
 type Folder = [bucket: Bucket, path: string];
 
 const PAGE = 1000;
@@ -113,14 +113,15 @@ async function soldElsewhere(clientId: string): Promise<boolean> {
 export async function removeClient(db: Db, clientId: string): Promise<{ gone: string[] } | { stuck: "person" | "client" | "sold" }> {
   // A client Magik handed over: what it sold them hangs from them too, and stays its own.
   if (await soldElsewhere(clientId)) return { stuck: "sold" };
-  const [{ data: people }, { data: videos }, { data: films }, { data: pages }, { data: pictured }] = await Promise.all([
+  const [{ data: people }, { data: videos }, { data: films }, { data: cut }, { data: pages }, { data: pictured }] = await Promise.all([
     db.from("profiles").select("id").eq("client_id", clientId),
     db.from("videos").select("id").eq("client_id", clientId),
     db.from("film_sessions").select("id").eq("client_id", clientId),
+    db.from("clip_projects").select("id").eq("client_id", clientId),
     db.from("analytics_accounts").select("id, agency_id").eq("client_id", clientId),
     db.from("clients").select("agency_id").eq("id", clientId).not("picture_at", "is", null).maybeSingle(),
   ]);
-  if (!people || !videos || !films) return { stuck: "client" };
+  if (!people || !videos || !films || !cut) return { stuck: "client" };
   const [clips, calls] = await Promise.all([directorClips(db, videos.map((v) => v.id)), recordingsOf(db, { client: clientId })]);
   // The sign-ins first: their profiles would go with the client, but not the sign-ins, and their
   // emails could never be used again. If one is refused the client is still there to try again.
@@ -135,10 +136,11 @@ export async function removeClient(db: Db, clientId: string): Promise<{ gone: st
   if (error) console.error("[remove] client", error);
   if (error || !count) return { stuck: "client" };
 
-  const gone = [...videos, ...films].map((x) => x.id);
+  const gone = [...videos, ...films, ...cut].map((x) => x.id);
   await removeFolders(db, [
     ...videos.flatMap((v) => videoFolders(v.id)),
     ...films.map((f): Folder => ["footage", `director/${f.id}`]),
+    ...cut.map((c): Folder => ["clips", c.id]),
     ["references", clientId],
     ["brand", clientId],
     ["contracts", clientId],

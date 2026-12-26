@@ -12,6 +12,7 @@ import { fetchClientPictures } from "./client-pictures.ts";
 import { claim, log, processJob, recoverStale } from "./job.ts";
 import { claimLibrarySync, recoverStaleLibraries, registerBuiltins, syncLibrary } from "./libraries.ts";
 import { claimReference, recoverStaleReferences, runReference } from "./references.ts";
+import { claimClip, claimProject, deliverClips, editWaiting, recoverStaleClips, runClip, runProject, tidyClips, type Step } from "./clips/job.ts";
 import { claimThumbnails, recoverStaleThumbnails, runThumbnails } from "./thumbnails.ts";
 import { claimResearch, recoverStaleResearch, runResearch } from "./research.ts";
 import { transcriptionAvailable } from "./transcribe.ts";
@@ -26,6 +27,9 @@ let currentReference: string | null = null;
 let currentThumbnails: string | null = null;
 let currentLibrary: string | null = null;
 let currentOpening: string | null = null;
+let currentClip: string | null = null;
+// The clip projects being worked on: one fetching, one being chosen, one being listened to.
+const currentProjects = new Set<string>();
 
 // ---------------------------------------------------------------- loop
 
@@ -45,6 +49,14 @@ async function shutdown() {
   if (currentOpening) {
     await db.from("trial_openings").update({ status: "queued" }).eq("id", currentOpening).eq("status", "running");
     log(currentOpening, "trial start requeued: the engine is stopping");
+  }
+  for (const id of currentProjects) {
+    await db.from("clip_projects").update({ status: "waiting" }).eq("id", id).eq("status", "working").in("step", ["fetch", "listen", "choose"]);
+    log(id, "clips requeued: the engine is stopping");
+  }
+  if (currentClip) {
+    await db.from("clips").update({ status: "queued" }).eq("id", currentClip).eq("status", "making");
+    log(currentClip, "clip requeued: the engine is stopping");
   }
   if (currentResearch) {
     await db.from("trend_reports").update({ status: "queued", progress: null }).eq("id", currentResearch).eq("status", "running");
@@ -73,6 +85,7 @@ await recoverStaleThumbnails();
 await recoverStaleLibraries().catch((err) => log(null, `library recovery failed: ${err.message}`));
 // The app's Sound page lists the libraries this engine ships with.
 await registerBuiltins().catch((err) => log(null, `couldn't list the built-in sound libraries: ${err.message}`));
+await recoverStaleClips().catch((err) => log(null, `clip recovery failed: ${err.message}`));
 let lastRecovery = Date.now();
 
 // The clients' profile pictures, beside the queue.
@@ -108,12 +121,48 @@ async function openings() {
 if (once) await openings();
 else void openings();
 
+// One step of a clip project, whoever's turn it is. False when there is nothing waiting there.
+async function clipStep(step: Step) {
+  const project = await claimProject(step).catch(() => null);
+  if (!project) return false;
+  log(project.id, `claimed a clip project (${step})`);
+  currentProjects.add(project.id);
+  await runFor(project.agency_id, { clientId: project.client_id }, () => runProject(project, editWaiting)).catch((err) => log(project.id, `clips: ${err.message}`));
+  currentProjects.delete(project.id);
+  return true;
+}
+
+// Mass clipping, beside the queue: bringing the footage in, choosing the moments and sending the
+// kept clips only use the network. Listening and rendering wait their turn below.
+async function clipSide(work: () => Promise<boolean>) {
+  while (!stopping) {
+    const did = await work().catch((err) => (log(null, `clips: ${err.message}`), false));
+    if (once && !did) return;
+    if (!did) await new Promise((r) => setTimeout(r, config.pollMs));
+  }
+}
+if (once) {
+  await clipSide(() => clipStep("fetch"));
+  await clipSide(() => clipStep("choose"));
+  await clipSide(deliverClips);
+} else {
+  void clipSide(() => clipStep("fetch"));
+  void clipSide(() => clipStep("choose"));
+  void clipSide(deliverClips);
+}
+let lastTidy = 0;
+
 while (!stopping) {
+  if (!once && Date.now() - lastTidy > 6 * 3600_000) {
+    lastTidy = Date.now();
+    await tidyClips().catch((err) => log(null, `clips clean-up: ${err.message}`));
+  }
   if (Date.now() - lastRecovery > 10 * 60_000) {
     await recoverStale();
     await recoverStaleResearch();
     await recoverStaleReferences();
     await recoverStaleThumbnails();
+    await recoverStaleClips().catch((err) => log(null, `clip recovery failed: ${err.message}`));
     lastRecovery = Date.now();
   }
   const job = await claim();
@@ -152,6 +201,20 @@ while (!stopping) {
     currentResearch = research.id;
     await runFor(research.agency_id, { clientId: research.client_id }, () => runResearch(research));
     currentResearch = null;
+    if (once) break;
+    continue;
+  }
+  // Mass clipping: hours of footage and dozens of clips, so one piece at a time and after
+  // everything else. A new project is listened to before the clips of another are finished.
+  if (await clipStep("listen")) {
+    if (once) break;
+    continue;
+  }
+  const clip = await claimClip().catch(() => null);
+  if (clip) {
+    currentClip = clip.id;
+    await runFor(clip.agency_id, {}, () => runClip(clip));
+    currentClip = null;
     if (once) break;
     continue;
   }

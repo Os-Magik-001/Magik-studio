@@ -38,6 +38,8 @@ export function pictureShifts(plan: EditPlan, clips: Clip[]): number[] {
   for (let i = 1; i < plan.segments.length; i++) {
     const a = plan.segments[i - 1];
     const b = plan.segments[i];
+    // Fitted to the footage frame by frame (mass clipping): the picture stays with its sound.
+    if (a.frame || b.frame) continue;
     if (b.transition_in.type !== "cut" || a.hold > 0 || b.hold > 0 || sameTake(a, b)) continue;
     // Same take, same framing: a jump cut, kept straight.
     if (a.clip === b.clip && Math.abs(a.zoom.start - b.zoom.start) < 0.05 && Math.abs(b.start - a.end) < 1.5) continue;

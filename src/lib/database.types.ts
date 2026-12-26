@@ -1442,6 +1442,307 @@ export type Database = {
           },
         ]
       }
+      clip_projects: {
+        Row: {
+          agency_id: string
+          attempts: number
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          detail: string | null
+          error: string | null
+          finished_at: string | null
+          found: number | null
+          id: string
+          left_out: Json
+          progress: number
+          settings: Json
+          started_at: string | null
+          status: string
+          step: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          agency_id?: string
+          attempts?: number
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          detail?: string | null
+          error?: string | null
+          finished_at?: string | null
+          found?: number | null
+          id?: string
+          left_out?: Json
+          progress?: number
+          settings?: Json
+          started_at?: string | null
+          status?: string
+          step?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          agency_id?: string
+          attempts?: number
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          detail?: string | null
+          error?: string | null
+          finished_at?: string | null
+          found?: number | null
+          id?: string
+          left_out?: Json
+          progress?: number
+          settings?: Json
+          started_at?: string | null
+          status?: string
+          step?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clip_projects_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clip_projects_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clip_projects_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clip_sources: {
+        Row: {
+          agency_id: string
+          created_at: string
+          drive_file_id: string | null
+          error: string | null
+          height: number | null
+          id: string
+          kind: string
+          language: string | null
+          name: string
+          position: number
+          project_id: string
+          seconds: number | null
+          status: string
+          storage_path: string | null
+          talk: Json | null
+          url: string | null
+          width: number | null
+        }
+        Insert: {
+          agency_id?: string
+          created_at?: string
+          drive_file_id?: string | null
+          error?: string | null
+          height?: number | null
+          id?: string
+          kind: string
+          language?: string | null
+          name?: string
+          position?: number
+          project_id: string
+          seconds?: number | null
+          status?: string
+          storage_path?: string | null
+          talk?: Json | null
+          url?: string | null
+          width?: number | null
+        }
+        Update: {
+          agency_id?: string
+          created_at?: string
+          drive_file_id?: string | null
+          error?: string | null
+          height?: number | null
+          id?: string
+          kind?: string
+          language?: string | null
+          name?: string
+          position?: number
+          project_id?: string
+          seconds?: number | null
+          status?: string
+          storage_path?: string | null
+          talk?: Json | null
+          url?: string | null
+          width?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clip_sources_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clip_sources_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "clip_projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clips: {
+        Row: {
+          agency_id: string
+          attempts: number
+          created_at: string
+          cut: Json
+          decided_at: string | null
+          decided_by: string | null
+          decision: string
+          error: string | null
+          file_path: string | null
+          fixes: Json
+          hashtags: string[]
+          id: string
+          made: number
+          notes: string[]
+          number: number
+          post: string
+          poster_path: string | null
+          preview_path: string | null
+          project_id: string
+          seconds: number | null
+          sent_made: number | null
+          size_bytes: number | null
+          source_id: string
+          started_at: string | null
+          status: string
+          title: string | null
+          title_accent: string | null
+          updated_at: string
+          version: number
+          video_id: string | null
+          wanted_at: string | null
+          why: string
+        }
+        Insert: {
+          agency_id?: string
+          attempts?: number
+          created_at?: string
+          cut?: Json
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: string
+          error?: string | null
+          file_path?: string | null
+          fixes?: Json
+          hashtags?: string[]
+          id?: string
+          made?: number
+          notes?: string[]
+          number: number
+          post?: string
+          poster_path?: string | null
+          preview_path?: string | null
+          project_id: string
+          seconds?: number | null
+          sent_made?: number | null
+          size_bytes?: number | null
+          source_id: string
+          started_at?: string | null
+          status?: string
+          title?: string | null
+          title_accent?: string | null
+          updated_at?: string
+          version?: number
+          video_id?: string | null
+          wanted_at?: string | null
+          why?: string
+        }
+        Update: {
+          agency_id?: string
+          attempts?: number
+          created_at?: string
+          cut?: Json
+          decided_at?: string | null
+          decided_by?: string | null
+          decision?: string
+          error?: string | null
+          file_path?: string | null
+          fixes?: Json
+          hashtags?: string[]
+          id?: string
+          made?: number
+          notes?: string[]
+          number?: number
+          post?: string
+          poster_path?: string | null
+          preview_path?: string | null
+          project_id?: string
+          seconds?: number | null
+          sent_made?: number | null
+          size_bytes?: number | null
+          source_id?: string
+          started_at?: string | null
+          status?: string
+          title?: string | null
+          title_accent?: string | null
+          updated_at?: string
+          version?: number
+          video_id?: string | null
+          wanted_at?: string | null
+          why?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "clips_agency_id_fkey"
+            columns: ["agency_id"]
+            isOneToOne: false
+            referencedRelation: "agencies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clips_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clips_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "clip_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clips_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "clip_sources"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "clips_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       comments: {
         Row: {
           agency_id: string

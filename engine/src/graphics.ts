@@ -42,7 +42,10 @@ type Graphic = EditPlan["graphics"][number];
 
 // `behindCaptions`: mixed_type key words go behind the person (render.ts sets it when the cut-out
 // tool is there); `heroFront`: lockups whose key word the person would cover too much, drawn in front.
-export type GraphicsInput = { plan: EditPlan; words: Word[]; W: number; H: number; length: number; fps: number; brand: Brand; behindCaptions?: boolean; heroFront?: Set<number> };
+// `painter`: draws the front layer's words itself (the clips' looks, clips/type.ts). It says what
+// it drew, so a frame that changes nothing isn't drawn twice.
+export type Painter = { paint: (ctx: SKRSContext2D, t: number) => string };
+export type GraphicsInput = { plan: EditPlan; words: Word[]; W: number; H: number; length: number; fps: number; brand: Brand; behindCaptions?: boolean; heroFront?: Set<number>; painter?: Painter };
 
 // ---------------------------------------------------------------- timing helpers
 
@@ -261,7 +264,9 @@ function drawCaption(ctx: Ctx, input: GraphicsInput, screen: Screen, t: number) 
   // A subtitle that builds word by word keeps its first line where the whole phrase puts it.
   const full = c.preset === "subtitle" ? layoutRuns(ctx, screen.words.map((w) => ({ text: w.text, font: fonts.subtitle, color: ink })), W * 0.8) : lines;
   const blockH = lines.length * lineH;
-  const top = anchorY(c.position, full.length * lineH, W, H);
+  const fullH = full.length * lineH;
+  const place = c.places?.find((p) => screen.start >= p.start - 0.01 && screen.start < p.end);
+  const top = place ? Math.min(H - fullH, Math.max(0, place.y * H - fullH / 2)) : anchorY(c.position, fullH, W, H);
 
   ctx.save();
   if (c.preset === "classic" || c.preset === "karaoke_box") {
@@ -636,6 +641,7 @@ function itemsFor(input: GraphicsInput, layer: Layer) {
 }
 
 export function hasLayer(input: GraphicsInput, layer: Layer) {
+  if (layer === "front" && input.painter) return true;
   const { texts, graphics, captions, lockups } = itemsFor(input, layer);
   return texts.length + graphics.length + captions.length + lockups.length > 0;
 }
@@ -685,6 +691,7 @@ export async function renderLayer(input: GraphicsInput, layer: Layer, dir: strin
     const t = (f + 0.5) / fps;
     const keys: string[] = [];
     ctx.clearRect(0, 0, W, H);
+    if (layer === "front" && input.painter) keys.push(input.painter.paint(ctx, t));
     for (const [i, item] of texts.entries()) if (t >= item.start && t < item.end) keys.push(`t${i}:${drawText(ctx, input, item, t)}`);
     const screen = captions.findIndex((s) => t >= s.start && t < s.end);
     if (screen >= 0) {

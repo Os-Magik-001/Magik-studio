@@ -18,6 +18,20 @@ const Transition = z.object({
   seconds: z.number().describe("How long the transition takes, usually 0.2 to 0.6 (glitch: 0.2 to 0.35, a digital break-up for reveals and new characters). 0 for a cut."),
 });
 
+// How a mass-clipping shot is laid out when one crop isn't enough (clips/framing.ts): two people
+// one above the other, the picture's whole width in a band, or a crop that follows someone walking.
+const Spot = z.object({ x: z.number(), y: z.number(), zoom: z.number() });
+// Any of them means the picture was fitted to this exact stretch: it cuts with its sound.
+const ShotFrame = z.discriminatedUnion("kind", [
+  // `since`, `until`: seconds of the clip between which the picture moves; outside, it holds its
+  // first or last frame (the footage changes camera a moment before the voice stops).
+  z.object({ kind: z.literal("still"), since: z.number().optional(), until: z.number().optional() }),
+  z.object({ kind: z.literal("split"), top: Spot, bottom: Spot }),
+  z.object({ kind: z.literal("window"), y: z.number(), height: z.number(), background: z.string(), focus: z.object({ x: z.number(), y: z.number() }) }),
+  z.object({ kind: z.literal("follow"), path: z.array(z.tuple([z.number(), z.number()])) }),
+]);
+export type ShotFrame = z.infer<typeof ShotFrame>;
+
 const Segment = z.object({
   clip: z.string().describe("Clip id from the footage list, e.g. C2"),
   start: z.number().describe("Seconds into that clip where this shot starts (approximate for shots with speech: the engine times them from `say`)"),
@@ -51,6 +65,8 @@ const Segment = z.object({
     .number()
     .default(0)
     .describe("Freeze frame: above 0, the frame at `start` holds still for this many seconds (end and speed are ignored, the clip's sound is silent, music carries on). Put a character_intro or a comic freeze beat over it; 1.5 to 4. 0 = a normal moving shot."),
+  // Set by the clip engine; the editor leaves it out.
+  frame: ShotFrame.optional().describe("Leave out (the clip engine sets it)"),
 });
 
 type Shot = z.infer<typeof Segment>;
@@ -112,6 +128,8 @@ const Captions = z.object({
   color: Hex,
   highlight_color: Hex.describe("Color for highlight words and the word being spoken (mixed_type: the key words' gradient colour; pick one that sits well on the footage)"),
   highlight_words: z.array(z.string()).describe("Keywords to emphasize whenever they're spoken (product, numbers, payoffs), as spoken"),
+  // Set by the clip engine; the editor leaves it out.
+  places: z.array(z.object({ start: z.number(), end: z.number(), y: z.number() })).optional().describe("Leave out (the clip engine sets it): where the captions' middle sits, 0 to 1 from the top, over stretches of the timeline"),
 });
 
 const Graphic = z.object({
@@ -321,6 +339,8 @@ export type Clip = {
   sheets: string[];
   interval: number;
   transcript: TranscriptLine[] | null;
+  // Mass clipping: the filters that put right the colour of a shot that starts there (clips/colour.ts).
+  colour?: (start: number) => string[];
 };
 
 export type BrandKit = {

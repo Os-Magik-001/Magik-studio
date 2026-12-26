@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 
-export function run(cmd: string, args: string[], opts: { cwd?: string } = {}) {
+export function run(cmd: string, args: string[], opts: { cwd?: string; timeout?: number } = {}) {
   return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd: opts.cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, args, { cwd: opts.cwd, timeout: opts.timeout, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
