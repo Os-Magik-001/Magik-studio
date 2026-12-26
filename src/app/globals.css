@@ -860,12 +860,23 @@ html[data-solid="1"] .material-window {
 
 /* ------------------------------------------------------------------ Shell */
 
-/* The menu bar: dark glass, a hairline under it. */
-.topbar {
+/* The menu bar: dark glass, a hairline under it. The glass is a layer of its own: blur on the
+   bar itself would keep the panels that open from it from blurring the desktop behind them. */
+.topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   -webkit-backdrop-filter: blur(30px) saturate(170%);
   backdrop-filter: blur(30px) saturate(170%);
   background: linear-gradient(180deg, rgba(8, 8, 9, 0.62), rgba(8, 8, 9, 0.42));
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+}
+/* Panels that open from it lie over the desktop's own text: nearly solid, so they read even
+   where the browser doesn't blur. */
+html[data-look] .topbar .glass-pop {
+  background-color: rgba(34, 34, 38, 0.96);
 }
 .search-pill {
   background: rgba(255, 255, 255, 0.07);
@@ -1606,11 +1617,13 @@ html[data-look="glass"] {
   --menubar-h: 34px;
 }
 html[data-look="glass"] .topbar {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+html[data-look="glass"] .topbar::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0));
   box-shadow: none;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 html[data-look="glass"] .search-pill,
 html[data-look="glass"] .lang-switch {

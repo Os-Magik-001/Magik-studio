@@ -146,7 +146,7 @@ function NotificationCenter() {
         )}
       </button>
       {open && (
-        <div role="dialog" aria-label="Notifications" className="glass-pop animate-pop-in absolute top-[42px] right-[-60px] flex max-h-[min(640px,calc(100dvh-80px))] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-[20px] text-ink sm:right-0">
+        <div role="dialog" aria-label="Notifications" className="glass-pop animate-pop-in absolute top-[42px] right-[-38px] flex max-h-[min(640px,calc(100dvh-80px))] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-[20px] text-ink sm:right-0">
           <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
             <h2 className="flex-1 text-[15px] font-semibold">Notifications</h2>
             {d.unread > 0 && (
