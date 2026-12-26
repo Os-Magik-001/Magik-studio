@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { callWorker, hasQueued, validWorkerToken, workOnce } from "@/lib/production";
+import { callWorker, hasWork, validWorkerToken, workOnce } from "@/lib/production";
 
 // The agents' worker (@/lib/production): answers at once, then does one queued run and hands
 // over to a fresh worker while runs are left, so no run shares a function's time limit.
@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
   after(async () => {
     const worked = await workOnce();
-    if (worked && (await hasQueued())) await callWorker(origin);
+    if (worked && (await hasWork())) await callWorker(origin);
   });
   return new Response(null, { status: 202 });
 }

@@ -111,6 +111,14 @@ body {
   }
 }
 
+/* A grid with no columns said is one column that keeps to its box. Left to itself it grows with a
+   long line that can't wrap, and pushes the prices and buttons beside it out of the window. */
+@layer base {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 ::selection {
   background: rgb(var(--accent-rgb) / 0.32);
   color: #fff;
@@ -1388,6 +1396,8 @@ html[data-wm-busy] * {
   html,
   body {
     background: #fff !important;
+    /* The paper's margins are the page's own ground: dark otherwise. */
+    color-scheme: light !important;
   }
   .no-print {
     display: none !important;

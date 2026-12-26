@@ -121,7 +121,7 @@ export async function homeData(viewer: Viewer): Promise<HomeData> {
       allDay: false,
       title: `${t("Shoot", "Tournage")} · ${s.videos?.title ?? t("Video", "Vidéo")}`,
       detail: s.location ?? t("Location to confirm", "Lieu à confirmer"),
-      href: role === "client" ? `/review/${s.video_id}` : `/shoots/${s.video_id}`,
+      href: role === "admin" ? `/shoots/${s.video_id}` : videoHref(s.video_id),
       tone: "accent",
     });
   }

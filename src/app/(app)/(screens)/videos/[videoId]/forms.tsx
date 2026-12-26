@@ -352,7 +352,7 @@ export function DraftUpload({ videoId }: { videoId: string }) {
   const router = useRouter();
   const brand = useBrand();
   const t = useT();
-  const [madeBy, setMadeBy] = useState<"claude" | "editor">("claude");
+  const [madeBy, setMadeBy] = useState<"claude" | "editor">("editor");
   const [notes, setNotes] = useState("");
   return (
     <div className="flex flex-col gap-3">

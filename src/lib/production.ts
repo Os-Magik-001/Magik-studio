@@ -9,8 +9,9 @@ import { inspirationFor } from "@/lib/inspiration/data";
 import { answeredCount, readAnswers, type Answers } from "@/lib/questionnaire";
 import { reviseWithScriptwriter, writeScript } from "@/lib/scripts";
 import type { Database, Json } from "@/lib/database.types";
+import { addressOf } from "@/lib/franchise/address";
 import { agencyDb } from "@/lib/supabase/agency";
-import type { Db } from "@/lib/supabase/admin";
+import { createPlatformClient, type Db } from "@/lib/supabase/admin";
 import { friendlyError } from "@/lib/errors";
 import { deliver } from "@/lib/notify";
 import { getAgency } from "@/lib/brand-server";
@@ -87,11 +88,14 @@ export async function startWorkers(n = 1) {
   });
 }
 
-// Runs a crashed worker left behind (Vercel stops a function after its time limit) go back in
-// the queue once, then fail with a plain reason.
+// A run still "running" after this long: its worker is gone (Vercel stops a function after five
+// minutes).
+const LEFT_MS = 9 * 60_000;
+const leftBefore = () => new Date(Date.now() - LEFT_MS).toISOString();
+
+// Runs a crashed worker left behind go back in the queue once, then fail with a plain reason.
 async function reapStale(db: Db) {
-  const cutoff = new Date(Date.now() - 9 * 60_000).toISOString();
-  const { data } = await db.from("agent_runs").select("id, attempts").eq("status", "running").lt("started_at", cutoff);
+  const { data } = await db.from("agent_runs").select("id, attempts").eq("status", "running").lt("started_at", leftBefore());
   for (const r of data ?? []) {
     await db
       .from("agent_runs")
@@ -101,8 +105,9 @@ async function reapStale(db: Db) {
   }
 }
 
-export async function hasQueued() {
-  const { count } = await (await agencyDb()).from("agent_runs").select("id", { count: "exact", head: true }).eq("status", "queued");
+// Whether something is left to do: runs waiting, and runs a worker left behind.
+export async function hasWork() {
+  const { count } = await (await agencyDb()).from("agent_runs").select("id", { count: "exact", head: true }).or(`status.eq.queued,and(status.eq.running,started_at.lt."${leftBefore()}")`);
   return !!count;
 }
 
@@ -316,9 +321,31 @@ export async function startProduction(clientId: string, by: string | null, { fir
 // that show the agents' work call it, so a queue never stays stuck while someone is looking.
 export async function kickQueue() {
   const db = await agencyDb();
+  const waitingSince = new Date(Date.now() - 45_000).toISOString();
   const [{ count: waiting }, { count: recent }] = await Promise.all([
-    db.from("agent_runs").select("id", { count: "exact", head: true }).eq("status", "queued").lt("created_at", new Date(Date.now() - 45_000).toISOString()),
+    db.from("agent_runs").select("id", { count: "exact", head: true }).or(`and(status.eq.queued,created_at.lt."${waitingSince}"),and(status.eq.running,started_at.lt."${leftBefore()}")`),
     db.from("agent_runs").select("id", { count: "exact", head: true }).gt("started_at", new Date(Date.now() - 120_000).toISOString()),
   ]);
   if (waiting && !recent) await startWorkers(1);
+}
+
+// The same for every studio, when nobody is looking: the agents' timer (/api/agents/due). Each
+// studio's worker is called at its own address, which is how it knows whose runs to take.
+export async function wakeWorkers() {
+  const here = await selfOrigin();
+  const db = createPlatformClient();
+  const { data: open } = await db.from("agent_runs").select("agency_id, status, created_at, started_at").in("status", ["queued", "running"]).limit(500);
+  if (!open?.length) return;
+  const { data: studios } = await db.from("agencies").select("id, domains").in("id", [...new Set(open.map((r) => r.agency_id))]).is("paused_at", null);
+  for (const studio of studios ?? []) {
+    const runs = open.filter((r) => r.agency_id === studio.id);
+    const left = (r: (typeof open)[number]) => r.status === "running" && !!r.started_at && r.started_at < leftBefore();
+    const waiting = runs.some((r) => r.status === "queued" && Date.parse(r.created_at) < Date.now() - 120_000);
+    // Runs wait their turn while others are being done: that worker takes them next.
+    if (!runs.some(left) && !(waiting && !runs.some((r) => r.status === "running"))) continue;
+    const domain = here.startsWith("http:") ? studio.domains[0] : studio.domains.find((d) => d.includes(".") && !d.endsWith(".localhost") && !/^[\d.]+$/.test(d));
+    const taken = await callWorker(domain ? await addressOf(domain) : here);
+    // The first studio's own address is this one: its work can be done right here.
+    if (!taken && !domain) await workOnce();
+  }
 }

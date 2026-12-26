@@ -209,6 +209,9 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
         : view === "day"
           ? cursor.toLocaleDateString(locale, { weekday: "long", month: "long", day: "numeric", year: "numeric" })
           : t(`From ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`, `À partir du ${cursor.toLocaleDateString(locale, { month: "long", day: "numeric" })}`);
+  // On a phone, what fits beside the buttons: the year only when it isn't this one.
+  const short = (d: Date) => d.toLocaleDateString(locale, { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "2-digit" }) });
+  const phoneTitle = view === "month" ? title : view === "week" ? t(`Week of ${short(startOfWeek(cursor, weekStart))}`, `Sem. du ${short(startOfWeek(cursor, weekStart))}`) : view === "day" ? short(cursor) : t(`From ${short(cursor)}`, `Dès le ${short(cursor)}`);
 
   // Sellers and the client service don't work on videos.
   const withVideos = role !== "seller" && role !== "support";
@@ -290,16 +293,20 @@ export function CalendarApp({ initial, role, people, clients, weekStart, view: i
               <ChevronRight size={18} aria-hidden />
             </button>
           </div>
-          <h1 className="min-w-0 flex-1 truncate font-display text-[19px] font-semibold text-ink first-letter:uppercase">{title}</h1>
-          <button type="button" aria-label={t("Refresh", "Actualiser")} title={t("Refresh", "Actualiser")} onClick={reload} className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink">
+          <h1 className="min-w-0 flex-1 truncate font-display text-[17px] font-semibold text-ink first-letter:uppercase @min-[40rem]:text-[19px]">
+            <span className="@min-[40rem]:hidden">{phoneTitle}</span>
+            <span className="hidden @min-[40rem]:inline">{title}</span>
+          </h1>
+          <button type="button" aria-label={t("Refresh", "Actualiser")} title={t("Refresh", "Actualiser")} onClick={reload} className="hidden h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-white/10 hover:text-ink @min-[40rem]:flex">
             <RefreshCw size={14} className={loading ? "animate-spin" : undefined} aria-hidden />
           </button>
           <button
             type="button"
+            aria-label={t("New", "Nouveau")}
             onClick={() => setEditor(draftAt(nextSlot(new Date())))}
-            className="glass-tint flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-semibold @min-[48rem]:hidden"
+            className="glass-tint flex h-8 min-w-8 items-center justify-center gap-1 rounded-full text-[13px] font-semibold @min-[40rem]:px-3 @min-[48rem]:hidden"
           >
-            <Plus size={15} aria-hidden /> {t("New", "Nouveau")}
+            <Plus size={15} aria-hidden /> <span className="hidden @min-[40rem]:inline">{t("New", "Nouveau")}</span>
           </button>
           <div role="tablist" aria-label={t("View", "Affichage")} className="inline-flex rounded-full bg-white/[0.07] p-[3px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
             {VIEWS.map((v) => (

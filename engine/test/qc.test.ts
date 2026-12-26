@@ -50,7 +50,9 @@ test("listening to a shot on its own hears a clipped last word", { skip: !ready 
   const dir = await mkdtemp(path.join(os.tmpdir(), "magik-listen-"));
   try {
     const aiff = path.join(dir, "line.aiff");
-    await run("say", ["-o", aiff, "Come and try our pumpkin spice latte."]);
+    // A set voice: the Mac's own may be French, and some voices say the word clearly enough to be
+    // recognized even without its end.
+    await run("say", ["-v", "Fred", "-o", aiff, "Come and try our pumpkin spice latte."]);
     const wav = path.join(dir, "line.wav");
     await run("ffmpeg", ["-v", "error", "-y", "-i", aiff, "-ac", "1", "-ar", "48000", wav]);
     const map = speechMapOf(await pcmOf(wav));

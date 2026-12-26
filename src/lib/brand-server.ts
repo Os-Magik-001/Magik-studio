@@ -22,17 +22,20 @@ const PREVIEW: Brand = brandFrom({
   brand: { studio: "Northlight Studio", accent: "#4f8cff" },
 });
 
-// Remembered for a while; a failed lookup throws, so it is never remembered.
+// Remembered for a while; a failed lookup throws, so it is never remembered: an address whose
+// studio couldn't be read is not an address nobody claims.
 async function findAgency(host: string): Promise<Agency> {
   "use cache";
   cacheLife("hours");
   cacheTag("brand");
   const db = createPlatformClient();
   const pick = "id, slug, name, brand, paused_at, franchises(status)";
-  const { data: mine } = host ? await db.from("agencies").select(pick).contains("domains", [host]).limit(1).maybeSingle() : { data: null };
+  const { data: mine, error: unread } = host ? await db.from("agencies").select(pick).contains("domains", [host]).limit(1).maybeSingle() : { data: null, error: null };
+  if (unread) throw new Error(unread.message);
   const { data, error } = mine ? { data: mine, error: null } : await db.from("agencies").select(pick).eq("slug", MAGIK.slug).maybeSingle();
   if (!data) throw new Error(error?.message ?? "No agency.");
-  const { data: house } = isUnder(data) ? await db.from("agencies").select("slug, name, brand").eq("slug", MAGIK.slug).maybeSingle() : { data: null };
+  const { data: house, error: houseless } = isUnder(data) ? await db.from("agencies").select("slug, name, brand").eq("slug", MAGIK.slug).maybeSingle() : { data: null, error: null };
+  if (houseless) throw new Error(houseless.message);
   return {
     id: data.id,
     slug: data.slug,
@@ -43,7 +46,17 @@ async function findAgency(host: string): Promise<Agency> {
   };
 }
 
-const agencyForHost = (host: string) => findAgency(host).catch(() => null);
+// While the database doesn't answer, an address keeps the studio it had.
+const known = new Map<string, Agency>();
+const agencyForHost = (host: string) =>
+  findAgency(host).then(
+    (agency) => {
+      if (known.size > 200) known.clear();
+      known.set(host, agency);
+      return agency;
+    },
+    () => known.get(host) ?? null,
+  );
 
 const requestHost = async () => {
   const h = await headers();

@@ -12,7 +12,8 @@ const ready = (await transcriptionAvailable()) && (await exists("say"));
 test("transcribes speech into timed phrases", { skip: !ready }, async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "magik-stt-"));
   try {
-    await run("say", ["-o", path.join(dir, "a.aiff"), "This is our pumpkin spice latte. [[slnc 1500]] Come try it before it's gone."]);
+    // An English voice: the Mac's own may be French, and then the language heard is a coin toss.
+    await run("say", ["-v", "Samantha", "-o", path.join(dir, "a.aiff"), "This is our pumpkin spice latte. [[slnc 1500]] Come try it before it's gone."]);
     const file = path.join(dir, "speech.mp4");
     await run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x240:r=15", "-i", path.join(dir, "a.aiff"), "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", file]);
     const lines = await transcribe(file, dir, "Pumpkin spice latte.");

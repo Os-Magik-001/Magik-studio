@@ -503,15 +503,11 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
                   ))}
                 </ul>
               )}
-              {openJobs.length > 0 && (
+              {/* A cut made by hand is welcome whether or not the engine is on it: also when it failed. */}
+              {(openJobs.length > 0 || ["footage_in", "editing", "editor_check"].includes(video.status)) && (
                 <details className="rounded-xl bg-surface-2 p-4 text-[13px] text-ink-2">
                   <summary className="cursor-pointer font-medium text-ink">{t("Upload a render yourself instead", "Téléverser plutôt votre propre rendu")}</summary>
-                  <p className="mt-2">
-                    {t(
-                      "The engine is on it; this page updates when the draft is ready. Cutting by hand? Upload your render here: it goes to editor check, never straight to the client.",
-                      "Le moteur s'en occupe; cette page se met à jour quand le brouillon est prêt. Vous montez à la main ? Téléversez votre rendu ici : il passe par la vérification du monteur, jamais directement au client.",
-                    )}
-                  </p>
+                  <p className="mt-2">{t("Your cut goes to editor check, never straight to the client.", "Votre montage passe par la vérification, jamais directement au client.")}</p>
                   <div className="mt-3">
                     <DraftUpload videoId={video.id} />
                   </div>

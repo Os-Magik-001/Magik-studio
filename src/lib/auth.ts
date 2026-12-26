@@ -21,17 +21,25 @@ export type Viewer = {
   referralCode: string;
 };
 
+// Every page asks this first: when the database doesn't answer it, the page says so ("Something
+// went wrong", with a button to try again) instead of waiting minutes. A read that failed is never
+// taken for an account that isn't there.
+const ANSWER_MS = 15_000;
+
 export const getViewer = cache(async (): Promise<Viewer> => {
   const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims, error: unsure } = await supabase.auth.getClaims();
+  if (unsure?.name === "AuthRetryableFetchError") throw new Error(`The sign-in couldn't be checked: ${unsure.message}`);
   const userId = claims?.claims?.sub;
   if (!userId) redirect("/login");
 
-  const { data: profile } = await supabase
+  const { data: profile, error } = await supabase
     .from("profiles")
     .select("id, email, full_name, role, client_id, agency_id, platform_admin, paused_at, preferences, referral_code")
     .eq("id", userId)
+    .abortSignal(AbortSignal.timeout(ANSWER_MS))
     .maybeSingle();
+  if (error) throw new Error(`The account couldn't be read: ${error.message}`);
   if (!profile) redirect("/login?error=no-profile");
   // An account opens its own studio's address only: the server reads the rows of the agency the
   // address belongs to, never another one's.

@@ -46,7 +46,7 @@ export const Hint = ({ children }: { children: ReactNode }) => <p className="tex
 export const Click = ({ children, fr }: { children: ReactNode; fr?: string }) => {
   const lang = useLang();
   return (
-    <span className="rounded-[6px] bg-white/[0.09] px-1.5 py-0.5 text-[12.5px] font-medium whitespace-nowrap text-ink">
+    <span className="rounded-[6px] bg-white/[0.09] box-decoration-clone px-1.5 py-0.5 text-[12.5px] font-medium text-ink">
       {children}
       {fr && lang === "fr" ? ` (${fr})` : null}
     </span>

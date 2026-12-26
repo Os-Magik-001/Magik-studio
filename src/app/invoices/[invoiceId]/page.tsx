@@ -28,8 +28,8 @@ export default async function InvoicePage({ params }: { params: Promise<{ invoic
   return (
     <main className="min-h-dvh bg-[#e9e9ee] px-4 py-8 print:bg-white print:p-0">
       <div className="no-print mx-auto mb-5 flex max-w-[820px] items-center justify-between gap-3">
-        <p className="text-[13px] font-medium text-[#3a3a3c]">{invoice.number}</p>
-        <PrintButton label={t("Print or save as PDF", "Imprimer ou enregistrer en PDF")} />
+        <p className="text-[13px] font-medium whitespace-nowrap text-[#3a3a3c]">{invoice.number}</p>
+        <PrintButton label={t("Print or PDF", "Imprimer ou PDF")} />
       </div>
       <InvoiceDocument invoice={invoice} lang={t.lang} />
     </main>
