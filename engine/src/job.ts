@@ -569,7 +569,9 @@ export async function planAndRender(
       note(`${cost} (self-review)`);
       // Its own second look never repaints the video: fonts and colours only move when someone asked.
       const asked = !!rest.previous || seen.notes.some((n) => /^\[must\] Asked for/.test(n.body) && /colou?r|couleur|font|police|typo/i.test(n.body));
-      return await finish(settle(asked ? next : { ...next, restyle: null }), clips, note);
+      // The last corrections are the engine's own business: the team reads about the video, not about them.
+      const told = why === UNDONE ? { ...next, summary: cut.plan.summary, open_questions: cut.plan.open_questions.filter((q) => !q.startsWith("Edit check:")) } : next;
+      return await finish(settle(asked ? told : { ...told, restyle: null }), clips, note);
     } catch (err) {
       note(`self-review skipped: ${err instanceof Error ? err.message : err}`);
       return null;
@@ -636,10 +638,10 @@ const CLEAN = `EDITING STYLE: CLEAN (like Cluely's skits). Cuts, framing and sub
 
 const DESIGNED = `GRAPHICS ARE DESIGNED AFTER YOU: a motion designer designs every caption, title, card, motion graphic and the end card over your finished cut. Still fill in captions, on_screen_text and motion as your suggestions (what text goes where and when, which moments deserve a graphic or a full-frame scene); they guide the designer and are not rendered as they are, except character_intro and cast_lineup, which the engine still draws because they cut the person out. Leave the end card out. Your job is the cut itself: takes, timing, shots, framing, holds where a graphic needs a still frame, music and sound effects.`;
 
-const UNDONE = `Self-review. The previous cut is your own, and these notes are what still stops it from going out. Carry out every one of them, and change nothing else: same shots, same words, same timing wherever a note doesn't ask for it. A note that is plainly wrong is left, and said in open_questions.`;
+const UNDONE = `Self-review. The previous cut is your own, and these notes are what still stops it from going out. Carry out every one of them, and change nothing else: same shots, same words, same timing wherever a note doesn't ask for it. A note that is plainly wrong is left.`;
 
 const SELF_REVIEW = `Self-review. The previous cut is your own first cut; you are now the senior editor reviewing it before anyone sees it. Watch the render sheets and read the notes pinned to its timeline, then deliver the final cut:
-- The notes marked [must] come from the quality lead, who checked the render against everything that was asked and against each of your skills: carry out every one. Those marked [better] too, unless one would break something that works. The summary describes the video itself, never this review.
+- The notes marked [must] come from the quality lead, who checked the render against everything that was asked and against each of your skills: carry out every one. Those marked [better] too, unless one would break something that works. The summary describes the video itself, never this review, and open_questions holds only what the team must decide: three at most, one short sentence each, no shot numbers.
 - Natural timing, not maximum tightness: 0.25 to 0.45 s between lines on the same shot, about 0.5 to 0.7 s when a speaker change falls on a cut. Long gaps (over 0.9 s) go, unless they are the beat before a punchline or a reaction. No second take of a line, no stutter.
 - Keep every line the script needs and the jokes' timing: keep the beat before a punchline, never cut away from a punchline before its last syllable, hold the reaction after it until it peaks (usually 0.6 to 1.2 s). Label each shot's beat (setup, punchline, reaction).
 - Freezes for character intros 2.2 to 2.8 s, a comic freeze 0.8 to 1.2 s.
