@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { run } from "../src/exec.ts";
-import { annotate, buildContent, buildSystem, parseStoredPlan, type EditPlan, type PlanInput } from "../src/plan.ts";
+import { annotate, buildContent, systemText, parseStoredPlan, type EditPlan, type PlanInput } from "../src/plan.ts";
 import { CUT, EXTRAS, shot, txt } from "./fixtures.ts";
 
 const plan: EditPlan = {
@@ -97,8 +97,8 @@ test("older saved plans read as plain hard cuts", () => {
 });
 
 test("skills are added to Claude's instructions", () => {
-  assert.doesNotMatch(buildSystem([]), /Editing skills/);
-  const system = buildSystem([{ name: "hooks", description: "d", formats: "all", enabled: true, style: "any", when: [], agents: ["editor"], agency: [], body: "Open on the pour." }]);
+  assert.doesNotMatch(systemText([]), /Editing skills/);
+  const system = systemText([{ name: "hooks", description: "d", formats: "all", enabled: true, style: "any", when: [], agents: ["editor"], agency: [], body: "Open on the pour." }]);
   assert.match(system, /# Editing skills\n\n<skill name="hooks">\nOpen on the pour\.\n<\/skill>/);
 });
 

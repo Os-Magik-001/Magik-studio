@@ -5,7 +5,7 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import { removeProject } from "@/app/actions/clips";
 import { PageFace } from "@/components/analytics/page-face";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { KeptBar, QuickJudge, RetryButton } from "@/components/clips/kit";
+import { KeptBar, QuickJudge, RetryButton, SearchAgain } from "@/components/clips/kit";
 import { Making } from "@/components/clips/steps";
 import { DeleteButton } from "@/components/delete-button";
 import { WindowPage } from "@/components/desktop/window-page";
@@ -84,7 +84,8 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
           {!making && p.state === "done" && !p.cards.length && (
             <div className="py-12 text-center">
               <h2 className="prod-title is-wide mx-auto max-w-[24ch] text-ink">{t("No moment here stands on its own.", "Aucun moment ne se comprend tout seul.")}</h2>
-              <p className="mx-auto mt-3 max-w-[44ch] text-[18px] text-muted">{t("Better none than a weak one. Try another video.", "Mieux vaut aucun qu'un faible. Essayez une autre vidéo.")}</p>
+              <p className="mx-auto mt-3 max-w-[44ch] text-[18px] text-muted">{t("Tell us what to look for, and we search again.", "Dites-nous quoi chercher, et on cherche encore.")}</p>
+              <SearchAgain id={p.id} notes={p.settings.notes} />
             </div>
           )}
 

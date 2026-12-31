@@ -5,17 +5,23 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { run } from "../src/exec.ts";
+import { probe } from "../src/media.ts";
 import { personMatte, segmentationAvailable } from "../src/segment.ts";
 
 const ready = await segmentationAvailable();
 const CACHE = path.join(os.homedir(), "Library/Application Support/Magik Edit Engine/cache");
 
 // The biggest finished .mp4 in the engine's cache: a 4K vertical clip of a man talking.
-async function podcastClip() {
+async function podcastClip(vertical: boolean) {
   const names = await readdir(CACHE).catch(() => [] as string[]);
   const files = names.filter((n) => n.endsWith(".mp4") && !/partial|preview/.test(n)).map((n) => path.join(CACHE, n));
   const sized = await Promise.all(files.map(async (f) => ({ f, size: (await stat(f)).size })));
-  return sized.sort((a, b) => b.size - a.size)[0]?.f ?? null;
+  // Vertical footage over a minute long: the cache holds wide interviews too.
+  for (const { f } of sized.sort((a, b) => b.size - a.size)) {
+    const p = await probe(f).catch(() => null);
+    if (p && p.duration > 63 && (!vertical || p.height > p.width)) return f;
+  }
+  return null;
 }
 
 async function maskInfo(file: string) {
@@ -51,6 +57,10 @@ function regionMean(frames: Buffer[], w: number, h: number, x0: number, y0: numb
   return sum / n;
 }
 
+// Looked up before the first test is written down: a wait between two of them lets the clean-up run early.
+const podcast = ready ? await podcastClip(true) : null;
+const anything = ready ? await podcastClip(false) : null;
+
 let dir: string;
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "magik-segment-"));
@@ -74,8 +84,6 @@ test("rejects a missing input with a clear error", { skip: !ready }, async () =>
   await assert.rejects(personMatte(path.join(dir, "nope.mp4"), 0, 1, 10, path.join(dir, "nope.mov")), /can't open/);
 });
 
-const podcast = ready ? await podcastClip() : null;
-
 test("finds the speaker in real footage", { skip: !podcast }, async () => {
   const out = path.join(dir, "podcast.matte.mov");
   await personMatte(podcast!, 60, 2, 10, out);
@@ -94,13 +102,13 @@ test("finds the speaker in real footage", { skip: !podcast }, async () => {
   assert.ok(topLeft < 20 && topRight < 20, `corners are black, got ${topLeft.toFixed(1)} / ${topRight.toFixed(1)}`);
 });
 
-test("follows the rotation ffmpeg applies", { skip: !podcast }, async () => {
+test("follows the rotation ffmpeg applies", { skip: !anything }, async () => {
   // The same footage stored sideways with a 90° display rotation must give the same, upright matte.
   const upright = path.join(dir, "upright.mp4");
   const sideways = path.join(dir, "sideways-raw.mp4");
   const rotated = path.join(dir, "rotated.mp4");
   const x264 = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "18", "-pix_fmt", "yuv420p", "-an"];
-  await run("ffmpeg", ["-v", "error", "-y", "-ss", "60", "-t", "1", "-i", podcast!, "-vf", "scale=540:960", ...x264, upright]);
+  await run("ffmpeg", ["-v", "error", "-y", "-ss", "60", "-t", "1", "-i", anything!, "-vf", "scale=540:960", ...x264, upright]);
   await run("ffmpeg", ["-v", "error", "-y", "-i", upright, "-vf", "transpose=clock", ...x264, sideways]);
   await run("ffmpeg", ["-v", "error", "-y", "-display_rotation", "90", "-i", sideways, "-c", "copy", rotated]);
 

@@ -7,6 +7,8 @@ import type { Skill } from "./skills.ts";
 import { TYPEFACES } from "./typefaces.ts";
 import type { TranscriptLine } from "./transcribe.ts";
 import { countTokens, forStudio } from "./agency.ts";
+import { Check, CHECK } from "./skillcheck.ts";
+import type { Turn } from "./upright.ts";
 
 // ---------------------------------------------------------------- the edit decision list
 
@@ -126,7 +128,7 @@ const Captions = z.object({
   position: z.enum(["top", "center", "bottom"]).describe("center = chest height, the creator-reel standard (mixed_type: the key word at head height)"),
   size: z.enum(["small", "medium", "large"]),
   color: Hex,
-  highlight_color: Hex.describe("Color for highlight words and the word being spoken (mixed_type: the key words' gradient colour; pick one that sits well on the footage)"),
+  highlight_color: Hex.describe("A hex color like #FFD84D: the color for highlight words and the word being spoken (mixed_type: the key words' gradient colour; pick one that sits well on the footage)"),
   highlight_words: z.array(z.string()).describe("Keywords to emphasize whenever they're spoken (product, numbers, payoffs), as spoken"),
   // Set by the clip engine; the editor leaves it out.
   places: z.array(z.object({ start: z.number(), end: z.number(), y: z.number() })).optional().describe("Leave out (the clip engine sets it): where the captions' middle sits, 0 to 1 from the top, over stretches of the timeline"),
@@ -135,7 +137,7 @@ const Captions = z.object({
 const Graphic = z.object({
   kind: z
     .enum(GRAPHICS)
-    .describe("comment_cta = an Instagram comment bubble typing the keyword (call to action); follow_pill = a Follow button that turns into Following; progress_bar = thin bar across the top that fills over its time; counter = a number or time counting from a to b (proof: views, raw vs final length); emoji = one emoji popping in; circle = a hand-drawn circle drawing itself around a point (show what you say)"),
+    .describe("comment_cta = an Instagram comment bubble typing the keyword (call to action); follow_pill = a Follow button that turns into Following; progress_bar = thin bar across the top that fills over its time; counter = a number or time counting from a to b (proof: views, raw vs final length); emoji = one emoji popping in; circle = a hand-drawn circle drawing itself around a point: only when the notes ask for a circle in so many words, it is taken out otherwise"),
   start: z.number().describe("Seconds on the finished timeline"),
   end: z.number(),
   text: z
@@ -252,6 +254,17 @@ export const EditPlan = z.object({
   open_questions: z
     .array(z.string())
     .describe("Anything you were unsure about that the editor should check. Empty if none."),
+  shape: z
+    .enum(["9:16", "1:1", "16:9"])
+    .nullable()
+    .optional()
+    .describe("Leave it out. Only when the notes or comments ask for another shape of video (horizontal, landscape, paysage = 16:9; vertical, portrait = 9:16; square, carré = 1:1): the engine renders the whole video in it. The footage always fills the frame, with no black bars."),
+  turns: z
+    .array(z.object({ clip: z.string(), clockwise: z.union([z.literal(90), z.literal(180), z.literal(270)]).describe("The quarter turn that puts people upright") }))
+    .optional()
+    .describe("Leave it out. Only for footage that lies on its side or upside down in its contact sheets, or when the notes ask to rotate it: the clips to turn. The engine turns them, then asks for the framing again."),
+  // Written by the engine: how each clip was turned when this plan was made.
+  turned: z.record(z.string(), z.number()).optional().describe("Leave out (the engine sets it)"),
   restyle: Restyle.nullable()
     .optional()
     .describe("Leave it out. Only when the notes or comments ask in so many words for another font, colour, gradient or caption style: just the parts they ask to change. The brand's look never changes on your own initiative."),
@@ -339,6 +352,8 @@ export type Clip = {
   sheets: string[];
   interval: number;
   transcript: TranscriptLine[] | null;
+  // The turn that put it upright (upright.ts); the file is already turned.
+  turn?: Turn;
   // Mass clipping: the filters that put right the colour of a shot that starts there (clips/colour.ts).
   colour?: (start: number) => string[];
 };
@@ -363,6 +378,8 @@ export type PlanInput = {
   // The fonts and colours the editor chose for this video, described (typefaces.ts).
   typography?: string | null;
   instructions: string | null;
+  // What the team chose on the launch form, as orders (wishes.ts).
+  wishes?: string | null;
   source: "launch" | "editor_fix" | "client_changes";
   skills: Skill[];
   clips: Clip[];
@@ -400,10 +417,18 @@ Your tools, beyond choosing shots:
 - Picture: transitions, speed changes, punch-ins and slow pushes, reframing with the focus point, per-shot exposure and color fixes, an overall look.
 - Captions: in auto mode the engine captions every kept spoken word with exact word timing; you choose the style, size, position, colors and the keywords to highlight. In translate mode you write the translated lines and the engine times their words to the speech.
 - Text you place: titles, hero words, serif accents, stacked headlines, boxed headers, labels and dripping series logos, each with an entrance animation, an optional accent word, and optionally drawn behind the person.
-- Graphics: comment call-to-action bubbles, follow buttons, progress bars, counters, emojis, hand-drawn circles.
+- Graphics: comment call-to-action bubbles, follow buttons, progress bars, counters.
 - Overlays: B-roll that covers the picture while the voice continues (cutaway), and floating cards of other clips or stills.
 - Motion: 3D motion graphics templates (freeze-frame character intros over a held frame, 3D cast cards, kinetic 3D titles, 3D stat cards, 3D name plates). They make the edit feel dynamic and premium.
 - Sound: a music bed from the library that dips under speech, either under the whole video or only in sections you choose (for example under the cold open, out on the first line, back for the ending), and sound effects on key moments. A sound designer finishes the music and effects on your locked cut, starting from your choices.
+What gets a first version sent back, every time (these win over every skill):
+- Text or a graphic over a face or a head. Nothing ever sits on one: look at where the heads are in the contact sheets at that moment, and put it above them, beside them or below the chin.
+- A request that was read and not carried out. The team's choices and the notes are orders: go through them one by one before you submit, and do each of them.
+- Hand-drawn circles, emojis and other decoration nobody asked for. A graphic explains what is being said or it isn't there.
+- A graphic that hides the place where it was filmed: keep the footage visible around it, unless the notes ask for a full-frame scene.
+- Abrupt jumps between sequences: when the place, the subject or the question changes, join them on a matching movement, a sound that carries over or a short soft transition.
+- Black bars, people lying on their side, another shape than the one asked for.
+- The voice of whoever filmed or directed, and bad takes, left in.
 A hard cut with no moves is the default; every move, graphic and sound should have a reason you could tell the editor.
 
 Transcripts mark fillers like [filler "euh" 12.4–12.6], stutters like [repeat "en" 3.1–3.2] and pauses like [pause 0.8s] with their times: cut around them by splitting shots. For every shot with speech, copy the exact words you keep into "say": the engine finds them in the transcript and sets the in and out points from their measured timing, so your start and end only need to be close. Choose words, not seconds. The editing skills below are the studio's house techniques: apply them unless the script, the brand kit or the editor's notes say otherwise.
@@ -473,7 +498,11 @@ export function markTakes(clips: Clip[], script = "") {
   return notes;
 }
 
-export function buildSystem(skills: Skill[]) {
+// One block, marked to be kept: the plan, its check and its revision all open with the same skills,
+// minutes apart, and reading them again costs a tenth.
+export const buildSystem = (skills: Skill[]): Anthropic.Beta.BetaTextBlockParam[] => [{ type: "text", text: systemText(skills), cache_control: { type: "ephemeral", ttl: "1h" } }];
+
+export function systemText(skills: Skill[]) {
   if (!skills.length) return forStudio(SYSTEM);
   return `${forStudio(SYSTEM)}\n\n# Editing skills\n\n${skills.map((s) => `<skill name="${s.name}">\n${s.body.trim()}\n</skill>`).join("\n\n")}`;
 }
@@ -527,6 +556,7 @@ export async function buildContent(input: PlanInput): Promise<Anthropic.Beta.Bet
       `The brand's look for this video: its fonts and colours. The engine sets every caption, title, card and the end card in them, so leave text colours unset (null) and don't choose caption colours; when a caption preset is named, the captions use it whatever you choose. Titles show in capitals, and a title's accent word shows in the accent face. This look stays the same from one video to the next: change it (with restyle) only where the notes ask for it.\n${input.typography}`,
     input.memory &&
       `The client's other videos (the studio's memory; this video's own script is above). Keep what recurs consistent with them (intros, titles, captions, music, running jokes) and don't repeat what was asked to change on them:\n${input.memory}`,
+    input.wishes,
     input.source === "launch" && input.instructions && `Editor's notes for this edit:\n${input.instructions}`,
     input.previous && describePrevious(input.previous),
     input.source !== "launch" && input.instructions && `What was asked for this revision:\n${input.instructions}`,
@@ -631,10 +661,18 @@ export async function planEdit(input: PlanInput): Promise<{ plan: EditPlan; usag
 // into a strict grammar, so it isn't enforced by the API: the engine checks it, and a
 // plan that doesn't fit goes back to Claude once with what was wrong.
 const SUBMIT = "submit_edit_plan";
-const planSchema = (() => {
-  const { $schema: _, ...schema } = z.toJSONSchema(EditPlan) as Record<string, unknown>;
+const schemaOf = (shape: z.ZodType) => {
+  const { $schema: _, ...schema } = z.toJSONSchema(shape) as Record<string, unknown>;
   return schema as Anthropic.Beta.BetaTool.InputSchema;
-})();
+};
+// Both calls of an edit carry both tools: the tools come before the skills in a request, and only
+// an identical opening is kept from one call to the next.
+let tools: Anthropic.Beta.BetaTool[] | null = null;
+export const editTools = () =>
+  (tools ??= [
+    { name: SUBMIT, description: "The editor: submit the finished edit plan. Call it exactly once, with the complete plan.", input_schema: schemaOf(EditPlan), eager_input_streaming: true },
+    { name: CHECK, description: "The quality lead: submit the finished check of a rendered cut. Only when asked for a check, never for a plan.", input_schema: schemaOf(Check), eager_input_streaming: true },
+  ]);
 
 // The SDK retries a request that fails to start, but not a stream that drops halfway
 // (a reset connection after minutes of thinking), so those are retried here.
@@ -650,7 +688,7 @@ export async function streamMessage(client: Anthropic, params: Parameters<Anthro
   }
 }
 
-function streamPlan(client: Anthropic, system: string, messages: Anthropic.Beta.BetaMessageParam[]) {
+function streamPlan(client: Anthropic, system: Anthropic.Beta.BetaTextBlockParam[], messages: Anthropic.Beta.BetaMessageParam[]) {
   return streamMessage(client, {
     model: config.model,
     // Opus 5.5's most: a 22-clip shoot took 36K of the old 64K with its thinking.
@@ -660,25 +698,25 @@ function streamPlan(client: Anthropic, system: string, messages: Anthropic.Beta.
     thinking: { type: "adaptive" },
     output_config: { effort: "high" },
     system,
-    tools: [{ name: SUBMIT, description: "Submit the finished edit plan. Call it exactly once, with the complete plan.", input_schema: planSchema, eager_input_streaming: true }],
+    tools: editTools(),
     tool_choice: { type: "auto" },
     messages,
   });
 }
 
-async function requestPlan(client: Anthropic, system: string, content: Anthropic.Beta.BetaContentBlockParam[]) {
+async function requestPlan(client: Anthropic, system: Anthropic.Beta.BetaTextBlockParam[], content: Anthropic.Beta.BetaContentBlockParam[]) {
   const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content }];
-  let used = { input: 0, output: 0 };
+  let used = { input: 0, kept: 0, output: 0 };
   for (let attempt = 0; attempt < 2; attempt++) {
     const message = await streamPlan(client, system, messages);
-    used = { input: used.input + message.usage.input_tokens, output: used.output + message.usage.output_tokens };
+    used = { input: used.input + message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0), kept: used.kept + (message.usage.cache_read_input_tokens ?? 0), output: used.output + message.usage.output_tokens };
     countTokens("edit plan", message.model, message.usage);
 
     if (message.stop_reason === "refusal") throw new Error("Claude declined to plan this edit.");
     if (message.stop_reason === "max_tokens") throw new Error("Claude's edit plan came back incomplete.");
     const call = message.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use" && b.name === SUBMIT);
     const parsed = EditPlan.safeParse(call?.input);
-    if (parsed.success) return { plan: parsed.data, usage: `${message.model}: ${used.input} in, ${used.output} out${attempt ? " (2 tries)" : ""}` };
+    if (parsed.success) return { plan: parsed.data, usage: `${message.model}: ${used.input} in, ${used.kept} kept, ${used.output} out${attempt ? " (2 tries)" : ""}` };
 
     // Second try: the same conversation, with what was wrong (the turn so far is kept as is).
     const problem = call

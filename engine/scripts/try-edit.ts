@@ -6,6 +6,8 @@
 //        --format social_short --aspect 9:16 --client "Name" --title "Title" --brief "..." --notes "..." --out cut.mp4
 //
 // --fix revises the video's latest version the way an editor's fix request would.
+// --as-launched: the first version as the service makes it: the video's launch notes, its choices
+//   (or --wishes '{"graphics":"full"}'), the skills check and the motion designer.
 // --plan <file.plan.json> re-renders a saved plan without asking Claude again.
 // --design: Claude designs every graphic as code after the cut (the design pass);
 //   --asset name=file::description adds a screen recording or image it can use;
@@ -23,6 +25,8 @@ import { parseStoredPlan, timelineOf, timelineWords, type EditPlan } from "../sr
 import { designPass, type DesignAsset } from "../src/design.ts";
 import { loadSkills } from "../src/skills.ts";
 import { pictureCuts } from "../src/splits.ts";
+import { describeTypography, parseTypography } from "../src/typefaces.ts";
+import { parseWishes } from "../src/wishes.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -42,6 +46,8 @@ const { values, positionals } = parseArgs({
     plan: { type: "string" },
     clean: { type: "boolean" },
     design: { type: "boolean" },
+    "as-launched": { type: "boolean" },
+    wishes: { type: "string" },
     "design-from": { type: "string" },
     asset: { type: "string", multiple: true },
   },
@@ -108,6 +114,23 @@ if (values.video) {
     source: "launch",
     previous: null,
   };
+}
+
+const launched = !!values["as-launched"];
+if (launched || values.wishes) {
+  request.chosen = parseWishes(JSON.parse(values.wishes ?? "null"));
+  if (values.video) {
+    const [{ data: video }, { data: job }] = await Promise.all([
+      db.from("videos").select("*").eq("id", values.video).single(),
+      db.from("edit_jobs").select("instructions").eq("video_id", values.video).eq("source", "launch").order("created_at").limit(1).maybeSingle(),
+    ]);
+    if (!values.wishes) request.chosen = parseWishes(video?.edit_wishes);
+    if (launched && !values.notes) request.instructions = job?.instructions ?? null;
+    const typography = parseTypography(video?.typography, () => {});
+    request.typography = typography ? describeTypography(typography) : null;
+    request.brand.typography = typography;
+  }
+  if (launched) request.design = { direction: null, assets: [], from: null, changes: null };
 }
 
 say(`${sources.length} footage file(s)`);

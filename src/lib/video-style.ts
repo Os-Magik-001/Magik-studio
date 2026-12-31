@@ -2,6 +2,7 @@ import "server-only";
 import type { Database, Json } from "@/lib/database.types";
 import type { Db } from "@/lib/supabase/admin";
 import { asCharte } from "@/lib/agent-types";
+import { postedWishes } from "@/lib/edit-wishes";
 import { parseBrandType, parseTypography, typographyFromBrand, type Typography } from "@/lib/typography";
 
 // The look of a video: its fonts, colors, gradients and the way its captions are written. A
@@ -65,6 +66,14 @@ export async function saveLook(db: Db, video: { id: string; client_id: string | 
 export async function saveBrandLook(db: Db, clientId: string, look: Typography | null) {
   const { source: _, ...kept } = look ?? ({} as Typography);
   const { error } = await db.from("brand_kits").upsert({ client_id: clientId, typography: (look ? kept : null) as unknown as Json });
+  return !error;
+}
+
+// Saves what was chosen on the launch form (shape, length, graphics...). False when it can't be.
+export async function saveWishes(db: Db, videoId: string, form: FormData) {
+  const posted = postedWishes(form);
+  if (!posted) return true;
+  const { error } = await db.from("videos").update({ edit_wishes: posted.wishes as unknown as Json, ...(posted.shape && { aspect: posted.shape }) }).eq("id", videoId);
   return !error;
 }
 

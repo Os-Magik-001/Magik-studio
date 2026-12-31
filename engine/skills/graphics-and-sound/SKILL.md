@@ -35,7 +35,7 @@ agents: editor, sound
 - **`progress_bar`:** on reels over 30s that people should finish (tutorials, lists). Span the whole video.
 - **`counter`:** on a number that proves something: views, raw length against final length ("1:16|0:55"), a price drop. Hold it 1.5–3s.
 - **No emoji, ever** (the owner rejected them in captions and graphics): use typography marks instead (a glowing « ! » or « ? » set in the title font).
-- **`circle`:** to point at something in the frame as it's named.
+- **`circle`:** only when the notes ask for a circle in so many words (the engine takes it out otherwise). To point at something, push in on it as it's named.
 - Don't stack more than two graphics at once, and don't cover the face.
 
 **Overlays**

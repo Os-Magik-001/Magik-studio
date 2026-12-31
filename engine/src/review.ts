@@ -9,15 +9,19 @@ import { contactSheets } from "./media.ts";
 import { timelineOf, type EditPlan } from "./plan.ts";
 import { transcribe, transcriptionAvailable } from "./transcribe.ts";
 
-export type ReviewNote = { timecodeMs: number; body: string; fromClient: false };
+// `timecodeMs: null`: about the whole video.
+export type ReviewNote = { timecodeMs: number | null; body: string; fromClient: false };
 
 const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
 const at = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 const QUIET_OK = /react|glance|look|stare|deadpan|beat|freeze|hold|b-roll|broll|cutaway|insert|establish|intro|logo|title|end card|ending|tag/i;
 
+// Words people say several times on purpose ("Non, non, non", "très, très bon"): not a stutter.
+const MEANT = new Set("non oui no yes yeah ok okay si très very really vraiment beaucoup trop allez go bravo stop attends wait ha haha".split(" "));
+
 export async function reviewRender(output: string, plan: EditPlan, dir: string) {
   await mkdir(dir, { recursive: true });
-  const notes: ReviewNote[] = [];
+  const notes: (ReviewNote & { timecodeMs: number })[] = [];
   const add = (t: number, body: string) => notes.push({ timecodeMs: Math.round(t * 1000), body, fromClient: false });
   const { shots, length } = timelineOf(plan);
   const shotAt = (t: number) => shots.find((s) => t >= s.start && t < s.end);
@@ -36,12 +40,12 @@ export async function reviewRender(output: string, plan: EditPlan, dir: string) 
         add(words[k - 1].end, `Long gap: ${gap.toFixed(1)}s between "${words[k - 1].text}" and "${words[k].text}". Bring it to about 0.3-0.5 s unless it's the beat before a punchline or a reaction.`);
       }
       const a = bare(words[k - 1].text);
-      if (a && a.length > 1 && a === bare(words[k].text)) add(words[k - 1].start, `"${words[k].text}" is said twice in a row (a stutter or a retake left in). Keep one.`);
+      if (a && a.length > 1 && a === bare(words[k].text) && !MEANT.has(a)) add(words[k - 1].start, `"${words[k].text}" is said twice in a row (a stutter or a retake left in). Keep one.`);
       // The same three words twice within a few seconds: a line from two takes.
       if (k >= 5) {
         const tri = (i: number) => words.slice(i, i + 3).map((w) => bare(w.text)).join(" ");
         for (let j = Math.max(0, k - 12); j < k - 3; j++) {
-          if (tri(j).length > 8 && tri(j) === tri(k - 2) && words[k].start - words[j].start < 8) {
+          if (tri(j).length > 8 && !tri(j).split(" ").every((w) => MEANT.has(w)) && tri(j) === tri(k - 2) && words[k].start - words[j].start < 8) {
             add(words[j].start, `"${words.slice(j, j + 3).map((w) => w.text).join(" ")}" is said twice: two takes of the same line are both in. Keep the better one.`);
             break;
           }

@@ -3,10 +3,10 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Download, LoaderCircle, RotateCcw, Send, Undo2, X } from "lucide-react";
-import { filesToDownload, judgeClip, retryClip, retryProject, sendClips } from "@/app/actions/clips";
+import { filesToDownload, judgeClip, retryClip, retryProject, searchAgain, sendClips } from "@/app/actions/clips";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { useT } from "@/components/i18n";
-import { Button, cx } from "@/components/ui";
+import { Button, Textarea, cx } from "@/components/ui";
 import type { ActionResult } from "@/lib/action-result";
 
 // The pieces the Mass clipping screens share.
@@ -148,6 +148,28 @@ export function RetryButton({ kind, id }: { kind: "project" | "clip"; id: string
       <input type="hidden" name={kind === "project" ? "projectId" : "clipId"} value={id} />
       <SubmitButton pendingText={t("One moment…", "Un instant…")}>
         <RotateCcw size={17} aria-hidden /> {t("Try again", "Réessayer")}
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+
+// Nothing came out of a video: say what to look for, and it is searched again at once.
+export function SearchAgain({ id, notes }: { id: string; notes: string }) {
+  const t = useT();
+  return (
+    <ActionForm action={searchAgain} className="mx-auto mt-7 flex w-full max-w-[560px] flex-col gap-4 text-left">
+      <input type="hidden" name="projectId" value={id} />
+      <Textarea
+        name="notes"
+        rows={3}
+        maxLength={2000}
+        defaultValue={notes}
+        aria-label={t("What should we look for?", "Que faut-il chercher ?")}
+        placeholder={t("The subject, the story or the sentence you want", "Le sujet, l'histoire ou la phrase que vous voulez")}
+        className="rounded-[20px]! p-4! text-[17px]! leading-relaxed!"
+      />
+      <SubmitButton className="self-center" pendingText={t("One moment…", "Un instant…")}>
+        <RotateCcw size={17} aria-hidden /> {t("Search again", "Chercher encore")}
       </SubmitButton>
     </ActionForm>
   );

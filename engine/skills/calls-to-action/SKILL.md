@@ -1,7 +1,7 @@
 ---
 name: calls-to-action
 description: Ending a short video with one call to action that matches the client's goal
-agents: scriptwriter, planner
+agents: scriptwriter, planner, editor
 ---
 
 - One call to action per video. Two halves both.

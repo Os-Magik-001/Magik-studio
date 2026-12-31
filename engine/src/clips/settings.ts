@@ -28,8 +28,10 @@ export const StoredCut = z.object({
   highlight: z.array(z.string()).default([]),
   tone: z.enum(["serious", "warm", "funny", "energetic", "informative"]).catch("informative"),
   picture: z.enum(["people", "screen"]).catch("people"),
+  // Who says which words: [first word, last word, letter]. The camera follows them.
+  voices: z.array(z.tuple([z.number().int().min(0), z.number().int().min(0), z.string().max(2)])).catch([]).default([]),
   // What the last reader doubted.
-  doubt: z.enum(["slow_start"]).optional(),
+  doubt: z.enum(["slow_start", "best_there_was"]).optional().catch(undefined),
   // What to verify before posting, for the person who reviews.
   check: z.string().nullable().optional(),
   // Changed for this clip only.

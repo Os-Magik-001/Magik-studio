@@ -17,6 +17,7 @@ import { launch, serve } from "./motion.ts";
 import { personMatte, segmentationAvailable } from "./segment.ts";
 import type { pageTypography } from "./typefaces.ts";
 import { countTokens, forStudio } from "./agency.ts";
+import type { Skill } from "./skills.ts";
 
 const DESIGN_DIR = fileURLToPath(new URL("../design", import.meta.url));
 const FONTS_DIR = fileURLToPath(new URL("../assets/fonts", import.meta.url));
@@ -47,6 +48,10 @@ export type DesignInput = {
   review?: boolean;
   // On a revision of `from`: what was asked, applied in the first review round.
   changes?: string | null;
+  // The motion designer's own skills (engine/skills, agents: motion).
+  skills?: Skill[];
+  // How many times it looks at its work before the last render; 2 when left out.
+  rounds?: number;
   // Contact sheets of the reference videos the studio chose: the look to learn from.
   references?: { label: string; sheet: string }[];
 };
@@ -77,7 +82,7 @@ const jsonSchema = (schema: z.ZodType) => {
 // thinking, ran past 64K and was lost.
 const MAX_TOKENS = 128_000;
 
-async function ask<T>(schema: z.ZodType<T>, system: string, messages: Anthropic.Beta.BetaMessageParam[]): Promise<T> {
+async function ask<T>(schema: z.ZodType<T>, system: Anthropic.Beta.BetaTextBlockParam[], messages: Anthropic.Beta.BetaMessageParam[]): Promise<T> {
   // A composition that still runs out is asked again once with less thinking, leaving the room to the code.
   let effort: "high" | "medium" = "high";
   for (let attempt = 1; ; attempt++) {
@@ -189,7 +194,10 @@ const image = async (file: string): Promise<Anthropic.Beta.BetaContentBlockParam
 
 const RUBRIC = `Review these frames of your composition over the video like the creative director of a top studio. For each frame, check:
 - Readability at phone size: is every text big and heavy enough, with enough contrast on this exact background?
-- Faces and subjects: does any text or element cover a face, a head or the action? Move it.
+- Faces and subjects: does any text or element cover a face, a head or the action, even partly, even for a moment? Nothing may. Move it.
+- What was asked: go through the team's choices and the notes in the brief one by one. Is each one there?
+- Your skills: go through them one by one. Which rule is broken, and which technique this video calls for is missing?
+- Explaining: does each graphic show what is being said at that second (a number, a step, a comparison, a place)? One that only decorates goes. The footage stays visible around it.
 - Hierarchy: one clear focal point per frame; at most 2 text blocks; sizes clearly different.
 - Layout: margins (90 px sides), platform UI zones (top 210 px, bottom 480 px, right 150 px in the lower half), alignment, nothing cut off or overflowing.
 - The design system: the same typefaces, accent use, curves and spacing everywhere; nothing that looks like a different template.
@@ -296,6 +304,19 @@ export async function designPreview(input: DesignInput, times: number[], dir: st
   return reviewFrames({ ...(await readComp(input.from!)), checkpoints: times }, data, assetsDir, input.video, dir, W, H, false);
 }
 
+// The designer's instructions: the brief, the stage this video has, and every motion skill. The
+// opening is the same in each round, so it is kept from one to the next.
+export function designSystem(brief: string, skills: Skill[], W: number, H: number): Anthropic.Beta.BetaTextBlockParam[] {
+  const stage =
+    H > W
+      ? ""
+      : `\n\n# This video's stage\n\nThis one is ${W}x${H}, not 1080x1920: #stage has that size, and every size and zone above is to be read for it. ${W > H ? "It is watched on a wide screen: margins of 100 px all around, captions in the lower sixth, no phone interface to keep clear of; people often fill one side, so graphics live on the other." : "It is square: margins of 80 px, captions in the lower fifth, nothing in the top 90 px."}`;
+  const playbook = skills.length
+    ? `\n\n# Your skills\n\nThe studio's own techniques. Before you write anything, go through them one by one and decide which this video calls for; build with those, and check your frames against them in every review. The brief above and the team's choices win where they disagree.\n\n${skills.map((s) => `<skill name="${s.name}">\n${s.body.trim()}\n</skill>`).join("\n\n")}`
+    : "";
+  return [{ type: "text", text: forStudio(`${brief}${stage}${playbook}`), cache_control: { type: "ephemeral", ttl: "1h" } }];
+}
+
 export async function designPass(input: DesignInput) {
   const step = input.onStep ?? (() => {});
   const { video, workDir } = input;
@@ -303,8 +324,8 @@ export async function designPass(input: DesignInput) {
 
   // What the designer sees of the cut: 16 frames across it.
   const sheet = path.join(workDir, "cut-sheet.jpg");
-  await run(config.ffmpeg, ["-v", "error", "-y", "-i", video, "-vf", `fps=16/${p.duration.toFixed(3)},scale=270:480,tile=8x2`, "-frames:v", "1", "-q:v", "3", sheet]);
-  const system = forStudio(await readFile(path.join(DESIGN_DIR, "brief.md"), "utf8"));
+  await run(config.ffmpeg, ["-v", "error", "-y", "-i", video, "-vf", `fps=16/${p.duration.toFixed(3)},scale=${W > H ? "400:-2" : "270:-2"},tile=${W > H ? "4x4" : "8x2"}`, "-frames:v", "1", "-q:v", "3", sheet]);
+  const system = designSystem(await readFile(path.join(DESIGN_DIR, "brief.md"), "utf8"), input.skills ?? [], W, H);
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     {
       role: "user",
@@ -330,11 +351,12 @@ export async function designPass(input: DesignInput) {
   await keep(0, comp);
   const log: string[] = [`concept: ${comp.concept}`];
 
-  for (let round = 1; round <= (input.review === false ? 0 : 3); round++) {
+  const looks = input.rounds ?? 2;
+  for (let round = 1; round <= (input.review === false ? 0 : looks + 1); round++) {
     await step(`Checking the design (round ${round})`);
     const { frames, errors } = await reviewFrames(comp, data, assetsDir, video, path.join(workDir, `review-${round}`), W, H);
-    if (round === 3) {
-      log.push(`round 3: ${errors.length} error(s)`);
+    if (round > looks) {
+      log.push(`round ${round}: ${errors.length} error(s)`);
       break;
     }
     const content: Anthropic.Beta.BetaContentBlockParam[] = [];

@@ -4,7 +4,6 @@ description: Real 3D in a talking-head reel: extruded titles and numbers (some s
 formats: social_short, podcast_clip, ad
 style: dynamic
 agents: editor, motion
-when: 3D, trois dimensions, chapitre, étapes, posture, corps, anatomie, logo, histoire, fondateur
 ---
 
 First made for Clinique OzonePlus (October 2026), where the owner asked: « if you see that you can do motion 3D designs and 3D transitions, do them ». 3D is what separates a studio edit from a template one, as long as it follows the client's brand kit and stays sparing: one 3D moment every 6-12 s, the rest clean cuts and captions.

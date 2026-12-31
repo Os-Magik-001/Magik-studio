@@ -34,7 +34,7 @@ A skill with broken front matter is skipped, and the engine log says why. The lo
     - word-timed automatic captions in seven styles, including TV-series subtitles and mixed-type lockups (a big gradient key word behind the person)
     - English subtitles translated from speech in another language, built up word by word
     - animated titles, hero words, serif accents, stacked or boxed headlines, and dripping series logos, optionally behind the person
-  - **Graphics:** comment bubbles, follow buttons, progress bars, counters, emojis, drawn circles.
+  - **Graphics:** comment bubbles, follow buttons, progress bars, counters, emojis (drawn circles only when the notes ask).
   - **Overlays:** B-roll cutaways over the voice, floating clip or screenshot cards.
   - **Motion (3D):** freeze frames with character intros, cast lineups, kinetic 3D titles, 3D stat cards and 3D name plates (see motion-graphics).
   - **Sound:** the sound designer picks music from the studio's picks, FreePD, Mixkit, Incompetech and the studio's Google Drive libraries, lines a drop or the ending up with the cut, ducks it under speech (light, normal or deep), and adds built-in or recorded sound effects. It recommends the trending sound to add when posting, from the researcher's findings.

@@ -49,6 +49,8 @@ export type ClipCut = {
   highlight: string[];
   tone: string;
   picture: "people" | "screen";
+  // Who says which words, for the camera: written by the engine, kept as it is.
+  voices?: [number, number, string][];
   // What to verify before posting (an accusation, a figure, a name).
   check?: string;
   look?: string;
@@ -67,6 +69,7 @@ export function readCut(stored: unknown): ClipCut {
     highlight: (Array.isArray(c.highlight) ? c.highlight : []).filter((w): w is string => typeof w === "string"),
     tone: typeof c.tone === "string" ? c.tone : "informative",
     picture: c.picture === "screen" ? "screen" : "people",
+    ...(Array.isArray(c.voices) && c.voices.length ? { voices: c.voices as [number, number, string][] } : {}),
     ...(typeof c.check === "string" && c.check.trim() ? { check: c.check.trim().slice(0, 300) } : {}),
     ...(typeof c.look === "string" ? { look: c.look } : {}),
     ...(c.colour === "filmed" ? { colour: "filmed" as const } : {}),

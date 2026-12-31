@@ -123,7 +123,7 @@ else void openings();
 
 // One step of a clip project, whoever's turn it is. False when there is nothing waiting there.
 async function clipStep(step: Step) {
-  const project = await claimProject(step).catch(() => null);
+  const project = await claimProject(step).catch((err) => (log(null, `clips: the queue can't be read (${step}): ${err instanceof Error ? err.message : err}`), null));
   if (!project) return false;
   log(project.id, `claimed a clip project (${step})`);
   currentProjects.add(project.id);
@@ -210,7 +210,7 @@ while (!stopping) {
     if (once) break;
     continue;
   }
-  const clip = await claimClip().catch(() => null);
+  const clip = await claimClip().catch((err) => (log(null, `clips: the queue can't be read: ${err instanceof Error ? err.message : err}`), null));
   if (clip) {
     currentClip = clip.id;
     await runFor(clip.agency_id, {}, () => runClip(clip));

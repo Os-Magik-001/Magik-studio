@@ -28,6 +28,7 @@ export type Source = { file: string; width: number; height: number };
 export type FramingChoice = "auto" | "speaker" | "split" | "window";
 
 const track = swiftTool("track", fileURLToPath(new URL("../../tools/track/main.swift", import.meta.url)));
+export const trackTool = track;
 export const trackingAvailable = () => track.available();
 
 export const LOOKS = 8; // a second
@@ -178,7 +179,8 @@ export const SPEAKS = 0.009;
 
 // Who speaks at each look: the person whose mouth moves most while there is a voice, changing
 // only when it is worth it (a nod or a laugh from the listener isn't a change of speaker).
-export function speakers(people: Person[], voiced: boolean[], change = 3.2): (number | null)[] {
+// `known`: who it is when the words say so (cast.ts), which a mouth only corrects over a long time.
+export function speakers(people: Person[], voiced: boolean[], known: (number | null)[] = [], change = 3.2): (number | null)[] {
   if (!people.length) return voiced.map(() => null);
   if (people.length === 1) return voiced.map(() => 0);
   // Each mouth against its own range: raw movement always favours the livelier face. One that
@@ -188,19 +190,24 @@ export function speakers(people: Person[], voiced: boolean[], change = 3.2): (nu
     const top = Math.max(high(raw.filter((_, k) => p.at[k])), SPEAKS * 1.35);
     return raw.map((v) => Math.min(1.2, v / top));
   });
-  const cost = people.map(() => 0);
+  let cost = people.map(() => 0);
   const from: number[][] = [];
   for (let k = 0; k < voiced.length; k++) {
     const total = moves.reduce((s, m) => s + m[k], 0) + 0.25;
-    const best = Math.min(...cost);
+    // The costs so far stay as they are while the next ones are worked out: read and written in
+    // the same list, the best one was lost, and everything before the last change of speaker went
+    // to the first person on the left.
+    const before = cost;
+    const best = Math.min(...before);
+    const first = before.indexOf(best);
     const back: number[] = [];
+    cost = before.map((stay) => Math.min(stay, best + change));
     people.forEach((p, i) => {
-      const stay = cost[i];
-      back[i] = stay <= best + change ? i : cost.indexOf(best);
-      cost[i] = Math.min(stay, best + change);
+      back[i] = before[i] <= best + change ? i : first;
       // Only while someone speaks does a mouth count; a face out of the picture can't hold it.
       if (voiced[k]) cost[i] += 1 - moves[i][k] / total;
       if (!p.at[k]) cost[i] += 0.35;
+      if (known[k] !== undefined && known[k] !== null && known[k] !== i) cost[i] += 3;
     });
     from.push(back);
   }
@@ -335,7 +342,7 @@ function listenerOf(src: Source, people: Person[], who: number, looks: Look[], a
 
 // One piece of the clip (seconds of the footage), as stretches with one framing each.
 // `gaps`: the silences between words, where a change of picture looks natural.
-export function frameStretches(src: Source, looks: Look[], voiced: boolean[], shots: number[], from: number, to: number, gaps: { start: number; end: number }[], choice: FramingChoice = "auto"): Stretch[] {
+export function frameStretches(src: Source, looks: Look[], voiced: boolean[], shots: number[], from: number, to: number, gaps: { start: number; end: number }[], choice: FramingChoice = "auto", seated: (people: Person[], look: number) => number | null = () => null): Stretch[] {
   const tall = src.width / src.height < 0.8;
   const edges = [from, ...shots.filter((t) => t > from + 0.02 && t < to - 0.02), to];
   const out: Stretch[] = [];
@@ -376,7 +383,7 @@ export function frameStretches(src: Source, looks: Look[], voiced: boolean[], sh
       out.push({ start: s0, end: s1, frame: together(src, main[0], main[1]), who: null });
       continue;
     }
-    const who = speakers(people, said);
+    const who = speakers(people, said, own.map((_, k) => seated(people, a0 + k)));
     // The runs of one speaker inside the piece, moved to the nearest silence.
     let turns: { start: number; end: number; who: number }[] = [];
     for (let k = at(s0); k < Math.max(at(s1), at(s0) + 1); k++) {

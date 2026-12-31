@@ -20,7 +20,7 @@ import { describeReferences, loadReferences } from "@/lib/references";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { parseShotList, videoStatusIndex, type VideoStatus } from "@/lib/workflow";
-import { postedLook, queueEdit, saveLook, wornLook } from "@/lib/video-style";
+import { postedLook, queueEdit, saveLook, saveWishes, wornLook } from "@/lib/video-style";
 import { describeNotes } from "@/lib/notes";
 import { askCutChanges, askScriptChanges } from "@/lib/decisions";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
@@ -584,6 +584,8 @@ export async function launchEdit(_: ActionResult, formData: FormData): Promise<A
     if (!posted) return fail(t("Pick the style again.", "Choisissez de nouveau le style."));
     if (!(await saveLook(admin, video, posted))) return fail(t("Couldn't save the style.", "Impossible d'enregistrer le style."));
   }
+
+  if (!(await saveWishes(admin, videoId, formData))) return fail(t("Couldn't save the choices.", "Impossible d'enregistrer les choix."));
 
   const { error } = await queueEdit(admin, {
     video_id: videoId,

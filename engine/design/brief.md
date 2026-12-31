@@ -44,7 +44,7 @@ When the video needs a scene with no footage (a brand reel, a website tour, a me
 
 # Banned (they make graphics look AI-made or cheap)
 
-Glows and neon; lens flares; particle bursts; shine sweeps across cards; drip, grunge or horror fonts unless the brand is that; rainbow or multi-color gradients (a two-stop gradient of one colour family on a lockup's key word is fine); blurry color blobs as decoration; bouncy easing; text in the corners; more than 2 typefaces; centered everything with no hierarchy; tiny text; drop shadows as decoration; stickers and emoji unless the brief asks; anything that looks like a template.
+Glows and neon; lens flares; particle bursts; shine sweeps across cards; drip, grunge or horror fonts unless the brand is that; rainbow or multi-color gradients (a two-stop gradient of one colour family on a lockup's key word is fine); blurry color blobs as decoration; bouncy easing; text in the corners; more than 2 typefaces; centered everything with no hierarchy; tiny text; drop shadows as decoration; stickers and emoji unless the brief asks; hand-drawn circles or rings around people or things unless the notes ask for one in so many words; anything that looks like a template.
 
 # Technical contract
 

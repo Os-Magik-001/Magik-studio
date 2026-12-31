@@ -14,9 +14,11 @@ import { SPEECH, levelAt } from "../speech.ts";
 import { AS_FILMED, camerasOf, gradeFilters, hdrFilter, hdrOf, lightAt, shadeAt, untouched, type Grade } from "./colour.ts";
 import { posterAt, type Dress } from "./dress.ts";
 import { aside, closerBy, EYES, frameStretches, shotsIn, trackingAvailable, watchFaces, type Frame, type FramingChoice, type Look, type Source, type Stretch } from "./framing.ts";
+import { castOf, inSeat, voicesAt } from "./cast.ts";
 import type { Talk } from "./listen.ts";
+import type { Voice } from "./moments.ts";
 import { rhythmOf } from "./rhythm.ts";
-import { cutPieces, listenClosely, PACES, type Piece, type Range, type Window } from "./timing.ts";
+import { cutPieces, listenClosely, PACES, writtenOnce, type Piece, type Range, type Window } from "./timing.ts";
 
 export type Order = {
   ranges: Range[];
@@ -31,6 +33,8 @@ export type Order = {
   colour: boolean;
   // Captions a person corrected: the word's place in the talk, and the word.
   fixes: Record<string, string>;
+  // Who says which words (moments.ts), when it is known: the frame goes to them.
+  voices?: Voice[];
 };
 
 export type Built = { plan: EditPlan; painter: Painter; words: { text: string; start: number; end: number }[]; seconds: number; notes: string[] };
@@ -39,7 +43,7 @@ const frames = (t: number) => Math.round(t * FPS) / FPS;
 
 // ---------------------------------------------------------------- the picture
 
-type Watched = { from: number; to: number; looks: Look[]; shots: number[]; voiced: boolean[] };
+type Watched = { from: number; to: number; looks: Look[]; shots: number[]; voiced: boolean[]; words: Window["words"] };
 
 async function watch(src: Source, fps: number, window: Window): Promise<Watched> {
   const [looks, shots] = await Promise.all([
@@ -47,7 +51,7 @@ async function watch(src: Source, fps: number, window: Window): Promise<Watched>
     shotsIn(src, window.from, window.to, fps),
   ]);
   const voiced = looks.map((l) => [-0.06, 0, 0.06].some((d) => levelAt(window.map, l.t - window.from + d) > SPEECH));
-  return { from: window.from, to: window.to, looks, shots, voiced };
+  return { from: window.from, to: window.to, looks, shots, voiced, words: window.words };
 }
 
 // A camera that hasn't moved keeps one frame for the whole clip: measured stretch by stretch, the
@@ -110,6 +114,10 @@ export async function buildClip(opts: { talk: Talk; source: Source & { fps: numb
   const watched: Watched[] = [];
   for (const w of windows) if (pieces.some((p) => p.start < w.to && p.end > w.from)) watched.push(await watch(source, source.fps, w));
 
+  const voices = order.voices ?? [];
+  const cast = voices.length ? castOf(watched, voices) : new Map();
+  const speaking = new Map(watched.map((w) => [w, voices.length ? voicesAt(w.looks, w.words, voices) : []]));
+
   const hdr = await hdrOf(source.file);
   const before = hdr ? await hdrFilter(hdr, dir) : "";
   const shades = order.colour ? await colours(source, watched, pieces, before) : [];
@@ -138,7 +146,7 @@ export async function buildClip(opts: { talk: Talk; source: Source & { fps: numb
     // Whole frames, never one more than there is.
     const end = piece.start + Math.max(1, Math.floor((piece.end - piece.start) * FPS + 0.02)) / FPS;
     const gaps = piece.words.slice(1).map((x, i) => ({ start: piece.words[i].end, end: x.start }));
-    const own = frameStretches(source, w.looks, w.voiced, cameras, since ?? piece.start, until ?? end, gaps, order.framing);
+    const own = frameStretches(source, w.looks, w.voiced, cameras, since ?? piece.start, until ?? end, gaps, order.framing, (people, k) => inSeat(people, cast.get(speaking.get(w)![k] ?? "")));
     own.forEach((s, i) => {
       s.start = i ? own[i - 1].end : piece.start;
       s.end = i === own.length - 1 ? end : piece.start + frames(s.end - piece.start);
@@ -184,7 +192,7 @@ export async function buildClip(opts: { talk: Talk; source: Source & { fps: numb
   // One that starts mid-sentence, now that what came before is gone, takes a capital.
   const starts = new Set(ranges.flatMap(([a], i) => (!i || /[.!?…]["»”)]*$/.test(talk.words[ranges[i - 1][1]].text) ? [a] : [])));
   const capital = (s: string) => s.replace(/\p{L}/u, (c) => c.toLocaleUpperCase());
-  const heard = windows.flatMap((w) => w.words).map((w) => ({ start: w.start, end: Math.max(w.end, w.start + 0.05), text: order.fixes[w.index] ?? (starts.has(w.index) ? capital(w.text) : w.text) }));
+  const heard = writtenOnce(windows.flatMap((w) => w.words).map((w) => ({ start: w.start, end: Math.max(w.end, w.start + 0.05), text: order.fixes[w.index] ?? (starts.has(w.index) ? capital(w.text) : w.text) })));
   const wav = path.join(dir, "loudness.wav");
   await run(config.ffmpeg, ["-v", "error", "-y", ...pieces.flatMap((p) => ["-ss", p.start.toFixed(3), "-t", (p.end - p.start).toFixed(3), "-i", source.file]), "-filter_complex", `${pieces.map((_, i) => `[${i}:a:0]aresample=48000,aformat=channel_layouts=stereo[a${i}]`).join(";")};${pieces.map((_, i) => `[a${i}]`).join("")}concat=n=${pieces.length}:v=0:a=1[a]`, "-map", "[a]", wav]);
   const footage: Footage = { id: "C1", fileName: "footage", file: source.file, preview: wav, duration: source.duration, width: source.width, height: source.height, fps: source.fps, hasAudio: true, sheets: [], interval: 0, transcript: [{ start: 0, end: source.duration, text: "", words: heard }], colour: (start) => [...(before ? [before.replace(/,$/, "")] : []), ...gradeFilters(shadeOfShot(start))] };

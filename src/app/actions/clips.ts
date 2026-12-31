@@ -143,6 +143,23 @@ export async function retryProject(_: ActionResult, formData: FormData): Promise
   return done();
 }
 
+// Nothing was found, or not what they wanted: what was said is already written down, so only the
+// choice is made again, with what to look for.
+export async function searchAgain(_: ActionResult, formData: FormData): Promise<ActionResult> {
+  const [ctx, t] = [await projectOf(formData), await getT()];
+  if (!ctx) return fail(t(NO_PROJECT));
+  const db = await agencyDb();
+  const { data: now } = await db.from("clip_projects").select("settings, clips(id)").eq("id", ctx.project.id).maybeSingle();
+  if (!now || now.clips.length) return fail(t("This video already has clips.", "Cette vidéo a déjà des clips."));
+  const settings = { ...readSettings(now.settings), notes: text(formData, "notes").slice(0, 2000) };
+  const length = text(formData, "length");
+  if (length) settings.length = readSettings({ length }).length;
+  const { error } = await db.from("clip_projects").update({ settings: settings as unknown as Json, step: "choose", status: "waiting", progress: 0, error: null, attempts: 0, finished_at: null }).eq("id", ctx.project.id).eq("status", "done");
+  if (error) return fail(t("It couldn't be started. Try again.", "Le lancement a échoué. Réessayez."));
+  refresh();
+  return done();
+}
+
 export async function removeProject(_: ActionResult, formData: FormData): Promise<ActionResult> {
   const [ctx, t] = [await projectOf(formData), await getT()];
   if (!ctx) return fail(t(NO_PROJECT));

@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Download, ExternalLink, SlidersHorizontal } from "lucide-react";
 import { requireRole, displayName } from "@/lib/auth";
+import { readWishes } from "@/lib/edit-wishes";
 import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 import { signedUrls } from "@/lib/storage";
@@ -466,7 +467,7 @@ export default async function VideoPage({ params }: { params: Promise<{ videoId:
           >
             <div className="flex flex-col gap-5">
               {openJobs.length === 0 && (
-                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} style={style} disabledReason={!footage?.length ? t("Add the raw footage first (step 4).", "Ajoutez d'abord les images brutes (étape 4).") : undefined} />
+                <LaunchEditForm key={script?.updated_at} videoId={video.id} prompt={script?.edit_prompt ?? undefined} style={style} wishes={readWishes(video.edit_wishes)} shape={video.aspect} disabledReason={!footage?.length ? t("Add the raw footage first (step 4).", "Ajoutez d'abord les images brutes (étape 4).") : undefined} />
               )}
               {(jobs ?? []).length > 0 && (
                 <ul className="flex flex-col gap-2">

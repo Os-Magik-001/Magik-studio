@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aside, closerBy, cutsIn, frameStretches, peopleOf, type Frame, type Look } from "../src/clips/framing.ts";
 import { dressOf } from "../src/clips/dress.ts";
-import { faults, heardOf, passageOf, rangesOf, spellingOf, secondsOf, stretches, withoutDoubles, wordsOf, type Brief } from "../src/clips/moments.ts";
+import { z } from "zod";
+import { ANSWERS, faults, heardOf, passageOf, rangesOf, sentenceAt, spellingOf, secondsOf, stretches, voicesOf, withoutDoubles, wordsOf, type Brief } from "../src/clips/moments.ts";
 import { linesOf, phrasesOf, tidyWords } from "../src/clips/phrases.ts";
 import { near, rhythmOf } from "../src/clips/rhythm.ts";
 import { onlineVideo } from "../src/clips/source.ts";
-import { PACES } from "../src/clips/timing.ts";
+import { writtenOnce, PACES } from "../src/clips/timing.ts";
+import { castOf, inSeat, voicesAt } from "../src/clips/cast.ts";
 import { lookFor, titleUntil } from "../src/clips/type.ts";
 import type { Talk } from "../src/clips/listen.ts";
 
@@ -207,4 +209,69 @@ test("a closer frame keeps the whole head inside, however it moves", () => {
     const x = aside(hd, 0.47, z, f.kind === "fill" ? f.head : undefined);
     assert.ok(f.kind === "fill" && f.head![0] >= x - wide / 2 && f.head![1] <= x + wide / 2);
   }
+});
+
+// ---------------------------------------------------------------- answers that point wrong
+
+test("a sentence is found by its number, however it is written, or by its words", () => {
+  const talk = said(["Je pense que mes capacités représentent dix pour cent.", "Tout ça rentre dans le réseau.", "Donc ça n'explose pas.", "Tout ça rentre dans le réseau.", "Voilà."]);
+  for (const s of ["S2", "s2", "2", "S2 [00:03]", "[S2]", "S2 Tout ça rentre"]) assert.equal(sentenceAt(talk, s), 1, s);
+  assert.equal(sentenceAt(talk, "S9"), null);
+  assert.equal(sentenceAt(talk, "Je pense que mes capacités représentent dix pour cent."), 0);
+  // The start of a sentence, a sentence and the one after it, and the middle of one.
+  assert.equal(sentenceAt(talk, "Je pense que mes capacités"), 0);
+  assert.equal(sentenceAt(talk, "Donc ça n'explose pas. Tout ça rentre dans le réseau."), 2);
+  assert.equal(sentenceAt(talk, "mes capacités représentent dix pour cent"), 0);
+  // Said twice: the one that comes after the start of the passage.
+  assert.equal(sentenceAt(talk, "Tout ça rentre dans le réseau."), 1);
+  assert.equal(sentenceAt(talk, "Tout ça rentre dans le réseau.", 2), 3);
+  assert.equal(sentenceAt(talk, "Une phrase que personne n'a dite ici."), null);
+});
+
+test("every place the model points at says it wants a number", () => {
+  const holes: string[] = [];
+  const walk = (node: unknown, at: string) => {
+    if (!node || typeof node !== "object") return;
+    for (const [k, v] of Object.entries(node)) {
+      if (["from", "to", "hook", "payoff", "starts_at", "drop", "id", "moment"].includes(k) && at.endsWith("properties") && !/"pattern":"\^[SM]/.test(JSON.stringify(v))) holes.push(`${at}.${k}`);
+      walk(v, `${at}.${k}`);
+    }
+  };
+  for (const [name, schema] of Object.entries(ANSWERS)) walk(z.toJSONSchema(schema), name);
+  assert.deepEqual(holes, []);
+});
+
+test("the frame goes to the voice's own face, even when the listener's mouth moves as much", () => {
+  // Twenty seconds: A answers all along, but for two seconds of question from B. The listener on
+  // the left nods hard between 8 and 13 s: moment by moment, his mouth wins.
+  const own = looks(20, (k) => {
+    const t = k / 8;
+    const asks = t >= 16 && t < 18;
+    const left = asks || (t >= 8 && t < 13) ? 0.02 + (k % 2) * 0.05 : 0.02;
+    const right = asks ? 0.02 : 0.02 + (k % 2) * (t >= 8 && t < 13 ? 0.02 : 0.045);
+    return [face(0.25, 0.32, 0.2, left), face(0.75, 0.32, 0.2, right)];
+  });
+  const words = Array.from({ length: 40 }, (_, i) => ({ text: "mot", start: i / 2, end: i / 2 + 0.45, index: i }));
+  const voices: [number, number, string][] = [[0, 31, "A"], [32, 35, "B"], [36, 39, "A"]];
+  const cast = castOf([{ looks: own, shots: [], voiced: own.map(() => true), words }], voices);
+  assert.ok(cast.get("A")!.x > 0.6 && cast.get("B")!.x < 0.4, JSON.stringify([...cast]));
+  const at = voicesAt(own, words, voices);
+  const seen = (seated?: Parameters<typeof frameStretches>[8]) => frameStretches(hd, own, own.map(() => true), [], 0, 15, [], "auto", seated).map((s) => s.who);
+  assert.ok(seen().includes(0), "without the voices, the listener is shown");
+  assert.deepEqual(seen((people, k) => inSeat(people, cast.get(at[k] ?? ""))), [1]);
+});
+
+test("who says what is kept word by word, and sentences nobody was given stay open", () => {
+  const talk = said(["Combien tu gagnais ?", "Trois mille dollars.", "D'accord.", "Et puis j'ai vu ma paye."]);
+  assert.deepEqual(voicesOf(talk, [{ from: "S1", to: "S1", who: "A" }, { from: "S2", to: "S2", who: "B" }, { from: "S4", to: "S4", who: "B" }]), [[0, 3, "A"], [4, 6, "B"], [8, 13, "B"]]);
+  assert.deepEqual(voicesOf(talk, [{ from: "S1", to: "S9", who: "A" }]), []);
+});
+
+test("a small word said twice is written once, a word repeated on purpose stays", () => {
+  const said = (...t: string[]) => t.map((text, i) => ({ start: i * 0.4, end: i * 0.4 + 0.3, text }));
+  const read = (...t: string[]) => writtenOnce(said(...t)).map((w) => w.text).join(" ");
+  assert.equal(read("Et", "Et", "moi", "je", "connais"), "Et moi je connais");
+  assert.equal(read("et,", "et", "et", "voilà"), "et voilà");
+  assert.equal(read("Non,", "non,", "c'est", "très,", "très", "bon"), "Non, non, c'est très, très bon");
+  assert.equal(writtenOnce(said("et", "et")).at(0)!.end, 0.7, "it stays on screen while both are heard");
 });

@@ -20,7 +20,7 @@ import { parseTypography } from "../typefaces.ts";
 import { buildClip, lightCopy, renderClip } from "./build.ts";
 import { dressOf } from "./dress.ts";
 import { listenTo, packTalk, unpackTalk, type Talk } from "./listen.ts";
-import { makeCuts, rangesOf, spellingOf, wordsOf, type Clip, type Left, type Take } from "./moments.ts";
+import { makeCuts, rangesOf, spellingOf, voicesOf, wordsOf, type Clip, type Left, type Take } from "./moments.ts";
 import { clipSettings, StoredCut } from "./settings.ts";
 import { fetchSource, LONGEST } from "./source.ts";
 import { PACES } from "./timing.ts";
@@ -191,6 +191,7 @@ async function chooseStep(project: ProjectRow) {
     batches.push({ source, talk, clips: result.clips });
     found += result.found;
     left.push(...result.dropped);
+    log(project.id, `clips: ${source.name}: ${result.found} moments found, ${result.clips.length} kept, ${result.dropped.length} left out`);
   }
 
   // The best of each recording first, turn by turn.
@@ -217,7 +218,7 @@ async function chooseStep(project: ProjectRow) {
           post: c.cut.post.slice(0, 2000),
           hashtags: c.cut.hashtags,
           fixes: spellingOf(talk, ranges, c.cut.spelling),
-          cut: { ranges, opening, highlight: c.cut.highlight.slice(0, 12), tone: c.cut.tone, picture: c.cut.picture, check: c.cut.check, ...(c.doubt && version === 1 ? { doubt: c.doubt } : {}) } satisfies StoredCut as unknown as Json,
+          cut: { ranges, opening, highlight: c.cut.highlight.slice(0, 12), tone: c.cut.tone, picture: c.cut.picture, voices: voicesOf(talk, c.cut.voices), check: c.cut.check, ...(c.doubt && version === 1 ? { doubt: c.doubt } : {}) } satisfies StoredCut as unknown as Json,
         };
       };
       const versions = [
@@ -319,6 +320,7 @@ export async function runClip(clip: ClipRow) {
         dress,
         colour: cut.colour !== "filmed",
         fixes: (clip.fixes ?? {}) as Record<string, string>,
+        voices: cut.voices,
       },
       brand: dress.brand,
       dir,

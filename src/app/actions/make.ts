@@ -7,7 +7,7 @@ import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
 import { ASPECTS, FORMAT_LABEL, type VideoFormat } from "@/lib/workflow";
-import { postedLook, queueEdit, saveLook } from "@/lib/video-style";
+import { postedLook, queueEdit, saveLook, saveWishes } from "@/lib/video-style";
 import { done, fail, optionalText, text, type ActionResult } from "@/lib/action-result";
 import { getT } from "@/lib/i18n-server";
 
@@ -74,6 +74,7 @@ export async function makeVideo(_: ActionResult, formData: FormData): Promise<Ac
   const posted = postedLook(formData);
   if (!posted) return fail(t("Pick the style again.", "Choisissez de nouveau le style."));
   if (!(await saveLook(admin, video, posted))) return fail(t("Couldn't save the style.", "Impossible d'enregistrer le style."));
+  if (!(await saveWishes(admin, videoId, formData))) return fail(t("Couldn't save the choices.", "Impossible d'enregistrer les choix."));
   await admin.from("videos").update({ status: "editing" }).eq("id", videoId);
 
   // A script or the lines, when given: the engine cuts to it.

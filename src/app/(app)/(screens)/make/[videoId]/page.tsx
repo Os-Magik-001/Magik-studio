@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Download, ExternalLink } from "lucide-react";
 import { requireRole } from "@/lib/auth";
+import { readWishes } from "@/lib/edit-wishes";
 import { visibleVideo } from "@/lib/access";
 import { createClient } from "@/lib/supabase/server";
 import { agencyDb } from "@/lib/supabase/agency";
@@ -149,7 +150,7 @@ export default async function MadeVideoPage({ params }: { params: Promise<{ vide
               <Card>
                 <CardHeader title={t("Style", "Style")} />
                 <div className="p-5">
-                  <MakeForm videoId={video.id} script={script?.body ?? ""} notes={jobs?.[0]?.instructions ?? ""} style={style} blocked={!footage?.length ? t("Add the footage first.", "Ajoutez d'abord les images.") : undefined} />
+                  <MakeForm videoId={video.id} script={script?.body ?? ""} notes={jobs?.[0]?.instructions ?? ""} style={style} wishes={readWishes(video.edit_wishes)} shape={video.aspect} blocked={!footage?.length ? t("Add the footage first.", "Ajoutez d'abord les images.") : undefined} />
                 </div>
               </Card>
             )

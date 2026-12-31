@@ -32,6 +32,19 @@ func opening(_ face: VNFaceObservation, _ size: CGSize) -> Double? {
   return tall > 0 ? Double((ys.max()! - ys.min()!) / tall) : nil
 }
 
+// Which way the face points, in degrees: 0 upright, 90 when it was turned a quarter clockwise,
+// -90 the other way, 180 upside down. From the eyes to the mouth, which nothing else confuses.
+func leaning(_ face: VNFaceObservation, _ size: CGSize) -> Double? {
+  func middle(_ r: VNFaceLandmarkRegion2D?) -> CGPoint? {
+    guard let p = r?.pointsInImage(imageSize: size), !p.isEmpty else { return nil }
+    return CGPoint(x: p.map(\.x).reduce(0, +) / CGFloat(p.count), y: p.map(\.y).reduce(0, +) / CGFloat(p.count))
+  }
+  guard let l = middle(face.landmarks?.leftEye), let r = middle(face.landmarks?.rightEye), let m = middle(face.landmarks?.outerLips) else { return nil }
+  // Vision counts y upwards: an upright face goes from the eyes down to the mouth.
+  let dx = m.x - (l.x + r.x) / 2, dy = m.y - (l.y + r.y) / 2
+  return Double(atan2(-dx, -dy)) * 180 / .pi
+}
+
 func round4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }
 
 let size = CGSize(width: width, height: height)
@@ -60,6 +73,7 @@ while let data = frame() {
         var one: [String: Any] = ["x": round4(Double(b.minX)), "y": round4(Double(1 - b.maxY)), "w": round4(Double(b.width)), "h": round4(Double(b.height)), "c": round4(Double(face.confidence))]
         if let m = opening(face, size) { one["m"] = round4(m) }
         if let yaw = face.yaw?.doubleValue { one["yaw"] = round4(yaw) }
+        if let lean = leaning(face, size) { one["lean"] = lean.rounded() }
         found.append(one)
       }
     }

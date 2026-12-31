@@ -68,9 +68,18 @@ type Segment = { offsets: { from: number; to: number }; text: string; tokens?: T
 export function wordsOfSegment(segment: Segment): Word[] {
   const end = segment.offsets.to / 1000;
   const words: { start: number; text: string }[] = [];
-  for (const t of segment.tokens ?? []) {
-    if (t.text.startsWith("[_") || !t.text.trim()) continue;
+  const tokens = (segment.tokens ?? []).filter((t) => !t.text.startsWith("[_") && t.text.trim());
+  for (const [k, t] of tokens.entries()) {
     const at = t.t_dtw !== undefined && t.t_dtw >= 0 ? t.t_dtw / 100 : t.offsets.from / 1000;
+    // French puts a space before ? ! : ; and $: the mark belongs to the word before it. Left as a
+    // word of its own it was dropped, and with it the end of every question.
+    // "40 000 $" closes a number; in "$60" the sign opens the next one.
+    const alone = k === tokens.length - 1 || tokens[k + 1].text.startsWith(" ");
+    const mark = words.length && alone && t.text.trim().match(/^(?:[?!:;.,…»”)]+|[$€%£])$/)?.[0];
+    if (mark) {
+      words[words.length - 1].text += `${/^[$€£]$/.test(mark) ? "\u00a0" : ""}${mark}`;
+      continue;
+    }
     if (t.text.startsWith(" ") || words.length === 0) words.push({ start: at, text: t.text.trim() });
     else words[words.length - 1].text += t.text;
   }

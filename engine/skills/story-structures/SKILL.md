@@ -1,7 +1,7 @@
 ---
 name: story-structures
 description: Structures that keep people watching short videos, with beat timings for 15, 30 and 45 seconds
-agents: scriptwriter, planner
+agents: scriptwriter, planner, editor
 ---
 
 **Pick one structure per video**

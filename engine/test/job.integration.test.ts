@@ -7,6 +7,8 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { db } from "../src/config.ts";
 import { processJob, type Job } from "../src/job.ts";
+import type { designPass } from "../src/design.ts";
+import type { CheckInput, checkSkills } from "../src/skillcheck.ts";
 import type { scoreSound } from "../src/sound.ts";
 import { timelineOf, type EditPlan, type PlanInput } from "../src/plan.ts";
 import { runThumbnails, type ThumbnailRow } from "../src/thumbnails.ts";
@@ -47,7 +49,7 @@ before(async () => {
   // Everything belongs to an agency: the first one here.
   const { data: agency } = await db.from("agencies").select("id").eq("slug", "magik").single();
   const agency_id = agency!.id;
-  await db.from("profiles").insert({ id: editorId, email: `${tag}@example.com`, role: "editor", full_name: "IT editor", agency_id });
+  await db.from("profiles").insert({ id: editorId, email: `${tag}@example.com`, role: "editor", full_name: "IT editor", agency_id, preferences: { lang: "en" } });
   const { data: c } = await db.from("clients").insert({ name: tag, agency_id }).select("id").single();
   clientId = c!.id;
   const logo = path.join(dir, "logo.png");
@@ -102,17 +104,48 @@ const quiet: typeof scoreSound = async (_req, plan) => ({
   usage: "stub sound",
 });
 
+// A motion designer that can't draw: the engine's own graphics go out instead.
+let drawn = 0;
+const noDesigner: typeof designPass = async () => {
+  drawn++;
+  throw new Error("no designer in the tests");
+};
+
+// The look back at the cut: one thing left to do the first two times, nothing after.
+const checks: CheckInput[] = [];
+const checker: typeof checkSkills = async (input) => {
+  checks.push(input);
+  const done = checks.length > 2;
+  return {
+    check: { asked: [{ ask: "Keep it short", done: done ? "yes" : "partly", at: 1, fix: done ? "" : "Shorten the pour" }], skills: input.request.skills.map((k) => ({ name: k.name, state: "applied" as const, weight: "better" as const, at: null, fix: "" })), verdict: "" } as unknown as Awaited<ReturnType<typeof checkSkills>>["check"],
+    usage: "stub check",
+  };
+};
+
 test("first edit: Claude's inputs, the rendered draft and the hand-off", { skip: !enabled }, async () => {
+  await db.from("videos").update({ edit_wishes: { captions: "none", show: "The pour", rubbish: 1 } }).eq("id", videoId);
   const job = await queue({ source: "launch", instructions: "Keep it short" });
   let seen: PlanInput | null = null;
+  const passes: PlanInput[] = [];
   await processJob(
     job,
     async (input) => {
       seen ??= input; // the first pass; the self-review comes after
+      passes.push(input);
       return { plan: firstCut, usage: "stub" };
     },
     quiet,
+    noDesigner,
+    checker,
   );
+
+  // Planned, looked at, gone over with what was missing, looked at again, gone over once more.
+  assert.equal(passes.length, 3);
+  assert.equal(checks.length, 2, "looked at twice, never more");
+  assert.ok(checks[0].request.skills.length > 10 && !checks[0].onlyAsked, "every skill the editor had is checked");
+  assert.match(passes[1].previous!.comments.map((c) => c.body).join("\n"), /\[must\].*Keep it short.*Shorten the pour/);
+  assert.match(passes[0].wishes ?? "", /The pour/, "the choices made at launch reach the editor");
+  assert.equal(drawn, 1, "a first version goes to the motion designer");
 
   assert.ok(seen, "planner was called");
   const input = seen as PlanInput;
@@ -133,6 +166,7 @@ test("first edit: Claude's inputs, the rendered draft and the hand-off", { skip:
   assert.equal(version?.made_by, "claude");
   assert.match(version?.notes ?? "", /barista shot bright/);
   assert.equal((version?.edit_plan as EditPlan).segments.length, 2);
+  assert.equal((version?.edit_plan as EditPlan).captions.mode, "off", "no captions were asked for");
   const { data: obj } = await db.storage.from("versions").list(videoId);
   assert.ok(obj?.some((o) => version!.storage_path.endsWith(o.name)), "render uploaded");
   // What the editor walks through: a strip of frames, and the picture without its words.
@@ -164,7 +198,13 @@ test("client changes: Claude gets the previous cut and comments mapped to shots"
       return { plan: { ...firstCut, segments: [firstCut.segments[0], shot("C2", 0, 3, "barista, longer")] }, usage: "stub" };
     },
     null,
+    noDesigner,
+    async (input) => {
+      assert.ok(input.onlyAsked, "a revision is only checked for what was asked");
+      return { check: { asked: [], skills: [] } as unknown as Awaited<ReturnType<typeof checkSkills>>["check"], usage: "stub check" };
+    },
   );
+  assert.equal(drawn, 1, "a version with the engine's own graphics keeps them");
   await db.auth.admin.deleteUser(clientUser.user!.id);
 
   const prev = (seen as PlanInput | null)?.previous;
@@ -189,7 +229,7 @@ test("a change of look draws the same cut again and plans nothing", { skip: !ena
   const { data: base } = await db.from("versions").select("id, number, edit_plan, sound").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
   await db.from("videos").update({ typography: LOOK }).eq("id", videoId);
   const job = await queue({ source: "editor_fix", base_version_id: base!.id, restyle: true });
-  await processJob(job, planned, planned, planned);
+  await processJob(job, planned, planned, planned, planned);
   const { data: j } = await db.from("edit_jobs").select("status, error, result_version_id").eq("id", job.id).single();
   assert.equal(j?.status, "done", j?.error ?? "");
   const { data: next } = await db.from("versions").select("number, edit_plan, sound").eq("id", j!.result_version_id!).single();
@@ -210,7 +250,7 @@ test("a look asked for in the notes stays on the video", { skip: !enabled }, asy
   const { data: base } = await db.from("versions").select("id").eq("video_id", videoId).order("number", { ascending: false }).limit(1).single();
   const job = await queue({ source: "editor_fix", base_version_id: base!.id, instructions: "Titles in yellow" });
   let calls = 0;
-  await processJob(job, async () => (calls++, { plan: { ...firstCut, restyle: { title_color: "#FFD60A" } } as EditPlan, usage: "stub" }), null);
+  await processJob(job, async () => (calls++, { plan: { ...firstCut, restyle: { title_color: "#FFD60A" } } as EditPlan, usage: "stub" }), null, noDesigner, null);
   const { data: j } = await db.from("edit_jobs").select("status, error").eq("id", job.id).single();
   assert.equal(j?.status, "done", j?.error ?? "");
   assert.equal(calls, 1, "notes on a version change what they ask for: no second pass over the cut");
@@ -255,10 +295,12 @@ test("a planner failure marks the job failed and tells the editor", { skip: !ena
       throw new Error("Claude declined to plan this edit.");
     },
     null,
+    noDesigner,
+    null,
   );
   const { data: j } = await db.from("edit_jobs").select("status, error").eq("id", job.id).single();
   assert.equal(j?.status, "failed");
   assert.equal(j?.error, "Claude declined to plan this edit.");
-  const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", editorId).ilike("title", "Claude couldn't finish%");
+  const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", editorId).ilike("title", "The edit couldn't be finished%");
   assert.equal(count, 1);
 });

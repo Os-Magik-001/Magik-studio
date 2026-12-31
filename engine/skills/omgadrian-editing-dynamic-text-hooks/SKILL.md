@@ -29,7 +29,7 @@ agency: magik
 6. **Cards for proof.**
    - When the line refers to a screenshot or clip (a comment, a profile, a settings menu, a past reel), show it as a `card` in the upper half.
    - Bring it in on the first words that mention it and hold it 2-3 s.
-   - Add a `circle` on the detail being pointed at ('these numbers right here').
+   - Push in on the detail being pointed at ('these numbers right here'); no drawn circle unless the notes ask for one.
 7. **Comic annotation, once per reel.**
    - A narrator aside starts with an asterisk ('*CONCERNED', '*TALKING ABSOLUTE GIBBERISH'): `label`, small, top or upper-middle, `pop`, placed on the reaction shot itself.
    - It is the punchline, so it lands with the reaction, never after the button.

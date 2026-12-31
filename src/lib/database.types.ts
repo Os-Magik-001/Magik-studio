@@ -5677,6 +5677,7 @@ export type Database = {
           created_by: string | null
           due_on: string | null
           editor_id: string | null
+          edit_wishes: Json | null
           footage_complete_at: string | null
           format: Database["public"]["Enums"]["video_format"]
           id: string
@@ -5698,6 +5699,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           editor_id?: string | null
+          edit_wishes?: Json | null
           footage_complete_at?: string | null
           format?: Database["public"]["Enums"]["video_format"]
           id?: string
@@ -5719,6 +5721,7 @@ export type Database = {
           created_by?: string | null
           due_on?: string | null
           editor_id?: string | null
+          edit_wishes?: Json | null
           footage_complete_at?: string | null
           format?: Database["public"]["Enums"]["video_format"]
           id?: string

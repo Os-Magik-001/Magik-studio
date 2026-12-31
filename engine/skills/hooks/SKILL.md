@@ -1,7 +1,7 @@
 ---
 name: hooks
 description: Writing the first two seconds of a short video so people stop scrolling
-agents: scriptwriter
+agents: scriptwriter, editor
 ---
 
 **Rules**

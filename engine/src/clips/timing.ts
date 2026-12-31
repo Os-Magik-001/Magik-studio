@@ -66,7 +66,10 @@ export async function listenClosely(talk: Talk, ranges: Range[], file: string, d
     const map = speechMapOf(await pcmOf(wav));
     // Every word of the talk that falls in it, the neighbours of the range too: a word is only
     // placed well when the ones around it are there.
-    const own = talk.words.map((w, index) => ({ ...w, index })).filter((w) => w.end > from + 0.05 && w.start < to - 0.05);
+    // A range's own words always are, even one timed on the very edge of the footage (its first
+    // word is often written from 0 to 0): without it the whole range would be lost.
+    const kept = (index: number) => ranges.some(([a, b]) => index >= a && index <= b);
+    const own = talk.words.map((w, index) => ({ ...w, index })).filter((w) => (w.end > from + 0.05 && w.start < to - 0.05) || (w.end >= from && w.start <= to && kept(w.index)));
     const line = { start: 0, end: to - from, text: own.map((w) => w.text).join(" "), words: own.map((w) => ({ start: Math.max(0, w.start - from), end: Math.max(0.02, w.end - from), text: w.text })) };
     const placed = own.length ? (await placeLines([line], wav, map, { language: talk.language, stripped: !!config.whisperVadModel }))[0].words : [];
     out.push({ from, to, map, words: placed.map((w, i) => ({ text: w.text, start: w.start + from, end: w.end + from, index: own[i].index })) });
@@ -81,12 +84,26 @@ const FILLERS = new Set("um umm uh uhm er erm hmm mm euh heu hum euhm".split(" "
 const bare = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, "");
 export const isFiller = (w: string) => FILLERS.has(bare(w));
 
+// A small word said twice while looking for the next one ("et, et moi"): heard, but written once.
+// Only words nobody repeats on purpose: "non, non" and "très, très" are meant.
+const SMALL = new Set("et mais donc car ou que qui de du des le la les un une je tu il elle on ce ça se me te en au à and but so or that the a an i we you he she it they to of in is my".split(" "));
+export function writtenOnce<T extends { start: number; end: number; text: string }>(words: T[]): T[] {
+  const out: T[] = [];
+  for (const w of words) {
+    const last = out.at(-1);
+    if (last && w.start - last.end < 1.5 && SMALL.has(bare(w.text)) && bare(last.text) === bare(w.text)) out[out.length - 1] = { ...last, end: w.end, text: last.text.replace(/[^\p{L}]+$/u, "") };
+    else out.push(w);
+  }
+  return out;
+}
+
 // The ranges as pieces, in playing order.
 export function cutPieces(ranges: Range[], windows: Window[], pace: Pace = PACES.natural): Piece[] {
   const out: Piece[] = [];
   ranges.forEach(([first, last], r) => {
     const win = windows.find((w) => w.words.some((x) => x.index === first) && w.words.some((x) => x.index === last));
-    if (!win) return;
+    // Never a clip without one of its sentences: it would say something else.
+    if (!win) throw new Error("The words of this clip can't be found in the sound.");
     const t = (x: number) => x - win.from;
     const level = (x: number) => levelAt(win.map, t(x));
     const quiet = (from: number, to: number, target: number) => win.from + quietest(win.map, t(from), t(to), t(target));
@@ -137,7 +154,7 @@ export function cutPieces(ranges: Range[], windows: Window[], pace: Pace = PACES
       words.push({ start: w.start, end: w.end, text: w.text, index: w.index });
     });
     if (words.length) pieces.push({ start: open, end, words, range: r });
-    if (!pieces.length) return;
+    if (!pieces.length) throw new Error("The words of this clip can't be found in the sound.");
     // Clear speech on an edge means the voice ran on through it.
     if (level(pieces[0].start) > SPEECH) pieces[0].joinedIn = true;
     if (level(pieces.at(-1)!.end) > SPEECH) pieces.at(-1)!.joinedOut = true;

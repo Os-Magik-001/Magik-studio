@@ -19,6 +19,9 @@ export type Question<T extends z.ZodType> = {
   text: string;
   answer: T;
   effort?: "low" | "medium" | "high";
+  // What is wrong with an answer whose shape is right (it names things that don't exist), or null.
+  // It goes back once with that; the second answer is returned as it is, for the caller to judge.
+  check?: (answer: z.infer<T>) => string | null;
 };
 
 // Thrown in training when a question has no answer yet.
@@ -53,12 +56,15 @@ export async function ask<T extends z.ZodType>(q: Question<T>): Promise<z.infer<
       });
       countTokens(q.name, message.model, message.usage);
       if (message.stop_reason === "refusal") throw new Error("Claude declined to work on this footage.");
+      // Cut off in the middle: what arrived may look whole and miss its end.
+      if (message.stop_reason === "max_tokens") throw new Error("Claude's answer came back incomplete.");
       const call = message.content.find((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use" && b.name === SUBMIT);
       const parsed = q.answer.safeParse(call?.input);
-      if (parsed.success) return parsed.data;
+      const amiss = parsed.success ? (q.check?.(parsed.data) ?? null) : z.prettifyError(parsed.error);
+      if (parsed.success && (!amiss || attempt >= 1)) return parsed.data;
       if (attempt >= 1) throw new Error("Claude's answer came back incomplete.");
       messages.push({ role: "assistant", content: message.content });
-      const wrong = call ? `That answer doesn't fit: ${z.prettifyError(parsed.error).slice(0, 1500)}\nSubmit it again, corrected and complete.` : `Submit your answer with the ${SUBMIT} tool.`;
+      const wrong = call ? `That answer doesn't fit: ${amiss!.slice(0, 1500)}\nSubmit it again, corrected and complete.` : `Submit your answer with the ${SUBMIT} tool.`;
       messages.push({ role: "user", content: call ? [{ type: "tool_result", tool_use_id: call.id, is_error: true, content: wrong }] : wrong });
     }
   } catch (err) {
@@ -76,8 +82,9 @@ async function fromFile<T extends z.ZodType>(q: Question<T>, schema: Record<stri
   const answered = await readFile(path.join(dir, `${name}.answer.json`), "utf8").catch(() => null);
   if (answered) {
     const parsed = q.answer.safeParse(JSON.parse(answered));
-    if (parsed.success) return parsed.data;
-    throw new Error(`${name}: ${z.prettifyError(parsed.error)}`);
+    const amiss = parsed.success ? (q.check?.(parsed.data) ?? null) : z.prettifyError(parsed.error);
+    if (parsed.success && !amiss) return parsed.data;
+    throw new Error(`${name}: ${amiss}`);
   }
   await writeFile(path.join(dir, `${name}.question.md`), `${q.system}\n\n---\n\n${q.text}\n\n---\n\nAnswer with one JSON object that fits this schema:\n\n${JSON.stringify(schema)}\n`);
   throw new Unanswered(name);

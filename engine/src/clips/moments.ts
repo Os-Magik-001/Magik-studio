@@ -37,14 +37,18 @@ export type Brief = {
 
 // ---------------------------------------------------------------- the answers
 
-const Sid = z.string().describe("A sentence's number, e.g. S42");
+// A sentence, by its number. What it is for is said here and never with a later .describe(), which
+// would replace this one: the model was once left without the word "number", quoted the sentences
+// instead, and every moment it found was lost.
+const sid = (what = "") => z.string().meta({ description: `${what ? `${what}. ` : ""}The sentence's number alone, exactly as it starts its line in the transcript (S42), never its words.`, pattern: "^S\\d+$" });
+const mid = (what = "The moment") => z.string().meta({ description: `${what}: its number alone, as given (M7).`, pattern: "^M\\d+$" });
 const level = (what: string) => z.enum(["weak", "solid", "strong"]).describe(what);
 
 const Moment = z.object({
-  from: Sid.describe("The first sentence of the passage"),
-  to: Sid.describe("The last sentence of the passage, the payoff and the reaction to it included"),
-  hook: Sid.describe("The line that would stop a stranger: where the clip could open"),
-  payoff: Sid.describe("The line the clip is watched for"),
+  from: sid("The first sentence of the passage"),
+  to: sid("The last sentence of the passage, the payoff and the reaction to it included"),
+  hook: sid("The line that would stop a stranger: where the clip could open"),
+  payoff: sid("The line the clip is watched for"),
   kind: z.enum(["claim", "story", "number", "mistake", "how_to", "answer", "exchange", "funny", "emotion"]),
   about: z.string().describe("What happens in it, in one plain sentence, in the language of the talk"),
   alone: z.boolean().describe("true only if someone who has seen nothing else understands it from its first sentence to its last, once what the cutters will take out (someone off camera, a repeat) is gone"),
@@ -56,22 +60,22 @@ const Scouted = z.object({ moments: z.array(Moment).describe("Every moment worth
 export type Moment = z.infer<typeof Moment>;
 
 const Desk = z.object({
-  kept: z.array(z.object({ id: z.string().describe("M7"), why: z.string().describe("Why someone would watch it to the end: one short sentence for the person who will review the clip, in the language of the talk") })).describe("The clips to make, the best first"),
-  left_out: z.array(z.object({ id: z.string(), why: z.string().describe("A few words, in the language of the talk: says the same as another, too weak, needs what came before…") })),
+  kept: z.array(z.object({ id: mid(), why: z.string().describe("Why someone would watch it to the end: one short sentence for the person who will review the clip, in the language of the talk") })).describe("The clips to make, the best first"),
+  left_out: z.array(z.object({ id: mid(), why: z.string().describe("A few words, in the language of the talk: says the same as another, too weak, needs what came before…") })),
 });
 
 const Part = z.object({
-  from: Sid,
-  to: Sid,
+  from: sid("Its first sentence"),
+  to: sid("Its last sentence"),
   first_words: z.string().default("").describe("Only to start inside the first sentence: the first three or four words to keep, copied exactly. Empty = the whole sentence."),
   last_words: z.string().default("").describe("Only to stop inside the last sentence: the last three or four words to keep, copied exactly. Empty = the whole sentence."),
-  drop: z.array(Sid).default([]).describe("Sentences between them to leave out: repeats, detours, false starts"),
+  drop: z.array(sid()).default([]).describe("Sentences between them to leave out: repeats, detours, false starts"),
 });
 export type Part = z.infer<typeof Part>;
 
 const Title = z.string().nullable().describe("The words written on the picture at the start, 3 to 9 of them, or null when the first line is stronger without. True, and never the same words as the first sentence.");
 const Cut = z.object({
-  moment: z.string().describe("M7"),
+  moment: mid("The moment it is made from"),
   why: z.string().describe("Why someone would watch this clip, as you cut it, to its end: one short, concrete sentence for the person who reviews it, in the language of the talk"),
   opens_with: Part.nullable().describe("A line of 3 to 8 seconds from later in the clip, clear on its own, played first, before the clip starts. null for most clips."),
   parts: z.array(Part).min(1).describe("What the clip keeps, in the order it plays. One part, unless a detour has to go."),
@@ -86,9 +90,13 @@ const Cut = z.object({
   post: z.string().describe("The text of the post: one or two sentences that name the subject and add an angle, in the language of the talk"),
   hashtags: z.array(z.string()).describe("3 to 5, without the #"),
   tone: z.enum(["serious", "warm", "funny", "energetic", "informative"]),
+  voices: z
+    .array(z.object({ from: sid("The first sentence of the run"), to: sid("The last sentence of the run"), who: z.enum(["A", "B", "C", "D"]).describe("The same letter for the same person all along the clip") }))
+    .default([])
+    .describe("Who says the sentences you were shown for this moment, those before and after it included: one run of sentences per turn, in order. Nobody is named in the transcript: tell people apart by who asks, who answers, who says 'I' about the same life, who only says 'OK' or 'yes'. The camera follows this. One person speaking alone is one run. Leave a sentence out only when you really can't tell."),
   picture: z.enum(["people", "screen"]).describe("screen: what is said only makes sense with the whole picture in view (a slide, a screen, a demonstration). people: everything else."),
   others: z
-    .array(z.object({ opens_with: Part.nullable(), starts_at: Sid.nullable().describe("Another first sentence for this version, one of the clip's first part, or null for the same one"), title: Title, title_accent: z.string().nullable(), angle: z.string().describe("What is different, in a few words") }))
+    .array(z.object({ opens_with: Part.nullable(), starts_at: sid("Another first sentence for this version, one of the clip's first part").nullable().describe("null for the same start"), title: Title, title_accent: z.string().nullable(), angle: z.string().describe("What is different, in a few words") }))
     .default([])
     .describe("Other versions of the same clip, when asked for: a different opening and a different promise each. Empty otherwise."),
 });
@@ -98,7 +106,7 @@ export type Cut = z.infer<typeof Cut>;
 const Read = z.object({
   clips: z.array(
     z.object({
-      id: z.string(),
+      id: mid("The video"),
       says: z.string().describe("What this clip says, in one sentence, from its words alone. If you can't tell, say so."),
       missing: z.string().describe("In the language of the clip, what a viewer would ask: who is 'he', what is 'it', what was the question… Empty if nothing."),
       start: z.enum(["clear", "slow", "lost"]).describe("clear: the first sentence makes sense and makes me stay; slow: it takes a while to get going; lost: I don't know what this is about"),
@@ -110,6 +118,8 @@ const Read = z.object({
   ),
 });
 export type ReadBack = z.infer<typeof Read>["clips"][number];
+// What the four questions expect back (checked in the tests).
+export const ANSWERS = { scout: Scouted, desk: Desk, cutter: Cuts, reader: Read };
 
 // ---------------------------------------------------------------- the questions
 
@@ -147,6 +157,46 @@ const wants = (b: Brief) => {
   ]
     .filter(Boolean)
     .join("\n");
+};
+
+// ---------------------------------------------------------------- what an answer points at
+
+const key = (w: string) => w.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
+const keys = (text: string) => text.split(/\s+/).map(key).filter(Boolean);
+
+// The sentence an answer points at, by its place in the talk. Its number is what is asked for;
+// a sentence quoted instead is found by its words: the one it starts like, else the one it is
+// in. The same line said several times is the first one from `after` on.
+export function sentenceAt(talk: Talk, said: string, after = 0): number | null {
+  const n = said.match(/^\W*S?\s?(\d+)\W*$/i) ?? said.match(/^\W*S\s?(\d+)\b/i);
+  if (n) return talk.sentences[Number(n[1]) - 1] ? Number(n[1]) - 1 : null;
+  const own = keys(said);
+  if (own.length < 2) return null;
+  let best: { at: number; score: number } | null = null;
+  talk.sentences.forEach((s, at) => {
+    const line = keys(s.text);
+    const most = Math.min(own.length, line.length);
+    let same = 0;
+    while (same < most && own[same] === line[same]) same++;
+    const starts = same === most && (same >= 3 || own.length === line.length);
+    const inside = !starts && own.length >= 4 && ` ${line.join(" ")} `.includes(` ${own.join(" ")} `);
+    if (!starts && !inside) return;
+    const score = (starts ? same : own.length / 2) + (at >= after ? 1000 : 0);
+    if (!best || score > best.score) best = { at, score };
+  });
+  return (best as { at: number } | null)?.at ?? null;
+}
+const numbered = (talk: Talk, said: string, after?: number) => {
+  const at = sentenceAt(talk, said, after);
+  return at === null ? said : talk.sentences[at].id;
+};
+// "M7", whatever it was written with.
+const momentOf = (said: string) => said.match(/M?\s?(\d+)/i)?.[1].replace(/^/, "M") ?? said;
+
+const partOf = (talk: Talk, p: Part): Part => {
+  const from = numbered(talk, p.from);
+  const start = sentenceAt(talk, from) ?? 0;
+  return { ...p, from, to: numbered(talk, p.to, start), drop: p.drop.map((d) => numbered(talk, d, start)) };
 };
 
 // ---------------------------------------------------------------- scouts
@@ -197,6 +247,12 @@ export async function scout(talk: Talk, brief: Brief, skills: Skill[], onProgres
   const all = stretches(talk);
   const found: Candidate[] = [];
   const index = new Map(talk.sentences.map((s, i) => [s.id, i]));
+  const placed = (m: Moment): [Moment, [number, number] | null] => {
+    const from = numbered(talk, m.from);
+    const start = sentenceAt(talk, from) ?? 0;
+    const own = { ...m, from, to: numbered(talk, m.to, start), hook: numbered(talk, m.hook, start), payoff: numbered(talk, m.payoff, start) };
+    return [own, passageOf(talk, index, own)];
+  };
   for (const [k, part] of all.entries()) {
     const minutes = Math.round((part.at(-1)!.end - part[0].start) / 60);
     // Half as many again as wanted, so the desk has a choice.
@@ -208,9 +264,15 @@ export async function scout(talk: Talk, brief: Brief, skills: Skill[], onProgres
       text: `${wants(brief)}\nA good talk holds up to ${about} moments in ${minutes} minutes${all.length > 1 ? ` (this is stretch ${k + 1} of ${all.length})` : ""}. Bring every one that is really there, and no other.\n\n${readable(part)}`,
       answer: Scouted,
       effort: "medium",
+      check: ({ moments }) => {
+        const lost = moments.filter((m) => !placed(m)[1]);
+        return lost.length ? `these moments point at sentences that don't exist: ${lost.map((m) => `"${m.about.slice(0, 80)}" (from ${m.from.slice(0, 40)}, to ${m.to.slice(0, 40)})`).join("; ")}. Name each sentence by the number that starts its line, like ${part[0].id}.` : null;
+      },
     });
-    for (const m of answer.moments) {
-      const place = passageOf(talk, index, m);
+    // Moments were found and none can be placed: that is a fault of ours, never "nothing here".
+    if (answer.moments.length && !answer.moments.some((m) => placed(m)[1])) throw new Error("Claude's answer came back incomplete.");
+    for (const said of answer.moments) {
+      const [m, place] = placed(said);
       if (!place) continue;
       const [a, b] = place;
       found.push({ ...m, id: "", first: a, last: b, seconds: talk.sentences[b].end - talk.sentences[a].start });
@@ -246,16 +308,24 @@ export function withoutDoubles<T extends { first: number; last: number }>(moment
 const timed = (list: Sentence[]) => list.map((s) => `${readable([s])} [${(s.end - s.start).toFixed(1)} s]`).join("\n");
 const textBetween = (talk: Talk, first: number, last: number) => talk.sentences.slice(first, last + 1).map((s) => `${s.id} ${s.text}`).join(" ");
 
-export type Kept = Candidate & { why: string };
+// `weak`: the desk would have left it; it is there because nothing else was.
+export type Kept = Candidate & { why: string; weak?: boolean };
+// How many are made when none is really good.
+const LEAST = 2;
 // A moment that didn't become a clip, and why: shown to whoever reviews.
 export type Left = { about: string; why: string };
 
 export async function choose(talk: Talk, candidates: Candidate[], brief: Brief, skills: Skill[], name = "clip choice"): Promise<{ kept: Kept[]; spare: Kept[]; left: Left[] }> {
   const place = (m: Candidate): [number, number] => [talk.sentences[m.first].start, talk.sentences[m.last].end];
-  const sound = withoutDoubles([...candidates].sort((a, b) => Number(b.alone) - Number(a.alone) || strength(b) - strength(a)), place, 0.6).filter((m) => m.alone || strength(m) >= 4);
+  const single = withoutDoubles([...candidates].sort((a, b) => Number(b.alone) - Number(a.alone) || strength(b) - strength(a)), place, 0.6);
+  // One that needs what came before is only looked at when it is strong, or when there is nothing else.
+  const standing = single.filter((m) => m.alone || strength(m) >= 4);
+  const sound = standing.length ? standing : single;
   if (!sound.length) return { kept: [], spare: [], left: [] };
+  const early: Left[] = single.filter((m) => !sound.includes(m)).map((m) => ({ about: m.about, why: "" }));
   const inOrder = [...sound].sort((a, b) => a.first - b.first);
   const shares = (m: Candidate) => inOrder.filter((x) => x !== m && x.first <= m.last && x.last >= m.first).map((x) => x.id);
+  const byId = new Map(sound.map((m) => [m.id, m]));
   const answer = await ask({
     name,
     system: withSkills(DESK, skills),
@@ -264,20 +334,25 @@ export async function choose(talk: Talk, candidates: Candidate[], brief: Brief, 
       .join("\n\n")}`,
     answer: Desk,
     effort: "medium",
+    check: ({ kept }) => {
+      const lost = kept.filter((k) => !byId.has(momentOf(k.id)));
+      return lost.length ? `there is no moment called ${lost.map((k) => k.id.slice(0, 40)).join(", ")}. Name each one by its number, like ${inOrder[0].id}.` : null;
+    },
   });
-  const byId = new Map(sound.map((m) => [m.id, m]));
-  const kept = answer.kept.flatMap((k) => (byId.has(k.id) ? [{ ...byId.get(k.id)!, why: k.why }] : [])).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
+  const [named, refused] = [answer.kept, answer.left_out].map((list) => list.map((x) => ({ ...x, id: momentOf(x.id) })));
+  const kept: Kept[] = named.flatMap((k) => (byId.has(k.id) ? [{ ...byId.get(k.id)!, why: k.why }] : [])).filter((m, i, all) => all.findIndex((x) => x.id === m.id) === i);
+  // It liked none, and there are some: the strongest are made all the same, and marked. Whoever
+  // asked sees the best there was, and decides.
+  const refusal = new Map(refused.map((x) => [x.id, x.why]));
+  if (!kept.length) kept.push(...[...sound].sort((a, b) => Number(b.alone) - Number(a.alone) || strength(b) - strength(a)).slice(0, Math.min(brief.count ?? LEAST, LEAST)).map((m) => ({ ...m, why: refusal.get(m.id) || m.about, weak: true })));
   const cut = brief.count ? kept.slice(0, brief.count) : kept;
   // What it liked beyond the number asked for is kept aside: a clip that fails gives its place.
-  const why = new Map(answer.left_out.map((x) => [x.id, x.why]));
   // One it forgot to answer about is left out too, and shown like the others.
-  const left = inOrder.filter((m) => !kept.some((k) => k.id === m.id)).map((m) => ({ about: m.about, why: why.get(m.id) ?? "" }));
-  return { kept: cut, spare: kept.slice(cut.length), left };
+  const left = inOrder.filter((m) => !kept.some((k) => k.id === m.id)).map((m) => ({ about: m.about, why: refusal.get(m.id) ?? "" }));
+  return { kept: cut, spare: kept.slice(cut.length), left: [...left, ...early] };
 }
 
 // ---------------------------------------------------------------- the cutters
-
-const key = (w: string) => w.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]/gu, "");
 
 // Where a few copied words are, among the words of one sentence: the place of the first or the
 // last of them.
@@ -360,6 +435,26 @@ export function faults(talk: Talk, take: Take, brief: Brief, pace: Pace): string
   return out;
 }
 
+// Who says each word, as runs of the talk's words, in order: the camera follows it (cast.ts).
+export type Voice = [number, number, string];
+export function voicesOf(talk: Talk, runs: Cut["voices"]): Voice[] {
+  const who = new Map<number, string>();
+  for (const r of runs) {
+    const from = sentenceAt(talk, r.from);
+    const to = sentenceAt(talk, r.to, from ?? 0);
+    if (from === null || to === null || to < from || to - from > 200) continue;
+    for (let i = from; i <= to; i++) who.set(i, r.who);
+  }
+  const out: Voice[] = [];
+  for (const [i, w] of [...who].sort((a, b) => a[0] - b[0])) {
+    const [first, last] = [talk.sentences[i].first, talk.sentences[i].last];
+    const before = out.at(-1);
+    if (before && before[2] === w && before[1] === first - 1) before[1] = last;
+    else out.push([first, last, w]);
+  }
+  return out;
+}
+
 // The clip as a viewer hears it: names spelled right, no trace of the machine's punctuation where
 // it was cut (a capital to start, a full stop to end).
 export function heardOf(talk: Talk, take: Take & { spelling?: Cut["spelling"] }): string {
@@ -397,7 +492,7 @@ export function spellingOf(talk: Talk, ranges: Range[], list: Cut["spelling"]): 
 }
 
 // What the second reader still doubted, for the person who reviews: never hidden.
-export type Clip = { moment: Kept; cut: Cut; notes: string[]; doubt?: "slow_start" };
+export type Clip = { moment: Kept; cut: Cut; notes: string[]; doubt?: "slow_start" | "best_there_was" };
 const AT_ONCE = 5;
 const AROUND = 7;
 
@@ -418,20 +513,33 @@ export async function cut(talk: Talk, moments: Kept[], brief: Brief, skills: Ski
       text: `${wants(brief)}\nTitles on the picture: ${brief.titles ? "yes, where they help" : "no: leave every title null"}.\nOther versions of each clip: ${brief.versions > 1 ? brief.versions - 1 : "none"}.\n\nMake one clip from each of these moments. ${SECONDS}\n\n${batch.map((m) => passage(talk, m)).join("\n\n")}`,
       answer: Cuts,
       effort: "medium",
+      check: amiss(talk, batch.map((m) => m.id)),
     });
     for (const m of batch) {
-      const own = answer.clips.find((c) => c.moment === m.id);
-      if (own) out.push({ moment: m, cut: tidy(own, brief), notes: [] });
+      const own = answer.clips.find((c) => momentOf(c.moment) === m.id);
+      if (own) out.push({ moment: m, cut: tidy(talk, own, brief), notes: [] });
     }
   }
   return out;
 }
 
-const tidy = (c: Cut, brief: Brief): Cut => ({
+// Every moment of a batch has its clip, and its clip names sentences that exist.
+const amiss = (talk: Talk, ids: string[]) => ({ clips }: z.infer<typeof Cuts>) => {
+  const out = ids.flatMap((id) => {
+    const own = clips.find((c) => momentOf(c.moment) === id);
+    if (!own) return [`${id} has no clip`];
+    return own.parts.flatMap((p) => rangesOf(talk, partOf(talk, p))).length ? [] : [`the sentences of ${id} don't exist (from ${own.parts[0].from.slice(0, 40)}, to ${own.parts[0].to.slice(0, 40)}): name each one by the number that starts its line`];
+  });
+  return out.length ? out.join("; ") : null;
+};
+
+const tidy = (talk: Talk, c: Cut, brief: Brief): Cut => ({
   ...c,
+  opens_with: c.opens_with && partOf(talk, c.opens_with),
+  parts: c.parts.map((p) => partOf(talk, p)),
   title: brief.titles ? c.title?.trim() || null : null,
   hashtags: c.hashtags.map((h) => h.replace(/^#+/, "").replace(/\s+/g, "")).filter(Boolean).slice(0, 5),
-  others: c.others.slice(0, Math.max(0, brief.versions - 1)),
+  others: c.others.slice(0, Math.max(0, brief.versions - 1)).map((o) => ({ ...o, opens_with: o.opens_with && partOf(talk, o.opens_with), starts_at: o.starts_at && numbered(talk, o.starts_at) })),
 });
 
 // ---------------------------------------------------------------- the reader, and a second go
@@ -448,8 +556,12 @@ export async function readBack(talk: Talk, clips: Clip[], name = "clip reading")
       text: batch.map((c) => `## ${c.moment.id}\nTitle on the picture: ${c.cut.title ?? "none"}\nWhat is said: ${heardOf(talk, c.cut)}`).join("\n\n"),
       answer: Read,
       effort: "low",
+      check: ({ clips: read }) => {
+        const missed = batch.filter((c) => !read.some((r) => momentOf(r.id) === c.moment.id));
+        return missed.length ? `you said nothing of ${missed.map((c) => c.moment.id).join(", ")}` : null;
+      },
     });
-    for (const r of answer.clips) out.set(r.id, r);
+    for (const r of answer.clips) out.set(momentOf(r.id), r);
   }
   return out;
 }
@@ -467,10 +579,11 @@ export async function recut(talk: Talk, clips: Clip[], brief: Brief, pace: Pace,
         .join("\n\n")}`,
       answer: Cuts,
       effort: "medium",
+      check: amiss(talk, batch.map((c) => c.moment.id)),
     });
     for (const c of batch) {
-      const own = answer.clips.find((x) => x.moment === c.moment.id);
-      if (own) out.push({ moment: c.moment, cut: tidy(own, brief), notes: [] });
+      const own = answer.clips.find((x) => momentOf(x.moment) === c.moment.id);
+      if (own) out.push({ moment: c.moment, cut: tidy(talk, own, brief), notes: [] });
     }
   }
   return out;
@@ -532,6 +645,18 @@ export async function makeCuts(talk: Talk, brief: Brief, pace: Pace, skills: { s
     const { good } = await review(more, "clip spare reading");
     clips.push(...good);
   }
+
+  // Every clip was sent back: the first ones that can be played at all are kept, and marked, rather
+  // than nothing after an hour of footage.
+  if (!clips.length) {
+    const playable = [...again, ...first.back].filter((c, i, all) => all.findIndex((x) => x.moment.id === c.moment.id) === i && !faults(talk, c.cut, brief, pace).some((f) => /exist/.test(f)));
+    for (const c of playable.slice(0, Math.min(brief.count ?? LEAST, LEAST))) {
+      clips.push({ ...c, notes: [], doubt: "best_there_was" });
+      const at = dropped.findIndex((d) => d.about === c.moment.about);
+      if (at >= 0) dropped.splice(at, 1);
+    }
+  }
+  for (const c of clips) if (c.moment.weak) c.doubt = "best_there_was";
 
   // Back in the desk's order, and once more without doubles now that the edges have moved.
   const order = new Map([...kept, ...spare].map((m, i) => [m.id, i]));

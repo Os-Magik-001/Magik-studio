@@ -26,7 +26,7 @@ Distilled from Charlie Hills' vox-explainer skill (MIT, October 2026). Use it wh
 - **Statement**: three short lines of bold type on a torn strip, the line you want remembered.
 - **Cards**: several things at once (products, quotes, before photos) dropping in on torn cards, a beat apart.
 - **Before / after**: the same card, a date chip that flips.
-- **Call-out**: a marker circle draws itself around one thing in a photo, then its label.
+- **Call-out**: a marker line draws itself under or beside one thing in a photo (a circle only when the notes ask for one), then its label.
 - **Counter**: a number counting up in code, never an estimate.
 - **Grid**: many identical tiles, then one breaks the pattern (« ils se ressemblent tous »).
 - Cards and photos that move in depth, never a lone bar or line sliding across the frame (it reads as static). Equal card sizes and gaps: a lopsided grid reads as a mistake. A logo fills its card.

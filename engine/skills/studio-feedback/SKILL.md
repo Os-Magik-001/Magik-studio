@@ -40,6 +40,15 @@ These rules come from real rounds of feedback on delivered videos (October 2026)
 - 3D that read as premium: chrome or black-lacquer extruded letters, gold letters dropping in one after another with a soft pop and the payoff word slamming with a camera knock, buildings with lit window facades and a warm fog. Plain dark boxes with gold bands looked cheap.
 - Sound effects: about 10 per 40–60 s reel, each tied to an object's move (a landing, a strike, a light), varied (never the same library effect as the last delivery), audible (peaks -8 to -16 dBFS) and never on a word, a joke or a punchline (the owner, Oct 27–28; this replaces the older « one per graphic »).
 
+**Sent back in December 2026, on first versions**
+- "Never place any graphics or text over their heads or faces." Check every text and graphic against where the heads are at that second; put it above, beside or below.
+- "Delete all the circles": hand-drawn circles were sent back on every video that had them. None unless asked for.
+- "I want more explanatory graphics, animated diagrams, callouts throughout the whole video", asked four times on one video: when someone explains (a price, a step, a choice, a comparison), a small diagram, a number or a callout shows it on the word, all along the video, not once.
+- "Keep the original background fully visible": the graphic lives around the people, over the footage. No full-frame scene in place of the picture unless asked.
+- "Avoid abrupt cuts and sudden changes between clips": between questions, places and subjects, a short soft join; inside a take, no visible jump.
+- "Convert the video to horizontal", "rotate it", "fill the frame, remove the black bars": the shape asked for, people upright, the picture edge to edge.
+- "Start with her introduction", "remove the cameraman's voice", "this clip is useless": open where they say, no voice from behind the camera, and no shot without a reason.
+
 **Colour**
 - Natural by default: "natural video grading is fine". No warm grade and no vignette unless asked.
 - When a grade is asked for: first balance each shot (its whites and exposure), then one filmic look with tamed greens and a light split-tone, blacks kept black.

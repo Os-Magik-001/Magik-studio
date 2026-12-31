@@ -31,6 +31,7 @@ export const noteWords = (note: string, t: T): string | null =>
   ({
     tight_end: t("The end may be a little tight: listen to it", "La fin est peut-être un peu serrée : écoutez-la"),
     tight_cut: t("One cut is tight: listen to it", "Une coupe est serrée : écoutez-la"),
+    best_there_was: t("The best there was, not a strong one: your call", "Le meilleur qu'il y avait, sans être fort : à vous de voir"),
     slow_start: t("The start may be slow: check it", "Le début est peut-être lent : vérifiez-le"),
     no_face: t("No face was found: check the framing", "Aucun visage trouvé : vérifiez le cadrage"),
   })[note] ?? null;

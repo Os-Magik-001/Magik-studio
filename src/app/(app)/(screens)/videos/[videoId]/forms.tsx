@@ -28,6 +28,8 @@ import {
   sendScriptToClient,
 } from "@/app/actions/workflow";
 import { useT } from "@/components/i18n";
+import { EditChoices } from "@/components/edit-choices";
+import type { EditWishes } from "@/lib/edit-wishes";
 
 type Person = { id: string; name: string };
 
@@ -387,8 +389,12 @@ export function LaunchEditForm({
   disabledReason,
   prompt,
   style,
+  wishes,
+  shape,
 }: {
   videoId: string;
+  wishes: EditWishes;
+  shape: string;
   disabledReason?: string;
   prompt?: string;
   // The client's brand, unless this video was given a look of its own.
@@ -399,6 +405,7 @@ export function LaunchEditForm({
     <ActionForm action={launchEdit} className="flex flex-col gap-4">
       <input type="hidden" name="videoId" value={videoId} />
       <StylePicker {...style} />
+      <EditChoices first={wishes} shape={shape} />
       <Field label={prompt ? t("Edit prompt (from the scriptwriter)", "Prompt de montage (du scénariste)") : t("Notes for the edit engine (optional)", "Notes pour le moteur de montage (facultatif)")}>
         <Textarea name="notes" rows={prompt ? 6 : 2} defaultValue={prompt} placeholder={t('"Keep it under 60 seconds", "Open on the product"', "« Moins de 60 secondes », « Ouvrir sur le produit »")} />
       </Field>
