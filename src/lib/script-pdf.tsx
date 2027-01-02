@@ -11,23 +11,47 @@ import { localeOf, type Lang } from "@/lib/i18n";
 // nothing else, metadata included. The fonts ship with the app (src/assets/fonts, next.config.ts).
 
 const FONTS = path.join(process.cwd(), "src", "assets", "fonts");
-let registered = false;
-function registerFonts() {
-  if (registered) return;
-  Font.register({
-    family: "Inter",
-    fonts: [
-      { src: path.join(FONTS, "Inter-Regular.ttf") },
-      { src: path.join(FONTS, "Inter-Italic.ttf"), fontStyle: "italic" },
-      { src: path.join(FONTS, "Inter-Medium.ttf"), fontWeight: 500 },
-      { src: path.join(FONTS, "Inter-SemiBold.ttf"), fontWeight: 600 },
-      { src: path.join(FONTS, "Inter-Bold.ttf"), fontWeight: 700 },
-    ],
+const FACES = [
+  { family: "Inter", file: "Inter-Regular.ttf", weight: 400, style: "normal" },
+  { family: "Inter", file: "Inter-Italic.ttf", weight: 400, style: "italic" },
+  { family: "Inter", file: "Inter-Medium.ttf", weight: 500, style: "normal" },
+  { family: "Inter", file: "Inter-SemiBold.ttf", weight: 600, style: "normal" },
+  { family: "Inter", file: "Inter-Bold.ttf", weight: 700, style: "normal" },
+  { family: "DM Serif Display", file: "DMSerifDisplay-Regular.ttf", weight: 400, style: "normal" },
+] as const;
+
+let fonts: Promise<void> | null = null;
+function readyFonts() {
+  // A failed read is tried again with the next PDF.
+  fonts ??= registerFonts().catch((e) => {
+    fonts = null;
+    throw e;
   });
-  Font.register({ family: "DM Serif Display", src: path.join(FONTS, "DMSerifDisplay-Regular.ttf") });
+  return fonts;
+}
+
+// Everyday letters, accented ones, typographic signs (– ’ « …), then the rest.
+const rank = (c: number) => (c <= 0x7e ? 0 : c <= 0x24f ? 1 : c >= 0x2010 && c <= 0x2044 ? 2 : 3);
+
+async function registerFonts() {
+  for (const f of FACES) Font.register({ family: f.family, src: path.join(FONTS, f.file), fontWeight: f.weight, fontStyle: f.style });
   // Words stay whole: a script is read aloud.
   Font.registerHyphenationCallback((word) => [word]);
-  registered = true;
+
+  // The font reader keeps each letter as it first met it, for every PDF after. Drawing a "Ç" looks
+  // up its "C" without saying which letter it is, and if no "C" came before, every later "C" counts
+  // for nothing: lines then break one letter too far, inside a word. So each font meets all its
+  // letters by name first. Signs that share a drawing ("-" and the soft hyphen, "’" and the letter
+  // apostrophe) keep the first name given, so the everyday ones come first: it's what copying gives.
+  // From 0xE000 on, the font has private names for its variants (the ":" between figures): skipped.
+  for (const f of FACES) {
+    const face = { fontFamily: f.family, fontWeight: f.weight, fontStyle: f.style };
+    await Font.load(face);
+    const font = Font.getFont(face)?.data;
+    if (!font || !("characterSet" in font)) continue;
+    const letters = (font.characterSet as number[]).filter((c) => c !== 0xad && c < 0xe000).sort((a, b) => rank(a) - rank(b));
+    for (const letter of letters) font.glyphForCodePoint(letter);
+  }
 }
 
 const GOLD = "#B8920A";
@@ -268,6 +292,6 @@ function ScriptPdf(p: ScriptPdfInput) {
 }
 
 export async function renderScriptPdf(input: ScriptPdfInput) {
-  registerFonts();
+  await readyFonts();
   return renderToBuffer(<ScriptPdf {...input} />);
 }
